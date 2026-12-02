@@ -4,6 +4,22 @@ All notable changes to CatNotch. The format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+## [2.0.6] - 2026-12-02
+
+### Added
+- Codex sessions show on the AI sessions page with what Codex is doing, and the notch opens with "<title> finished" when one finishes.
+- Codex approvals and Plan-mode questions come to the notch; a question card opens the session in Codex to answer it.
+- Antigravity usage shows on Home as activity rings per model group.
+- Antigravity approvals come to the notch, with Approve once and Decline.
+
+### Changed
+- Settings' AI page is grouped by app: Claude, Antigravity and Codex, each with its usage, its prompts and a sound.
+- Each app's sound plays only when it finishes, not when an approval arrives.
+- Turning prompts on or off for an app asks first and names the file CatNotch will change. Codex asks you to trust its new hooks once.
+
+### Fixed
+- Screenshots show from any save folder, and the Files card offers Allow Access when macOS blocks the folder.
+
 ## [2.0.5] - 2026-11-26
 
 ### Added
