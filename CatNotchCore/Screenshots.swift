@@ -11,6 +11,25 @@ public enum Screenshots {
         return URL(fileURLWithPath: set)
     }
 
+    /// True when `folder` is there but we may not list it: macOS privacy (Desktop, Documents, a volume)
+    /// said no, or its permissions do. A missing folder is not blocked, it just has nothing to show.
+    public static func isBlocked(_ folder: URL) -> Bool {
+        do { _ = try FileManager.default.contentsOfDirectory(atPath: folder.path); return false }
+        catch { return (error as? CocoaError)?.code == .fileReadNoPermission }
+    }
+
+    /// The macOS privacy services (`tccutil` names) that guard `folder`. Resetting them lets macOS ask again.
+    /// Empty when no privacy service guards it (then only its permissions can block it).
+    public static func privacyServices(for folder: URL, home: URL) -> [String] {
+        let path = folder.standardizedFileURL.path
+        func inside(_ base: String) -> Bool { path == base || path.hasPrefix(base + "/") }
+        for (name, service) in [("Desktop", "SystemPolicyDesktopFolder"), ("Documents", "SystemPolicyDocumentsFolder"),
+                                ("Downloads", "SystemPolicyDownloadsFolder")]
+        where inside(home.appendingPathComponent(name).path) { return [service] }
+        // A volume can be a disk or a share; we cannot tell which from the path, so both.
+        return inside("/Volumes") ? ["SystemPolicyRemovableVolumes", "SystemPolicyNetworkVolumes"] : []
+    }
+
     /// The `limit` newest PNG and JPEG files in `folder` that `isCapture` accepts, newest first.
     /// `isCapture` is asked newest first, for at most the 40 newest images (a Desktop can hold hundreds).
     public static func newest(in folder: URL, limit: Int, isCapture: (URL) -> Bool) -> [URL] {
