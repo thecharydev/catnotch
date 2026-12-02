@@ -15,6 +15,9 @@ Needs full Xcode. If `xcodebuild` complains about Command Line Tools, set `DEVEL
 - Test: `xcodebuild test -project CatNotch.xcodeproj -scheme CatNotch -destination 'platform=macOS'` (Swift Testing). One test: `-only-testing:'CatNotchCoreTests/name()'` (the parentheses matter).
 - `scripts/release-native.sh TAG`: stage a Release in `build/release/` (the dry run). `scripts/release-native.check.sh` self-checks it without Xcode.
 - There is no lint script.
+- After every completed task that builds cleanly, rebuild and relaunch CatNotch so the user sees the change:
+  `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer xcodebuild -project CatNotch.xcodeproj -scheme CatNotch -configuration Debug -derivedDataPath build/dd build && (pkill -x CatNotch; open build/dd/Build/Products/Debug/CatNotch.app)`
+  This is a standing request from the user, so it overrides the "do not launch" caution below (the launch re-syncs `~/.claude/settings.json` hooks).
 
 ## Layout
 
