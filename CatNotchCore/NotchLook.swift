@@ -70,7 +70,7 @@ public enum NotchPage: String, CaseIterable, Sendable {
         case .calendar: "Calendar"
         case .reminders: "Reminders"
         case .files: "Files"
-        case .claude: "Claude"
+        case .claude: "AI sessions"
         }
     }
 

@@ -103,6 +103,12 @@ final class NotchController {
     }
 
     /// The shortcut: on the display the pointer is on (else the first).
+    /// Where the open Notch under the pointer ends, so Settings opens below it.
+    func openBottom() -> CGFloat? {
+        let mouse = NSEvent.mouseLocation
+        return panels.values.lazy.compactMap { $0.openBottom(on: mouse) }.first
+    }
+
     func toggleFromKeyboard() {
         let target = panels.values.first { $0.holds(NSEvent.mouseLocation) } ?? panels.values.first
         target?.toggleFromKeyboard()

@@ -22,6 +22,9 @@ final class NotchModel {
     var coat: UInt32? { coatName.map(flavor.accent(named:)) }
     /// The companion: who it is and the three motion switches (all off until saved on).
     var character = CompanionCharacter.ghost
+    /// Whose colour the Notch wears: `character`, or for a photo the one before it.
+    var accentCharacter = CompanionCharacter.ghost
+    var accent: UInt32 { accentCharacter.accent(flavor: flavor, coat: coat) }
     var photo: FileRef?
     var companionLook = false
     var companionSleeps = false
@@ -679,7 +682,7 @@ struct NotchView: View {
             let ambient = model.isOpen && !stripOnly && model.page == .home && model.ambientVideo && nowPlaying.isPlaying
             Group {
                 if ambient {
-                    AmbientVideo(shift: AmbientShift(accent: model.character.accent(flavor: model.flavor, coat: model.coat)))
+                    AmbientVideo(shift: AmbientShift(accent: model.accent))
                         .frame(width: frameSize.width, height: size.height * 0.9)
                         .frame(width: frameSize.width, height: size.height, alignment: .bottom)
                         .clipShape(shape)
@@ -691,8 +694,8 @@ struct NotchView: View {
 
             if model.isOpen {
                 VStack(spacing: NotchLayout.gap) {
-                    if let request { ClaudeStrip(request: request, count: claude.requests.count, accent: Color(hex: model.character.accent(flavor: model.flavor, coat: model.coat)), claude: claude).id(request.id) }
-                    if let finished { ClaudeFinishedBanner(title: finished.title, accent: Color(hex: model.character.accent(flavor: model.flavor, coat: model.coat)), claude: claude) }
+                    if let request { ClaudeStrip(request: request, count: claude.requests.count, accent: Color(hex: model.accent), claude: claude).id(request.id) }
+                    if let finished { ClaudeFinishedBanner(title: finished.title, accent: Color(hex: model.accent), claude: claude) }
                     if stripOnly {
                         // the request alone: the page waits for the pointer
                     } else if model.page == .desk {
@@ -719,7 +722,7 @@ struct NotchView: View {
                     } else if model.page == .calendar && agenda.showCalendar {
                         CalendarPage(agenda: agenda, tasks: tasks, month: Bindable(model).calendarMonth, selected: Bindable(model).calendarDay)
                     } else if model.page == .claude {
-                        ClaudeSessionsPage(claude: claude, accent: Color(hex: model.character.accent(flavor: model.flavor, coat: model.coat)))
+                        ClaudeSessionsPage(claude: claude, accent: Color(hex: model.accent))
                     } else if model.page == .reminders {
                         RemindersPage(agenda: agenda)
                     } else {
@@ -745,8 +748,9 @@ struct NotchView: View {
                         case .headphones: ClosedHeadphones(name: system.headphones ?? "")
                         case .focus: ClosedFocus(focus: focus)
                         // The companion (the ghost unless chosen), at rest: a still picture, so a closed Notch costs no frames.
-                        // The photo is not drawn this small; it falls back to the ghost.
-                        case .companion: CompanionStill(character: model.character == .photo ? .ghost : model.character, flavor: model.flavor, coat: model.coat, size: 20)
+                        case .companion:
+                            if model.character == .photo { ClosedPhoto(photo: model.photo, flavor: model.flavor) }
+                            else { CompanionStill(character: model.character, flavor: model.flavor, coat: model.coat, size: 20) }
                         case .clock: ClosedClock()
                         case .none: EmptyView()
                         }
@@ -804,7 +808,7 @@ struct NotchView: View {
         .animation(spring, value: model.isOpen)
         .animation(notchPageSpring, value: wanted) // any resize (page, music starting, chips) glides, not only a page tap
         .environment(\.colorScheme, .dark) // materials stay dark whatever the system appearance is
-        .environment(\.companionAccent, Color(hex: model.character.accent(flavor: model.flavor, coat: model.coat)))
+        .environment(\.companionAccent, Color(hex: model.accent))
         .environment(\.notchTint, model.tint)
         .ignoresSafeArea() // a hardware notch would otherwise push the drawing below the hit rect
     }
@@ -837,4 +841,19 @@ struct NotchView: View {
         .background(.gray.opacity(0.3))
         // ponytail: preview only, hovering anywhere in the frame opens it; the real hit area is the panel's pointer tracking
         .onHover { model.isOpen = $0 }
+}
+
+/// The photo companion on the closed bar, a 20pt circle; the ghost until (or if) the picture loads. Loaded once per picture.
+private struct ClosedPhoto: View {
+    let photo: FileRef?
+    let flavor: Flavor
+    @State private var image: NSImage?
+
+    var body: some View {
+        Group {
+            if let image { Image(nsImage: image).resizable().scaledToFill().frame(width: 20, height: 20).clipShape(Circle()) }
+            else { CompanionStill(character: .ghost, flavor: flavor, size: 20) }
+        }
+        .task(id: photo) { image = CompanionTile.thumbnail(photo) }
+    }
 }

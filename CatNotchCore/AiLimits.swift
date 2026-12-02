@@ -7,8 +7,12 @@ public struct Limit: Codable, Equatable, Sendable {
     /// Percent of the limit used, 0 to 100.
     public var used: Double
     public var resetsAt: Date?
+    /// The model group a window belongs to ("Gemini", "Claude·GPT"), for a tool with several; nil for one.
+    public var group: String?
 
-    public init(label: String, used: Double, resetsAt: Date?) { self.label = label; self.used = used; self.resetsAt = resetsAt }
+    public init(label: String, used: Double, resetsAt: Date?, group: String? = nil) {
+        self.label = label; self.used = used; self.resetsAt = resetsAt; self.group = group
+    }
 
     /// The window's length, short enough to sit under an orb.
     public var short: String { ["SESSION": "5H", "WEEK": "7D", "MONTH": "30D"][label] ?? label }
@@ -40,8 +44,10 @@ public struct ProviderLimits: Equatable, Sendable, Identifiable {
 public struct Credentials: Equatable, Sendable {
     public var token: String
     public var accountId: String?
+    /// Antigravity only: the loopback port its language server answers on.
+    public var port: Int?
 
-    public init(token: String, accountId: String? = nil) { self.token = token; self.accountId = accountId }
+    public init(token: String, accountId: String? = nil, port: Int? = nil) { self.token = token; self.accountId = accountId; self.port = port }
 
     private static func object(_ data: Data, _ key: String) -> [String: Any]? {
         ((try? JSONSerialization.jsonObject(with: data)) as? [String: Any])?[key] as? [String: Any]
@@ -57,19 +63,72 @@ public struct Credentials: Equatable, Sendable {
         guard let tokens = object(data, "tokens"), let token = tokens["access_token"] as? String, !token.isEmpty else { return nil }
         return Credentials(token: token, accountId: tokens["account_id"] as? String)
     }
+
+    /// The Antigravity app's language server in `ps -E -ww -ax -o pid=,command=` output: its pid and CSRF token, from
+    /// `--csrf_token` (before 2.37) or the `ANTIGRAVITY_SERVER_CSRF_TOKEN` env var `-E` appends (2.37 on).
+    /// The IDE's (`--app_data_dir antigravity-ide`) and the CLI's are not it.
+    public static func antigravityServer(inProcessList list: String) -> (pid: Int32, token: String)? {
+        for line in list.split(separator: "\n") {
+            let words = line.split(separator: " ").map(String.init)
+            guard words.contains(where: { $0.hasSuffix("/language_server") || $0.contains("/language_server_macos") }),
+                  value("--app_data_dir", in: words) == "antigravity",
+                  let token = value("--csrf_token", in: words) ?? value("ANTIGRAVITY_SERVER_CSRF_TOKEN", in: words),
+                  !token.isEmpty,
+                  let pid = words.first.flatMap({ Int32($0) }) else { continue }
+            return (pid, token)
+        }
+        return nil
+    }
+
+    /// The TCP ports in `lsof -nP -iTCP -sTCP:LISTEN` output ("… 127.0.0.1:53421 (LISTEN)").
+    public static func listeningPorts(inLsof output: String) -> [Int] {
+        var ports: [Int] = []
+        for line in output.split(separator: "\n") where line.hasSuffix("(LISTEN)") {
+            let address = line.split(separator: " ").dropLast().last ?? ""
+            if let port = address.split(separator: ":").last.flatMap({ Int($0) }), !ports.contains(port) { ports.append(port) }
+        }
+        return ports
+    }
+
+    /// `--flag value` or `--flag=value` (so also an env var `NAME=value`).
+    private static func value(_ flag: String, in words: [String]) -> String? {
+        if let i = words.firstIndex(of: flag), i + 1 < words.count { return words[i + 1] }
+        return words.first { $0.hasPrefix(flag + "=") }.map { String($0.dropFirst(flag.count + 1)) }
+    }
 }
 
 /// The tools whose limits are shown, each with its endpoint and its answer's shape.
 public enum LimitsProvider: String, CaseIterable, Sendable {
-    case claude = "Claude", codex = "Codex"
+    case claude = "Claude", codex = "Codex", antigravity = "Antigravity"
 
     public var name: String { rawValue }
 
+    /// Antigravity's language server method, on its loopback port.
+    public static func antigravityURL(port: Int, method: String) -> URL {
+        URL(string: "https://127.0.0.1:\(port)/exa.language_server_pb.LanguageServerService/\(method)")!
+    }
+
+    /// A Connect call to Antigravity's own language server; the CSRF token never leaves the Mac.
+    public static func antigravityRequest(port: Int, token: String, method: String) -> URLRequest {
+        var request = URLRequest(url: antigravityURL(port: port, method: method))
+        request.httpMethod = "POST"
+        request.timeoutInterval = 5
+        request.setValue(token, forHTTPHeaderField: "X-Codeium-Csrf-Token")
+        request.setValue("1", forHTTPHeaderField: "Connect-Protocol-Version")
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = Data(#"{"metadata":{"ideName":"antigravity","extensionName":"antigravity","locale":"en","ideVersion":"unknown"}}"#.utf8)
+        return request
+    }
+
     public func request(_ credentials: Credentials) -> URLRequest {
+        if self == .antigravity {
+            return Self.antigravityRequest(port: credentials.port ?? 0, token: credentials.token, method: "RetrieveUserQuotaSummary")
+        }
         var request = URLRequest(url: URL(string: self == .claude ? "https://api.anthropic.com/api/oauth/usage" : "https://chatgpt.com/backend-api/wham/usage")!)
         request.timeoutInterval = 15
         request.setValue("Bearer \(credentials.token)", forHTTPHeaderField: "Authorization")
         switch self {
+        case .antigravity: break
         case .claude:
             request.setValue("oauth-2025-04-20", forHTTPHeaderField: "anthropic-beta")
         case .codex:
@@ -100,8 +159,32 @@ public enum LimitsProvider: String, CaseIterable, Sendable {
                              used: percent(window["used_percent"]),
                              resetsAt: (window["reset_at"] as? NSNumber).map { Date(timeIntervalSince1970: $0.doubleValue) })
             }
+        case .antigravity:
+            limits = Self.antigravityLimits(body)
         }
         return limits.isEmpty ? nil : limits
+    }
+
+    /// `{response?: {groups: [{displayName, buckets: [{bucketId, window?, remainingFraction | remaining.remainingFraction, resetTime}]}]}}`.
+    /// Gemini first, then Claude·GPT, each 5h then week. Undocumented, so both places the fraction has been seen are read.
+    private static func antigravityLimits(_ body: [String: Any]) -> [Limit] {
+        let groups = ((body["response"] as? [String: Any]) ?? body)["groups"] as? [[String: Any]] ?? []
+        return groups.flatMap { group -> [Limit] in
+            let title = (group["displayName"] as? String ?? "").lowercased()
+            let name = title.contains("gemini") ? "Gemini" : title.contains("claude") || title.contains("gpt") ? "Claude·GPT" : group["displayName"] as? String ?? "?"
+            let windows = (group["buckets"] as? [[String: Any]] ?? []).compactMap { bucket -> Limit? in
+                guard bucket["disabled"] as? Bool != true else { return nil }
+                let key = [bucket["window"], bucket["bucketId"], bucket["displayName"]].compactMap { $0 as? String }.joined(separator: " ").lowercased()
+                let label = key.contains("week") ? "WEEK" : ["5h", "5-h", "five", "session"].contains(where: key.contains) ? "SESSION" : nil
+                guard let label else { return nil }
+                // Proto JSON leaves a zero out, so a bucket with no fraction has none left.
+                let left = (bucket["remainingFraction"] ?? (bucket["remaining"] as? [String: Any])?["remainingFraction"]) as? NSNumber
+                let reset: Date? = (bucket["resetTime"] as? String).flatMap(date)
+                    ?? (bucket["resetTime"] as? NSNumber).map { Date(timeIntervalSince1970: $0.doubleValue) }
+                return Limit(label: label, used: min(100, max(0, 100 - (left?.doubleValue ?? 0) * 100)), resetsAt: reset, group: name)
+            }
+            return windows.sorted { $0.label == "SESSION" && $1.label != "SESSION" }
+        }
     }
 
     /// ISO 8601 with or without fractional seconds ("2025-11-05T12:00:00.123456+00:00").
@@ -142,6 +225,12 @@ extension StoreData {
 
     public mutating func setShowsUsage(_ provider: LimitsProvider, _ on: Bool) {
         settings["showAiUsage.\(provider.rawValue)"] = .bool(on)
+    }
+
+    /// How every tool's usage card draws its windows: activity rings (unset) or the Electron Notch's orbs.
+    public var usageRings: Bool {
+        get { if case .string(let style)? = settings["usageStyle"] { style != "orbs" } else { true } }
+        set { settings["usageStyle"] = .string(newValue ? "rings" : "orbs") }
     }
 
     /// The tools whose cards are switched on.

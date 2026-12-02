@@ -48,6 +48,66 @@ func answersWithNoLimitsAreUnreadable(provider: LimitsProvider, body: String) {
     #expect(provider.parse(Data(body.utf8)) == nil)
 }
 
+// Both places the fraction has been seen, a zero left out (proto JSON), a disabled bucket and a reset as epoch seconds.
+private let antigravityBody = Data(#"""
+{"response":{"groups":[
+ {"displayName":"Claude and GPT models","buckets":[
+  {"bucketId":"claude-weekly","remaining":{"remainingFraction":0.6},"resetTime":"2026-12-05T00:00:00Z"},
+  {"bucketId":"claude-5h","resetTime":1765000000}]},
+ {"displayName":"Gemini Models","buckets":[
+  {"bucketId":"gemini-5h","window":"5h","remainingFraction":0.42},
+  {"bucketId":"gemini-weekly","remainingFraction":0.79},
+  {"bucketId":"gemini-flash","remainingFraction":1,"disabled":true}]}]}}
+"""#.utf8)
+
+@Test func antigravityReadsEachGroupAndWindow() throws {
+    let limits = try #require(LimitsProvider.antigravity.parse(antigravityBody))
+    #expect(limits.map { "\($0.group!) \($0.label)" } == ["Claude·GPT SESSION", "Claude·GPT WEEK", "Gemini SESSION", "Gemini WEEK"])
+    #expect(limits.map { $0.used.rounded() } == [100, 40, 58, 21])
+    #expect(limits[0].resetsAt == Date(timeIntervalSince1970: 1_765_000_000))
+    #expect(limits[1].resetsAt == Date(timeIntervalSince1970: 1_796_428_800))
+}
+
+@Test func antigravityReadsARealAnswer() throws { // captured from Antigravity 2.28.2, an account with only Gemini
+    let body = Data(#"""
+    {"response":{"groups":[{"displayName":"Gemini Models","description":"Models within this group: Gemini 4 Hydrogen","buckets":[
+     {"bucketId":"gemini-weekly","displayName":"Weekly Limit Remaining","window":"weekly","remainingFraction":1,"resetTime":"2026-12-09T07:45:38Z"},
+     {"bucketId":"gemini-5h","displayName":"Five Hour Limit Remaining","window":"5h","remainingFraction":1,"resetTime":"2026-12-02T12:45:38Z"}]}],
+     "description":"Within each group, models share a weekly limit and a 5-hour limit."}}
+    """#.utf8)
+    let limits = try #require(LimitsProvider.antigravity.parse(body))
+    #expect(limits.map { "\($0.group!) \($0.label) \(Int($0.used))" } == ["Gemini SESSION 0", "Gemini WEEK 0"])
+}
+
+@Test func findsTheAntigravityAppServerAndItsPorts() {
+    let ps = """
+      12 /Applications/Antigravity IDE.app/Contents/Resources/app/extensions/antigravity/bin/language_server_macos_arm --app_data_dir antigravity-ide --csrf_token ide
+      34 /Applications/Antigravity.app/Contents/Resources/bin/language_server --csrf_token abc-123 --app_data_dir antigravity --extension_server_port 5000
+      56 /Applications/Antigravity.app/Contents/Resources/bin/language_server --app_data_dir antigravity
+    """
+    let server = Credentials.antigravityServer(inProcessList: ps)
+    #expect(server?.pid == 34 && server?.token == "abc-123")
+    // 2.37 on: the token is in the environment `ps -E` appends.
+    let env = "  78 /Applications/Antigravity.app/Contents/Resources/bin/language_server --app_data_dir antigravity --read_host_bridge_token_from_stdin PATH=/usr/bin ANTIGRAVITY_SERVER_CSRF_TOKEN=2f2c-ee58"
+    #expect(Credentials.antigravityServer(inProcessList: env)?.token == "2f2c-ee58")
+    #expect(Credentials.antigravityServer(inProcessList: "  1 /usr/bin/vim --app_data_dir antigravity --csrf_token x") == nil)
+    let lsof = """
+    COMMAND     PID USER   FD   TYPE DEVICE SIZE/OFF NODE NAME
+    language_ 34 me   12u  IPv4 0x1      0t0  TCP 127.0.0.1:53421 (LISTEN)
+    language_ 34 me   13u  IPv6 0x2      0t0  TCP [::1]:53421 (LISTEN)
+    language_ 34 me   14u  IPv4 0x3      0t0  TCP 127.0.0.1:53422 (LISTEN)
+    """
+    #expect(Credentials.listeningPorts(inLsof: lsof) == [53421, 53422])
+}
+
+@Test func antigravityAsksItsOwnServerOnLoopback() {
+    let request = LimitsProvider.antigravity.request(Credentials(token: "csrf", port: 53421))
+    #expect(request.url?.absoluteString == "https://127.0.0.1:53421/exa.language_server_pb.LanguageServerService/RetrieveUserQuotaSummary")
+    #expect(request.httpMethod == "POST")
+    #expect(request.value(forHTTPHeaderField: "X-Codeium-Csrf-Token") == "csrf")
+    #expect(request.value(forHTTPHeaderField: "Authorization") == nil)
+}
+
 @Test func limitShortNamesAndWarning() {
     #expect(["SESSION", "WEEK", "MONTH", "X"].map { Limit(label: $0, used: 0, resetsAt: nil).short } == ["5H", "7D", "30D", "X"])
     #expect(!Limit(label: "WEEK", used: 79.4, resetsAt: nil).isNearlyOut)
@@ -109,9 +169,19 @@ func aLoginWithoutATokenIsNotSignedIn(body: String) {
     #expect(LimitsProvider.allCases.allSatisfy { data.showsUsage($0) })
     data.setShowsUsage(.codex, false)
     #expect(data.showsUsage(.claude) && !data.showsUsage(.codex))
-    #expect(data.usageProviders == [.claude])
+    #expect(data.usageProviders == [.claude, .antigravity])
     data.setShowsUsage(.claude, false)
+    data.setShowsUsage(.antigravity, false)
     #expect(data.usageProviders.isEmpty)
+}
+
+@Test func usageStyleDefaultsToRingsAndSwitchesToOrbs() {
+    var data = StoreData()
+    #expect(data.usageRings)
+    data.usageRings = false
+    #expect(!data.usageRings && data.settings["usageStyle"] == .string("orbs"))
+    data.usageRings = true
+    #expect(data.usageRings)
 }
 
 // MARK: the reader

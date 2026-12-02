@@ -11,7 +11,7 @@ The Electron Notch has one `accent` (`avatarAccent` in `renderer/lib/catppuccin.
 
 - **AC-1** Changing the companion or the flavour recolours, with no restart: the focus ring and time, the Start/Resume button (a dim pill while running), task rows, the closed Notch's focus ring, the calendar and reminders (today, Now, dots, headings, buttons), the shelf's drop target, and the glow behind the companion tile.
 - **AC-2** The colour is `Character.accent(flavor:)`: the flavour's Mauve for the cat, the bot's own colour, white for a photo.
-- **AC-3** Fixed colours stay fixed: now playing's own tint and progress bar, AI usage lavender and warning orange, mic and camera dots, Claude's waiting amber.
+- **AC-3** (amended by 0047: AI usage orbs and rings now take the accent; warning orange stays) Fixed colours stay fixed: now playing's own tint and progress bar, AI usage lavender and warning orange, mic and camera dots, Claude's waiting amber.
 
 ## Design
 

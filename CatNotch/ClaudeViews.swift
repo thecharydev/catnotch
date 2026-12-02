@@ -27,7 +27,7 @@ extension ClaudeRequest {
     func stripHeight(open: Bool) -> CGFloat {
         switch kind {
         case .permission: NotchLayout.claudePermission + (open ? NotchLayout.claudeCommandGrow : 0)
-        case .question(let questions): open ? NotchLayout.claudeCard(questions) : NotchLayout.claudeQuestion
+        case .question(let questions): open && app != .codex ? NotchLayout.claudeCard(questions) : NotchLayout.claudeQuestion
         }
     }
 }
@@ -66,7 +66,7 @@ struct ClaudeSessionsPage: View {
     var claude: ClaudeModel
     let accent: Color
 
-    private static let badge: [ClaudeSource: String] = [.cli: "CLI", .vscode: "VS Code"]
+    static let badge: [ClaudeSource: String] = [.cli: "CLI", .vscode: "VS Code", .antigravity: "Antigravity", .codex: "Codex", .codexCLI: "Codex CLI"]
     private static let spinner = ["·", "✢", "✳", "∗", "✻", "✽"]
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// Only while the page is on screen does the clock run.
@@ -137,11 +137,11 @@ struct ClaudeSessionsPage: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 8) {
                 Image(systemName: "terminal").font(.system(size: 11, weight: .semibold))
-                Text("Claude sessions, \(sessions.count)").font(.system(size: 11, weight: .semibold))
+                Text("AI sessions, \(sessions.count)").font(.system(size: 11, weight: .semibold))
             }
             .foregroundStyle(accent).frame(height: NotchLayout.claudeHeading, alignment: .top)
             if sessions.isEmpty {
-                Text("No Claude sessions yet. Start one in a terminal or VS Code.").font(.system(size: 11)).foregroundStyle(.white.opacity(0.5))
+                Text("No AI sessions yet. Start Claude Code in a terminal or VS Code, or a conversation in Antigravity or Codex.").font(.system(size: 11)).foregroundStyle(.white.opacity(0.5))
             } else {
                 // One clock for every row, stopped when the page is not showing or motion is off.
                 TimelineView(.animation(minimumInterval: 0.15, paused: !visible || reduceMotion)) { timeline in
@@ -190,7 +190,7 @@ struct ClaudeStrip: View {
         Group {
             switch request.kind {
             case .permission(let tool, let text): permission(tool: tool, text: text)
-            case .question(let questions): if open { card(questions) } else { strip(questions) }
+            case .question(let questions): if request.app == .codex { notice(questions[0]) } else if open { card(questions) } else { strip(questions) }
             }
         }
         .padding(.horizontal, 4)
@@ -209,6 +209,16 @@ struct ClaudeStrip: View {
     // MARK: Pieces
 
     private var dot: some View { Circle().fill(waitingColor).frame(width: 6, height: 6).accessibilityHidden(true) }
+
+    /// Which app asked, the same capsule the sessions page shows.
+    private var sourceBadge: some View {
+        Group {
+            if let badge = claude.badge(of: request) {
+                Text(badge).font(.system(size: 9, weight: .semibold)).foregroundStyle(.white.opacity(0.7)).lineLimit(1).fixedSize()
+                    .padding(.horizontal, 6).padding(.vertical, 1).background(Capsule().fill(.white.opacity(0.1)))
+            }
+        }
+    }
 
     private var countLabel: some View {
         Group { if count > 1 { Text("1 of \(count)").font(.system(size: 10).monospacedDigit()).foregroundStyle(.white.opacity(0.6)) } }
@@ -252,6 +262,7 @@ struct ClaudeStrip: View {
                 Text(tool).font(.system(size: 11, weight: .semibold)).lineLimit(1).fixedSize().frame(maxWidth: 160, alignment: .leading)
                 Text(request.project).font(.system(size: 11)).foregroundStyle(.white.opacity(0.6)).lineLimit(1)
                     .frame(maxWidth: .infinity, alignment: .leading)
+                sourceBadge
                 countLabel
                 SourceInfo(source: .claude, open: $showSource)
             }
@@ -281,10 +292,10 @@ struct ClaudeStrip: View {
                 }
                 HStack(spacing: 8) {
                     Spacer(minLength: 0)
-                    icon("terminal", "Ask in terminal") { claude.answer(request.id, .pass) }
-                    pill("Deny") { claude.answer(request.id, .deny) }
+                    if request.app != .antigravity { icon("terminal", request.app == .codex ? "Ask in Codex" : "Ask in terminal") { claude.answer(request.id, .pass) } }
+                    pill(request.app == .antigravity ? "Decline" : "Deny") { claude.answer(request.id, .deny) }
                     if request.always { pill("Always allow") { claude.answer(request.id, .always) }.help("Allow, and don't ask again for this") }
-                    pill("Allow", solid: true) { claude.answer(request.id, .allow) }
+                    pill(request.app == .antigravity ? "Approve once" : "Allow", solid: true) { claude.answer(request.id, .allow) }
                 }
             }
         }
@@ -305,6 +316,7 @@ struct ClaudeStrip: View {
                 dot
                 Text(request.project).font(.system(size: 11)).foregroundStyle(.white.opacity(0.6)).lineLimit(1).fixedSize().frame(maxWidth: 70, alignment: .leading)
                 Text(q.question).font(.system(size: 12, weight: .semibold)).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+                sourceBadge
                 countLabel
                 SourceInfo(source: .claude, open: $showSource)
                 icon("chevron.down", "Open the question") { claude.shut = false; claude.open = true }
@@ -327,6 +339,28 @@ struct ClaudeStrip: View {
         .contentShape(Rectangle())
         .onTapGesture { claude.shut = false; claude.open = true }
         .pointerCursor()
+    }
+
+    // MARK: Codex question
+
+    /// A Codex question: shown, but answered in Codex, since its hooks cannot answer one (spec 0052).
+    private func notice(_ q: ClaudeQuestion) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) {
+                dot
+                Text(request.project).font(.system(size: 11)).foregroundStyle(.white.opacity(0.6)).lineLimit(1).fixedSize().frame(maxWidth: 70, alignment: .leading)
+                Text(q.question).font(.system(size: 12, weight: .semibold)).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading).help(q.question)
+                sourceBadge
+                countLabel
+            }
+            HStack(spacing: 6) {
+                Text(q.options.map(\.label).joined(separator: " · ")).font(.system(size: 11)).foregroundStyle(.white.opacity(0.6)).lineLimit(1)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                pill("Answer in Codex", solid: true) { claude.answer(request.id, .pass) }
+            }
+            .padding(.leading, 14)
+        }
+        .frame(maxHeight: .infinity, alignment: .center)
     }
 
     // MARK: Question card
@@ -358,6 +392,7 @@ struct ClaudeStrip: View {
             HStack(spacing: 8) {
                 Image(systemName: "terminal").font(.system(size: 11, weight: .semibold))
                 Text(request.project).font(.system(size: 11, weight: .semibold)).lineLimit(1)
+                sourceBadge
                 if count > 1 { Text("1 of \(count)").font(.system(size: 11)).foregroundStyle(.white.opacity(0.6)) }
                 Spacer(minLength: 0)
                 SourceInfo(source: .claude, open: $showSource)
@@ -416,7 +451,7 @@ struct ClaudeStrip: View {
                     .animation(.easeOut(duration: 0.15), value: last && allReady)
                     .opacity((last ? allReady : ready) ? 1 : 0.4).disabled(!(last ? allReady : ready))
                     Spacer(minLength: 0)
-                    pill("Answer in terminal") { claude.answer(request.id, .pass) }
+                    pill(request.app == .antigravity ? "Answer in Antigravity" : request.app == .codex ? "Answer in Codex" : "Answer in terminal") { claude.answer(request.id, .pass) }
                 }
             }
         }

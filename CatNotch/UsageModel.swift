@@ -20,7 +20,7 @@ final class UsageModel {
         data = store.data
         let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         reader = LimitsReader(cache: support.appending(path: "CatNotch/limits-cache.json"), credentials: Self.credentials, send: { request in
-            let (body, response) = try await URLSession.shared.data(for: request)
+            let (body, response) = try await Self.session.data(for: request)
             return (body, (response as? HTTPURLResponse)?.statusCode ?? 0)
         })
         // Lives as long as the app.
@@ -38,6 +38,12 @@ final class UsageModel {
     var masterOn: Bool { data.showAiUsage }
 
     func shows(_ provider: LimitsProvider) -> Bool { data.showsUsage(provider) }
+
+    /// Rings or orbs, for every tool's card.
+    var rings: Bool {
+        get { data.usageRings }
+        set { store.update { $0.usageRings = newValue } }
+    }
 
     /// Switching a tool back on reads it now rather than at the next 30 s poll.
     func setShows(_ provider: LimitsProvider, _ on: Bool) {
@@ -92,6 +98,36 @@ final class UsageModel {
             return Credentials.claude(from: Data(secret.utf8)) ?? file(".claude/.credentials.json").flatMap(Credentials.claude)
         case .codex:
             return file(".codex/auth.json").flatMap(Credentials.codex)
+        case .antigravity:
+            return await antigravity()
         }
+    }
+
+    /// The running Antigravity app's language server: its token from `ps`, and of its listening ports the one that
+    /// answers. Not running is not signed in (no card).
+    // ponytail: ps + lsof + a probe every check; remember the pid's port if this ever shows up as slow.
+    nonisolated private static func antigravity() async -> Credentials? {
+        let list = await SystemModel.run("/bin/ps", ["-E", "-ww", "-ax", "-o", "pid=,command="])
+        guard let server = Credentials.antigravityServer(inProcessList: list) else { return nil }
+        let lsof = await SystemModel.run("/usr/sbin/lsof", ["-nP", "-iTCP", "-sTCP:LISTEN", "-a", "-p", "\(server.pid)"])
+        for port in Credentials.listeningPorts(inLsof: lsof) {
+            let probe = LimitsProvider.antigravityRequest(port: port, token: server.token, method: "RetrieveUserQuotaSummary")
+            if let (_, response) = try? await session.data(for: probe), (response as? HTTPURLResponse)?.statusCode == 200 {
+                return Credentials(token: server.token, port: port)
+            }
+        }
+        return nil
+    }
+
+    /// Default TLS everywhere, except that Antigravity's language server on 127.0.0.1 signs its own certificate.
+    nonisolated private static let session = URLSession(configuration: .ephemeral, delegate: LoopbackTrust(), delegateQueue: nil)
+}
+
+private final class LoopbackTrust: NSObject, URLSessionDelegate, Sendable {
+    func urlSession(_ session: URLSession, didReceive challenge: URLAuthenticationChallenge) async -> (URLSession.AuthChallengeDisposition, URLCredential?) {
+        let space = challenge.protectionSpace
+        guard space.authenticationMethod == NSURLAuthenticationMethodServerTrust, space.host == "127.0.0.1", let trust = space.serverTrust
+        else { return (.performDefaultHandling, nil) }
+        return (.useCredential, URLCredential(trust: trust))
     }
 }

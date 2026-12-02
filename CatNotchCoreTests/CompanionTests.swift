@@ -354,3 +354,14 @@ private func straying(looksAround: Bool, pointer: Bool = true) -> Double {
     #expect(NotchPage.shown(calendar: true, off: data.pagesOff) == [.home, .calendar, .reminders])
     #expect(data.claudeHooks.enabled)
 }
+
+@Test func photoKeepsTheColoursOfTheCompanionBeforeIt() {
+    var data = StoreData()
+    data.avatar = .clover
+    data.avatar = .photo
+    #expect(data.accentCharacter == .clover)
+    data.avatar = .photo // choosing a new picture keeps them
+    #expect(data.accentCharacter == .clover)
+    data.avatar = .blob
+    #expect(data.accentCharacter == .blob)
+}

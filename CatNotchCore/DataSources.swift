@@ -8,10 +8,11 @@ public struct DataSource: Equatable, Sendable {
     public let lines: [String]
 
     public static let aiUsage = DataSource(
-        summary: "Reads your Claude Code and Codex sign-ins on this Mac and sends them only to Anthropic or OpenAI.",
+        summary: "Reads your AI tools' sign-ins on this Mac and sends each only to its own company, or asks Antigravity on this Mac.",
         lines: [
             "Claude Code: the sign-in it keeps in your Keychain (item \"Claude Code-credentials\", macOS may ask once), else ~/.claude/.credentials.json.",
             "Codex: ~/.codex/auth.json.",
+            "Antigravity: while it is open, its own language server on 127.0.0.1, with the one-time token it was started with. Nothing about it leaves the Mac.",
             "Each token goes only to its own company (api.anthropic.com or chatgpt.com) to ask for your plan limits, about every 30 seconds while Home is open.",
             "CatNotch never refreshes or keeps a token. It keeps only the last numbers, in limits-cache.json.",
         ])

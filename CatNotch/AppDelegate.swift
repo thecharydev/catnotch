@@ -33,6 +33,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         notch = NotchController(store: store, focus: focus, tasks: tasks, nowPlaying: nowPlaying, agenda: agenda, shelf: shelf, screenshots: screenshots, system: system, usage: usage, claude: claude)
         claude.start()
         let settings = SettingsWindow(store: store, focus: focus, agenda: agenda, usage: usage, claude: claude, update: update)
+        settings.notchBottom = { [weak self] in self?.notch?.openBottom() }
         self.settings = settings
         shortcuts = [
             GlobalShortcut(id: 1, key: kVK_ANSI_Comma, name: "Cmd+Option+,") { settings.show() },

@@ -11,17 +11,52 @@ final class ClaudeModel {
     /// Every live session, and the ones hidden from the page until they have news.
     private var all: [ClaudeSession] = []
     private var archived: [String: Double]
+    /// Antigravity's conversations, polled from its own database.
+    private var antigravity: [ClaudeSession] = []
+    private var antigravityActivity: [String: String] = [:]
+    private var antigravityAnnounced: [String: Date] = [:]
+    /// Codex's conversations, polled from its own database while Codex is switched on (spec 0052).
+    private var codex: [ClaudeSession] = []
+    private var codexWorking: [String: String] = [:]
+    /// Codex was updated with hook entries it has not trusted yet: Settings says so once.
+    private(set) var codexNeedsTrust = false
     /// What the last switch in Settings could not do, in words. Nil when it worked.
     private(set) var problem: String?
-    private(set) var enabled: Bool
-    /// The sessions the Claude page shows: not the hidden ones. Empty while Claude Code is off.
-    var sessions: [ClaudeSession] { ClaudeArchive.visible(all, archived: archived) }
+    /// The saved switches and sounds, per app.
+    private(set) var setting: ClaudeHooksSetting
+    /// The sessions the AI sessions page shows: Claude Code's and Codex's (empty while switched off) and Antigravity's, not the hidden ones.
+    var sessions: [ClaudeSession] {
+        let waitingIds = Set(requests.map(\.sessionId))
+        let liveCodex = codex.map { s in
+            var copy = s
+            if waitingIds.contains(s.id) { copy.state = .waiting } else if let activity = codexWorking[s.id] { copy.state = .working; copy.activity = activity }
+            return copy
+        }
+        let liveAntigravity = antigravity.map { s in
+            var copy = s
+            if waitingIds.contains(s.id) {
+                copy.state = .waiting
+                copy.activity = ""
+            } else if let activity = antigravityActivity[s.id], !activity.isEmpty {
+                copy.state = .working
+                copy.activity = activity
+            }
+            return copy
+        }
+        return ClaudeArchive.visible((all + liveAntigravity + liveCodex).sorted { $0.at > $1.at }, archived: archived)
+    }
+    /// Where a request came from, as the sessions page badges it. Hidden sessions count too.
+    func badge(of request: ClaudeRequest) -> String? {
+        switch request.app {
+        case .codex: (codex.first { $0.id == request.sessionId }?.source).flatMap { ClaudeSessionsPage.badge[$0] } ?? "Codex"
+        case .antigravity: "Antigravity"
+        case .claude: (all.first { $0.id == request.sessionId }?.source).flatMap { ClaudeSessionsPage.badge[$0] }
+        }
+    }
     /// The session that just finished, shown for about 1 second as "<title> finished". Nil: nothing to show.
     private(set) var finished: (id: String, title: String)?
     private var finishedTimer: Task<Void, Never>?
     private var finishedHeld = false
-    /// The system sound for a finished session. Nil: silent.
-    private(set) var sound: String?
     /// The first request is opened out: a permission's whole command, or a question's card. Hovering opens it;
     /// each new first request starts shut.
     var open = false
@@ -36,8 +71,7 @@ final class ClaudeModel {
 
     init(store: CatNotchStore) {
         self.store = store
-        enabled = store.data.claudeHooks.enabled
-        sound = store.data.claudeHooks.sound
+        setting = store.data.claudeHooks
         archived = store.data.claudeArchived
         hooks = ClaudeHooks(store: store, configDir: ClaudeHooks.standardConfigDir(), isTerminalInFront: { source in
             // Claude's own prompt is already in front of you when its terminal is.
@@ -49,20 +83,77 @@ final class ClaudeModel {
             requests = next
         }
         hooks.sessions.onChange = { [weak self] list in self?.all = list }
-        hooks.onTurnEnd = { [weak self] id, title in
+        hooks.onAntigravityChange = { [weak self] in
             guard let self else { return }
-            finished = (id, title)
-            startFinishedTimer()
-            play(sound)
+            antigravityActivity = hooks.antigravityActivity
+            if antigravityActivity.keys.contains(where: { id in !antigravity.contains(where: { $0.id == id }) }) {
+                Task { [weak self] in await self?.refreshAntigravity() }
+            }
+        }
+        hooks.onAntigravityTurnEnd = { [weak self] id in
+            guard let self else { return }
+            let title = antigravity.first { $0.id == id }?.title ?? "Antigravity"
+            announceAntigravityFinished(id, title)
+            Task { [weak self] in await self?.refreshAntigravity() }
+        }
+        hooks.onCodexChange = { [weak self] in
+            guard let self else { return }
+            codexWorking = hooks.codexWorking
+            codexNeedsTrust = hooks.codexNeedsTrust
+            if codexWorking.keys.contains(where: { id in !codex.contains { $0.id == id } }) { Task { [weak self] in await self?.refreshCodex() } }
+        }
+        // Lives as long as the app. ponytail: polls every 5 s; a file watcher if it ever shows up in Energy.
+        Task { [weak self] in
+            while true {
+                guard let self else { return }
+                await refreshAntigravity()
+                await refreshCodex()
+                try? await Task.sleep(for: .seconds(5))
+            }
+        }
+        hooks.onTurnEnd = { [weak self] id, title in self?.announceFinished(id, title, .claude) }
+        hooks.onCodexTurnEnd = { [weak self] id in
+            guard let self else { return }
+            announceFinished(id, codex.first { $0.id == id }?.title ?? "Codex", .codex)
         }
         // Lives as long as the app.
         _ = store.observe { [weak self] data in
             MainActor.assumeIsolated {
-                self?.enabled = data.claudeHooks.enabled
-                self?.sound = data.claudeHooks.sound
+                self?.setting = data.claudeHooks
                 self?.archived = data.claudeArchived
             }
         }
+    }
+
+    private func refreshAntigravity() async {
+        let list = await Task.detached { AntigravitySessions.read() }.value
+        if list != antigravity {
+            if let done = AntigravitySessions.finished(old: antigravity, new: list).first {
+                announceAntigravityFinished(done.id, done.title)
+            }
+            antigravity = list
+        }
+    }
+
+    private func refreshCodex() async {
+        guard setting.codex else { codex = []; return }
+        let keep = Set(codexWorking.keys)
+        let list = await Task.detached { CodexSessions.read(keep: keep) }.value
+        if list != codex { codex = list }
+    }
+
+    private func announceAntigravityFinished(_ id: String, _ title: String) {
+        let now = Date()
+        if let last = antigravityAnnounced[id], now.timeIntervalSince(last) < 10 { return }
+        antigravityAnnounced[id] = now
+        announceFinished(id, title, .antigravity)
+    }
+
+    /// The Finished alert: the banner, and that app's sound (sounds play only here, spec 0052).
+    private func announceFinished(_ id: String, _ title: String, _ app: AIApp) {
+        finished = (id, title)
+        startFinishedTimer()
+        play(sound(app))
     }
 
     private func startFinishedTimer() {
@@ -84,9 +175,19 @@ final class ClaudeModel {
     /// The Claude page was looked at: "Done" rows go back to idle.
     func markSeen() { hooks.sessions.markSeen() }
 
+    func isOn(_ app: AIApp) -> Bool {
+        switch app { case .claude: setting.enabled; case .antigravity: setting.antigravity; case .codex: setting.codex }
+    }
+
+    func sound(_ app: AIApp) -> String? {
+        switch app { case .claude: setting.sound; case .antigravity: setting.antigravitySound; case .codex: setting.codexSound }
+    }
+
     /// Settings' sound picker; the pick plays once, so you hear it.
-    func setSound(_ name: String?) {
-        store.update { $0.claudeHooks.sound = name }
+    func setSound(_ app: AIApp, _ name: String?) {
+        store.update {
+            switch app { case .claude: $0.claudeHooks.sound = name; case .antigravity: $0.claudeHooks.antigravitySound = name; case .codex: $0.claudeHooks.codexSound = name }
+        }
         play(name)
     }
 
@@ -97,25 +198,77 @@ final class ClaudeModel {
     }
 
     /// At launch: a saved "on" starts the server and points the hook entries at the live port.
-    func start() { Task { await hooks.start() } }
+    func start() {
+        Task {
+            await hooks.start()
+            codexNeedsTrust = hooks.codexNeedsTrust
+        }
+    }
 
-    /// Settings' switch. On: starts the server and writes the hooks; off: removes them.
-    func setEnabled(_ on: Bool) {
+    /// The file each app's switch changes, as the user knows it.
+    private static func file(_ app: AIApp) -> String {
+        let url = switch app {
+        case .claude: ClaudeHooks.standardConfigDir().appendingPathComponent("settings.json")
+        case .antigravity: AntigravityHooksFile.standard
+        case .codex: CodexHooksFile.standard
+        }
+        return (url.path as NSString).abbreviatingWithTildeInPath
+    }
+
+    /// Never changes another app's file without a yes.
+    private static func confirm(_ on: Bool, _ app: AIApp) -> Bool {
+        let alert = NSAlert()
+        alert.messageText = on ? "Add CatNotch's hook to \(file(app))?" : "Remove CatNotch's hook from \(file(app))?"
+        alert.informativeText = on
+            ? "CatNotch adds one entry so this app's prompts can reach the Notch. Everything else in the file stays as it is."
+            : "Only CatNotch's entry is removed. Everything else in the file stays as it is."
+        if on && app == .codex {
+            alert.messageText = "Add CatNotch’s hooks to \(file(app))?"
+            alert.informativeText = "CatNotch will install hooks for sessions, approvals, questions and finished alerts, then open Codex. Review and trust them under Settings › Hooks."
+        } else if app == .codex {
+            alert.messageText = "Remove CatNotch’s hooks from \(file(app))?"
+            alert.informativeText = "CatNotch will remove all of its Codex hooks."
+        }
+        alert.addButton(withTitle: on ? (app == .codex ? "Allow" : "Add") : "Remove")
+        alert.addButton(withTitle: "Cancel")
+        NSApp.activate()
+        return alert.runModal() == .alertFirstButtonReturn
+    }
+
+    /// Settings' prompts switch for one app. Asks first; on: starts the server and writes the hook, off: removes it.
+    func setPrompts(_ app: AIApp, _ on: Bool) {
         problem = nil
+        guard Self.confirm(on, app) else { return }
+        let name = Self.file(app)
         guard on else {
-            if !hooks.disable() { problem = "Could not remove the hooks from Claude's settings file." }
+            let ok = switch app { case .claude: hooks.disable(); case .antigravity: hooks.disableAntigravity(); case .codex: hooks.disableCodex() }
+            if !ok { problem = "Could not remove CatNotch's hook from \(name)." }
             return
         }
         guard !switching else { return }
         switching = true
         Task {
             defer { switching = false }
-            switch await hooks.enable() {
-            case .ok: break
+            let result = switch app { case .claude: await hooks.enable(); case .antigravity: await hooks.enableAntigravity(); case .codex: await hooks.enableCodex() }
+            switch result {
+            case .ok:
+                if app == .codex { openCodexForHookReview() }
             case .port: problem = "No free port to listen on."
-            case .invalid: problem = "Claude's settings file is not valid JSON, so it was left alone. Fix it, then switch this on again."
-            case .write: problem = "Could not write Claude's settings file."
+            case .invalid: problem = "\(name) is not valid JSON, so it was left alone. Fix it, then switch this on again."
+            case .write: problem = "Could not write \(name)."
             }
+        }
+    }
+
+    func openCodexForHookReview() {
+        problem = nil
+        codexNeedsTrust = false
+        hooks.codexTrustSeen()
+        let workspace = NSWorkspace.shared
+        let codexURL = URL(string: "codex://")!
+        guard let app = workspace.urlForApplication(toOpen: codexURL), workspace.open(app) else {
+            problem = "Could not open Codex. Review CatNotch’s hooks in Codex Settings › Hooks or run /hooks in the Codex CLI."
+            return
         }
     }
 
@@ -127,6 +280,11 @@ final class ClaudeModel {
 
     /// The button on a row: brings forward the app that owns the session (VS Code, the terminal).
     func focus(_ id: String) {
+        if codex.contains(where: { $0.id == id }) { return openCodex(id) }
+        if antigravity.contains(where: { $0.id == id }) {
+            if let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.google.antigravity") { NSWorkspace.shared.open(app) }
+            return
+        }
         guard let pid = hooks.sessions.pid(of: id) else { return }
         Task.detached {
             let ps = Self.processes()
@@ -147,7 +305,19 @@ final class ClaudeModel {
         return String(decoding: data, as: UTF8.self)
     }
 
-    func answer(_ id: String, _ choice: ClaudeChoice) { hooks.answer(id, choice) }
+    /// Opens a Codex session in the Codex app, or just the app when the link does not open.
+    private func openCodex(_ id: String) {
+        let workspace = NSWorkspace.shared
+        if let link = URL(string: "codex://threads/\(id.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? id)"), workspace.open(link) { return }
+        if let app = workspace.urlForApplication(withBundleIdentifier: "com.openai.codex") { workspace.open(app) }
+    }
+
+    func answer(_ id: String, _ choice: ClaudeChoice) {
+        let request = requests.first { $0.id == id }
+        hooks.answer(id, choice)
+        // "Ask in Codex" / "Answer in Codex": take the user there.
+        if choice == .pass, let request, request.app == .codex { openCodex(request.sessionId) }
+    }
     /// The pointer on a request, or an answer being typed, pauses its 60 second timer.
     func hold(_ id: String, _ on: Bool, _ why: ClaudeHooks.Hold) { hooks.hold(id, on, why) }
 }

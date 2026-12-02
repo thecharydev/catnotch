@@ -16,8 +16,12 @@ _Avoid_: island, pill, bar (alone)
 A request from Codex for the user to approve or decline a proposed command or file change.
 _Avoid_: Codex permission prompt
 
+**Antigravity approval request**:
+A command or file change the Antigravity agent wants to make, held on the Notch for the user to approve once or decline. If it is not answered in time, Antigravity asks the user itself.
+_Avoid_: Antigravity prompt, permission
+
 **Usage provider**:
-An AI tool whose usage limits the Notch can show on Home (Claude or Codex). Each one can be switched on or off on its own.
+An AI tool whose usage limits the Notch can show on Home (Claude, Codex or Antigravity). Each one can be switched on or off on its own.
 _Avoid_: app, source, service
 
 **Reading**:
@@ -45,9 +49,13 @@ The first native Release (2.0.0), published under the old Electron update file n
 _Avoid_: migration release, v2 build
 
 **Request**:
-A question or a tool permission that Claude Code is waiting on, shown on the Notch until it is answered. Answering it on the Notch, or approving or answering it in the terminal or VS Code, ends it. Denying or pressing Esc elsewhere is not noticed; the Request then leaves on its own after about a minute.
+A question or a tool permission that an AI app (Claude Code, Codex or Antigravity) is waiting on, shown on the Notch until it is answered. For Claude Code, approving or answering it in the terminal or VS Code also ends it; denying or pressing Esc there is not noticed, and the Request then leaves on its own after about a minute. Codex approval requests and Antigravity approval requests are kinds of Request.
 _Avoid_: prompt, notification, card
 
 **Session**:
-A Claude Code conversation, shown as one row on the Notch and named by its title. The title is Claude's latest generated title for it, else the start of the user's first message, else the folder name.
-_Avoid_: instance, Claude row, project (for the name)
+One conversation in an AI app (Claude Code, Codex or Antigravity), shown as one row on the Notch and named by its title. The title is the app's latest title for it, else the start of the user's first message, else the folder name.
+_Avoid_: instance, Claude row, project (for the name), thread, conversation (for the row)
+
+**Finished alert**:
+The short "<title> finished" banner, and the app's sound, shown when a Session ends its turn while the user is not looking at it.
+_Avoid_: notification, done toast
