@@ -22,7 +22,8 @@ public struct DisplayBounds: Equatable, Sendable {
 }
 
 /// Where a Claude Code question came from. A terminal in front already shows the CLI's own prompt.
-public enum ClaudeSource: Sendable { case cli, vscode, unknown }
+/// Where a Session runs. `codex` is the Codex desktop app (and its VS Code extension), `codexCLI` the Codex CLI in a terminal.
+public enum ClaudeSource: Sendable { case cli, vscode, antigravity, codex, codexCLI, unknown }
 
 /// The frontmost app: which display it is on, whether it fills it, and its bundle id.
 public struct ForegroundState: Equatable, Sendable {
@@ -68,10 +69,15 @@ public struct ForegroundState: Equatable, Sendable {
     /// The Notch hides on the display a fullscreen app fills.
     public func hides(display id: UInt32) -> Bool { fullscreen && display == id }
 
-    /// Whether a terminal is in front. VS Code questions are never skipped: its prompt sits in a side panel.
+    /// Whether the window that already shows this session's own prompt is in front: a terminal, or the Codex app for a
+    /// Codex desktop session. VS Code questions are never skipped: its prompt sits in a side panel.
     public func isTerminalInFront(for source: ClaudeSource) -> Bool { Self.isTerminalInFront(bundle: bundle, for: source) }
 
     public static func isTerminalInFront(bundle: String, for source: ClaudeSource) -> Bool {
-        source != .vscode && terminals.contains(bundle.lowercased())
+        switch source {
+        case .vscode: false
+        case .codex: bundle.lowercased() == "com.openai.codex"
+        default: terminals.contains(bundle.lowercased())
+        }
     }
 }

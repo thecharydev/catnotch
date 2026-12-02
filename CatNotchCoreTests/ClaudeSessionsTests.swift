@@ -289,3 +289,104 @@ private final class Clock: @unchecked Sendable {
         #expect(ClaudeActivity.describe(tool: "Bash", input: ["command": String(repeating: "x", count: 500)]).count == 100)
     }
 }
+
+@Test func antigravityListsRunningAndRecentTopLevelConversations() throws {
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let db = dir.appendingPathComponent("conversation_summaries.db")
+    let sql = """
+        CREATE TABLE conversation_summaries (conversation_id text, title text, preview text, workspace_uris text, status text, last_modified_time datetime, not_fully_idle numeric, killed numeric, nesting_depth integer);
+        INSERT INTO conversation_summaries VALUES
+          ('run', 'Fix tests', '', '["file:///Users/me/web"]', 'CASCADE_RUN_STATUS_RUNNING', '2020-01-01 00:00:00.5+00:00', 1, 0, 0),
+          ('recent', '', 'Say hi to the world', '[]', 'CASCADE_RUN_STATUS_IDLE', '2026-12-02 09:30:00.123456+00:00', 0, 0, 0),
+          ('old', 'Old', '', '[]', 'CASCADE_RUN_STATUS_IDLE', '2026-12-01 00:00:00+00:00', 0, 0, 0),
+          ('child', 'Sub', '', '[]', 'CASCADE_RUN_STATUS_RUNNING', '2026-12-02 09:30:00+00:00', 1, 0, 1),
+          ('dead', 'Killed', '', '[]', 'CASCADE_RUN_STATUS_RUNNING', '2026-12-02 09:30:00+00:00', 1, 1, 0);
+        """
+    let task = Process()
+    task.executableURL = URL(fileURLWithPath: "/usr/bin/sqlite3")
+    task.arguments = [db.path, sql]
+    try task.run(); task.waitUntilExit()
+    let now = ISO8601DateFormatter().date(from: "2026-12-02T10:00:00Z")!
+    let list = AntigravitySessions.read(db, now: now)
+    #expect(list.map(\.id) == ["recent", "run"])
+    #expect(list[1].state == .working && list[1].project == "web" && list[1].title == "Fix tests" && list[1].source == .antigravity)
+    #expect(list[0].title == "Say hi to the world" && list[0].state == .idle)
+}
+
+@Test func antigravityReadsWalDatabaseWithoutWalFiles() throws {
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let db = dir.appendingPathComponent("conversation_summaries.db")
+    let sql = """
+        PRAGMA journal_mode=WAL;
+        CREATE TABLE conversation_summaries (conversation_id text, title text, preview text, workspace_uris text, status text, last_modified_time datetime, not_fully_idle numeric, killed numeric, nesting_depth integer);
+        INSERT INTO conversation_summaries VALUES ('wal1', 'WAL chat', '', '["file:///Users/me/proj"]', 'CASCADE_RUN_STATUS_RUNNING', '2026-12-02 09:30:00+00:00', 1, 0, 0);
+        """
+    let task = Process()
+    task.executableURL = URL(fileURLWithPath: "/usr/bin/sqlite3")
+    task.arguments = [db.path, sql]
+    try task.run(); task.waitUntilExit()
+    try? FileManager.default.removeItem(atPath: db.path + "-wal")
+    try? FileManager.default.removeItem(atPath: db.path + "-shm")
+
+    let now = ISO8601DateFormatter().date(from: "2026-12-02T10:00:00Z")!
+    let list = AntigravitySessions.read(db, now: now)
+    #expect(list.map(\.id) == ["wal1"])
+    #expect(list.first?.title == "WAL chat" && list.first?.state == .working)
+}
+
+@Test func antigravityFinishedTurns() {
+    func s(_ id: String, _ state: ClaudeSession.State, _ at: Double) -> ClaudeSession {
+        ClaudeSession(id: id, project: "web", source: .antigravity, state: state, at: Date(timeIntervalSince1970: at), last: "", title: id)
+    }
+    // Seen running, now idle: finished. A quick turn between two polls (idle both times, newer): finished.
+    let old = [s("run", .working, 1), s("quick", .idle, 1), s("still", .working, 1), s("quiet", .idle, 1)]
+    let new = [s("run", .idle, 2), s("quick", .idle, 3), s("still", .working, 2), s("quiet", .idle, 1), s("brandnew", .idle, 5)]
+    #expect(AntigravitySessions.finished(old: old, new: new).map(\.id) == ["run", "quick"])
+    // The first poll after launch announces nothing.
+    #expect(AntigravitySessions.finished(old: [], new: new).isEmpty)
+}
+
+@Test func codexReadsRecentThreadsWithTitlesAndSources() throws {
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let db = dir.appendingPathComponent("state_5.sqlite")
+    let now = ISO8601DateFormatter().date(from: "2026-12-02T10:00:00Z")!
+    let ms = Int(now.timeIntervalSince1970 * 1000)
+    let sql = """
+        CREATE TABLE threads (id TEXT, name TEXT, title TEXT, first_user_message TEXT, cwd TEXT, source TEXT, originator TEXT, updated_at_ms INTEGER, archived INTEGER);
+        INSERT INTO threads VALUES ('desk', 'Fix login', 'fix it', 'fix it', '/Users/me/web', 'vscode', 'Codex Desktop', \(ms - 60_000), 0);
+        INSERT INTO threads VALUES ('cli', NULL, '', 'run   the tests', '/Users/me/api', 'cli', 'codex_cli_rs', \(ms - 120_000), 0);
+        INSERT INTO threads VALUES ('old', 'Old', 'Old', '', '/x', 'cli', '', \(ms - 7_200_000), 0);
+        INSERT INTO threads VALUES ('kept', 'Long run', '', '', '/x', 'cli', '', \(ms - 7_200_000), 0);
+        INSERT INTO threads VALUES ('arch', 'Archived', '', '', '/x', 'cli', '', \(ms), 1);
+        INSERT INTO threads VALUES ('sub', 'Sub', '', '', '/x', '{"subagent":"guardian"}', '', \(ms), 0);
+        INSERT INTO threads VALUES ('exec', 'Exec', '', '', '/x', 'exec', '', \(ms), 0);
+        """
+    let task = Process()
+    task.executableURL = URL(fileURLWithPath: "/usr/bin/sqlite3")
+    task.arguments = [db.path, sql]
+    try task.run(); task.waitUntilExit()
+    let list = CodexSessions.read(db, now: now, keep: ["kept"])
+    #expect(list.map(\.id) == ["desk", "cli", "kept"])
+    #expect(list[0].title == "Fix login" && list[0].project == "web" && list[0].source == .codex && list[0].state == .idle)
+    #expect(list[1].title == "run the tests" && list[1].source == .codexCLI)
+}
+
+@Test func codexSourceComesFromTheConversationFileUnderItsHome() throws {
+    let home = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    let sessions = home.appendingPathComponent("sessions/2026/12/02")
+    try FileManager.default.createDirectory(at: sessions, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: home) }
+    let cli = sessions.appendingPathComponent("a.jsonl"), desk = sessions.appendingPathComponent("b.jsonl")
+    try #"{"type":"session_meta","payload":{"source":"cli"}}"#.write(to: cli, atomically: true, encoding: .utf8)
+    try #"{"type":"session_meta","payload":{"source":"vscode","originator":"Codex Desktop"}}"#.write(to: desk, atomically: true, encoding: .utf8)
+    #expect(CodexSessions.source(transcript: cli.path, home: home) == .codexCLI)
+    #expect(CodexSessions.source(transcript: desk.path, home: home) == .codex)
+    #expect(CodexSessions.source(transcript: "/etc/passwd", home: home) == .unknown)
+    #expect(CodexSessions.source(transcript: "", home: home) == .unknown)
+}

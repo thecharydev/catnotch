@@ -1,4 +1,5 @@
 import Foundation
+import SQLite3
 
 /// One Claude Code session, as the Claude page lists it (spec 0033).
 public struct ClaudeSession: Equatable, Identifiable, Sendable {
@@ -335,5 +336,115 @@ public enum ClaudeFocus {
             at = process.parent
         }
         return nil
+    }
+}
+
+/// Antigravity conversations for the AI sessions page, read from its own `conversation_summaries.db`. No hooks needed.
+public enum AntigravitySessions {
+    public static var standardDB: URL {
+        FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".gemini/antigravity/conversation_summaries.db")
+    }
+
+    /// Running conversations, and ones touched in the last `recent` seconds. Subagents and killed ones are left out.
+    public static func read(_ db: URL = standardDB, now: Date = Date(), recent: TimeInterval = 3600) -> [ClaudeSession] {
+        let sql = """
+            SELECT conversation_id, title, preview, workspace_uris, status, strftime('%s', last_modified_time) FROM conversation_summaries
+            WHERE killed = 0 AND nesting_depth = 0
+              AND (status = 'CASCADE_RUN_STATUS_RUNNING' OR not_fully_idle != 0 OR strftime('%s', last_modified_time) >= ?)
+            ORDER BY last_modified_time DESC LIMIT 20
+            """
+        return (ReadOnlyDB.rows(db, sql, bind: String(Int(now.timeIntervalSince1970 - recent))) ?? []).map { row in
+            let uris = (try? JSONSerialization.jsonObject(with: Data(row[3].utf8))) as? [String] ?? []
+            let project = uris.first.flatMap { URL(string: $0)?.lastPathComponent } ?? "Antigravity"
+            let title = row[1].isEmpty ? String(row[2].prefix(50)) : row[1]
+            return ClaudeSession(id: row[0], project: project, source: .antigravity, state: row[4] == "CASCADE_RUN_STATUS_RUNNING" ? .working : .idle,
+                                 at: Date(timeIntervalSince1970: Double(row[5]) ?? 0), last: "", title: title.isEmpty ? project : title)
+        }
+    }
+
+    /// The turns that ended between two polls: seen running and now idle, or idle both times but touched since (a turn
+    /// shorter than the poll). Only sessions the last poll knew, so launch announces nothing.
+    public static func finished(old: [ClaudeSession], new: [ClaudeSession]) -> [ClaudeSession] {
+        let before = Dictionary(old.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        return new.filter { now in
+            guard now.state == .idle, let was = before[now.id] else { return false }
+            return was.state == .working || now.at > was.at
+        }
+    }
+}
+
+/// Another app's SQLite database, opened read only.
+enum ReadOnlyDB {
+    /// Every row of `sql` as text columns, nil when the file cannot be read.
+    static func rows(_ db: URL, _ sql: String, bind: String? = nil) -> [[String]]? {
+        // Read live WAL data when `-wal`/`-shm` exist; when the app checkpoints them away, a WAL-mode DB cannot
+        // open plain `SQLITE_OPEN_READONLY` because SQLite cannot create `-shm`, so fall back to `?immutable=1`.
+        query(db.path, flags: SQLITE_OPEN_READONLY, sql, bind)
+            ?? query(URL(fileURLWithPath: db.path).absoluteString + "?immutable=1", flags: SQLITE_OPEN_READONLY | SQLITE_OPEN_URI, sql, bind)
+    }
+
+    private static func query(_ target: String, flags: Int32, _ sql: String, _ bind: String?) -> [[String]]? {
+        var handle: OpaquePointer?
+        guard sqlite3_open_v2(target, &handle, flags, nil) == SQLITE_OK else {
+            sqlite3_close(handle)
+            return nil
+        }
+        defer { sqlite3_close(handle) }
+        var statement: OpaquePointer?
+        guard sqlite3_prepare_v2(handle, sql, -1, &statement, nil) == SQLITE_OK else { return nil }
+        defer { sqlite3_finalize(statement) }
+        if let bind { sqlite3_bind_text(statement, 1, bind, -1, unsafeBitCast(-1, to: sqlite3_destructor_type.self)) }
+        let columns = sqlite3_column_count(statement)
+        var rows: [[String]] = []
+        while true {
+            switch sqlite3_step(statement) {
+            case SQLITE_ROW: rows.append((0..<columns).map { i in sqlite3_column_text(statement, i).map { String(cString: $0) } ?? "" })
+            case SQLITE_DONE: return rows
+            default: return nil
+            }
+        }
+    }
+}
+
+/// Codex conversations for the AI sessions page (spec 0052), read from its own `state_5.sqlite`. Running or idle comes
+/// from its hooks, so every row here is idle.
+public enum CodexSessions {
+    /// `$CODEX_HOME`, else `~/.codex`.
+    public static var home: URL {
+        if let dir = ProcessInfo.processInfo.environment["CODEX_HOME"], !dir.isEmpty { return URL(fileURLWithPath: dir) }
+        return FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".codex")
+    }
+
+    /// Conversations touched in the last `recent` seconds, and `keep` (the ones its hooks say are running) whatever their
+    /// age. Archived ones, subagents (`source` is JSON) and `codex exec` runs are left out.
+    public static func read(_ db: URL = home.appendingPathComponent("state_5.sqlite"), now: Date = Date(), recent: TimeInterval = 3600, keep: Set<String> = []) -> [ClaudeSession] {
+        let sql = """
+            SELECT id, name, title, first_user_message, cwd, source, originator, updated_at_ms FROM threads
+            WHERE archived = 0 AND source NOT LIKE '{%' AND source != 'exec'
+            ORDER BY updated_at_ms DESC LIMIT 50
+            """
+        let cutoff = (now.timeIntervalSince1970 - recent) * 1000
+        return (ReadOnlyDB.rows(db, sql) ?? []).compactMap { row in
+            let at = Double(row[7]) ?? 0
+            guard at >= cutoff || keep.contains(row[0]) else { return nil }
+            let folder = URL(fileURLWithPath: row[4]).lastPathComponent
+            let project = folder.isEmpty || folder == "/" ? "Codex" : folder
+            let said = String(row[3].split(whereSeparator: \.isWhitespace).joined(separator: " ").prefix(50))
+            let title = [row[1], row[2], said].first { !$0.isEmpty } ?? project
+            return ClaudeSession(id: row[0], project: project, source: row[5] == "cli" ? .codexCLI : .codex, state: .idle,
+                                 at: Date(timeIntervalSince1970: at / 1000), last: "", title: title)
+        }
+        .prefix(20).map { $0 }
+    }
+
+    /// CLI or desktop, from the `session_meta` line at the head of a conversation file. Only files under `home/sessions`.
+    public static func source(transcript path: String, home: URL = home) -> ClaudeSource {
+        let sessions = home.appendingPathComponent("sessions").resolvingSymlinksInPath().path + "/"
+        let file = URL(fileURLWithPath: path).resolvingSymlinksInPath()
+        guard !path.isEmpty, file.path.hasPrefix(sessions), let handle = try? FileHandle(forReadingFrom: file) else { return .unknown }
+        defer { try? handle.close() }
+        let head = String(decoding: (try? handle.read(upToCount: 65536)) ?? Data(), as: UTF8.self)
+        guard let key = head.range(of: "\"source\":\"") else { return .unknown }
+        return head[key.upperBound...].prefix(while: { $0 != "\"" }) == "cli" ? .codexCLI : .codex
     }
 }

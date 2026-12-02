@@ -71,6 +71,10 @@ func nonTerminals(bundle: String) {
     #expect(ForegroundState.isTerminalInFront(bundle: "com.apple.Terminal", for: .cli))
     #expect(ForegroundState.isTerminalInFront(bundle: "com.mitchellh.ghostty", for: .unknown))
     #expect(!ForegroundState.isTerminalInFront(bundle: "com.apple.Terminal", for: .vscode))
+    // A Codex desktop session's own prompt is in the Codex app; a Codex CLI one is in its terminal.
+    #expect(ForegroundState.isTerminalInFront(bundle: "com.openai.codex", for: .codex))
+    #expect(!ForegroundState.isTerminalInFront(bundle: "com.apple.Terminal", for: .codex))
+    #expect(ForegroundState.isTerminalInFront(bundle: "com.apple.Terminal", for: .codexCLI))
     #expect(!ForegroundState.isTerminalInFront(bundle: "com.apple.Safari", for: .cli))
 }
 

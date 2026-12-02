@@ -35,7 +35,11 @@ public struct ClaudeRequest: Equatable, Identifiable, Sendable {
     public var kind: Kind
     /// A permission Claude offered "always allow" rules for. The rules themselves stay in the server.
     public var always = false
+    /// Which app asked: Claude Code, Antigravity (spec 0048) or Codex.
+    public var app: AIApp = .claude
 }
+
+public enum AIApp: Sendable { case claude, antigravity, codex }
 
 /// A click on a request. Only these shapes ever reach Claude.
 public enum ClaudeChoice: Equatable, Sendable {
@@ -59,6 +63,11 @@ public final class ClaudeHooks {
     private let configDir: URL
     private let isTerminalInFront: (ClaudeSource) -> Bool
     private let fallThrough: TimeInterval
+    /// Antigravity's global `hooks.json`.
+    private let antigravityFile: URL
+    /// Codex's `hooks.json`, and the script its entry runs.
+    private let codexFile: URL
+    private let codexScript: URL
     /// Every live session, from the reporting events and Claude's own files (spec 0033).
     public let sessions: ClaudeSessions
     private var scanning: Task<Void, Never>?
@@ -78,6 +87,8 @@ public final class ClaudeHooks {
         var toolUseId = ""
         var tool = ""
         var input = ""
+        /// The reply that hands the call back unanswered: empty for Claude, `allow` (its own policy decides) for Antigravity.
+        var none: [String: Any] = [:]
     }
 
     /// Why the 60 s timer is off: an answer is being typed, or the pointer is on the request.
@@ -88,18 +99,37 @@ public final class ClaudeHooks {
     private static let maxSuggestions = 10
 
     /// The requests waiting for a click, oldest first.
-    public var requests: [ClaudeRequest] { waiting.map(\.view) }
+    public var requests: [ClaudeRequest] { waiting.map(\.view) + notices.map(\.view) }
     /// Called with the queue whenever it changes.
     public var onChange: ([ClaudeRequest]) -> Void = { _ in }
     /// Called with the session id and title (spec 0042) when a turn ends (`Stop` on a session that was working), unless that
     /// session's terminal is in front: the moment for the banner and the sound (spec 0040).
     public var onTurnEnd: (_ id: String, _ title: String) -> Void = { _, _ in }
+    /// Latest Antigravity tool activity per conversation id, from `PreToolUse` / `PostToolUse` / `Stop`.
+    public private(set) var antigravityActivity: [String: String] = [:]
+    /// Called when Antigravity hook activity changes, or when an Antigravity `Stop` event arrives.
+    public var onAntigravityChange: () -> Void = {}
+    public var onAntigravityTurnEnd: (_ id: String) -> Void = { _ in }
+    /// Called with the session id when a Codex turn ends (`Stop`), unless the window showing that session is in front.
+    public var onCodexTurnEnd: (_ id: String) -> Void = { _ in }
+    /// Codex sessions running a turn, and what each is doing now ("" while it thinks), from its hooks (spec 0052).
+    public private(set) var codexWorking: [String: String] = [:]
+    public var onCodexChange: () -> Void = {}
+    /// Codex questions (`request_user_input`), shown but answered in Codex: a hook cannot answer them.
+    private var notices: [(view: ClaudeRequest, toolUseId: String)] = []
+    /// Codex was switched on, and this launch added hook entries it has not trusted yet.
+    public private(set) var codexNeedsTrust = false
+    public func codexTrustSeen() { codexNeedsTrust = false }
     /// The live port, 0 while not running.
     public private(set) var port = 0
     public var isRunning: Bool { port != 0 }
 
-    public init(store: CatNotchStore, configDir: URL, isTerminalInFront: @escaping (ClaudeSource) -> Bool = { _ in false }, fallThrough: TimeInterval = 60) {
+    public init(store: CatNotchStore, configDir: URL, isTerminalInFront: @escaping (ClaudeSource) -> Bool = { _ in false }, fallThrough: TimeInterval = 60,
+                antigravityFile: URL = AntigravityHooksFile.standard, codexFile: URL = CodexHooksFile.standard, codexScript: URL = CodexHooksFile.script) {
         self.store = store
+        self.antigravityFile = antigravityFile
+        self.codexFile = codexFile
+        self.codexScript = codexScript
         self.configDir = configDir
         self.isTerminalInFront = isTerminalInFront
         self.fallThrough = fallThrough
@@ -155,13 +185,16 @@ public final class ClaudeHooks {
 
     private func stop() {
         // Quitting answers everything empty, so no Claude session is left waiting.
-        for item in waiting { leave(item.view.id).map { reply($0.connection, [:]) } }
+        for item in waiting { leave(item.view.id).map { reply($0.connection, $0.none) } }
         listener?.cancel()
         listener = nil
         port = 0
         scanning?.cancel()
         scanning = nil
         sessions.clear()
+        antigravityActivity = [:]
+        notices = []
+        codexWorking = [:]
     }
 
     /// Looks at Claude's session files now and every 5 s, for as long as the server runs.
@@ -220,7 +253,7 @@ public final class ClaudeHooks {
         if first[0] != "POST" { refuse(connection, 405); return true }
         if !tokenOK(headers["authorization"]) { refuse(connection, 401); return true }
         let route = first[1].hasPrefix("/desknotch/") ? String(first[1].dropFirst("/desknotch/".count)) : ""
-        guard ["permission", "question", "event"].contains(route) else { refuse(connection, 404); return true }
+        guard ["permission", "question", "event", "antigravity", "codex"].contains(route) else { refuse(connection, 404); return true }
         guard let length = Int(headers["content-length"] ?? "0"), length >= 0 else { refuse(connection, 400); return true }
         if length > Self.maxBody { refuse(connection, 413); return true }
 
@@ -228,6 +261,15 @@ public final class ClaudeHooks {
         if body.count < length { return false }
         reading.remove(ObjectIdentifier(connection))
         let json = (try? JSONSerialization.jsonObject(with: body.prefix(length))) as? [String: Any]
+        if route == "codex" {
+            guard let json, setting.codex else { reply(connection, [:]); return true }
+            if json["hook_event_name"] as? String == "PermissionRequest" { add("permission", json, connection, app: .codex) } else { reply(connection, [:]); codexEvent(json) }
+            return true
+        }
+        if route == "antigravity" {
+            if let json, setting.antigravity { addAntigravity(json, connection) } else { reply(connection, Self.agyNone) }
+            return true
+        }
         guard let json, route != "event" else {
             reply(connection, [:]) // reports never wait, and a body we cannot read gets Claude's own prompt
             if let json, Self.text(json["hook_event_name"], max: 40) == "PostToolUse" { dropAnswered(json) }
@@ -286,7 +328,8 @@ public final class ClaudeHooks {
 
     /// The line a permission shows: the command, the file, or the input cut short.
     private static func describe(_ tool: String, _ input: [String: Any]) -> String {
-        if tool == "Bash", let command = input["command"] as? String { return String(command.prefix(20_000)) }
+        // Codex's patch is in `command` too.
+        if tool == "Bash" || tool == "apply_patch", let command = input["command"] as? String { return String(command.prefix(20_000)) }
         if let file = input["file_path"] as? String { return file }
         if let file = input["notebook_path"] as? String { return file }
         let json = (try? JSONSerialization.data(withJSONObject: input, options: [.sortedKeys, .withoutEscapingSlashes])).map { String(decoding: $0, as: UTF8.self) } ?? "{}"
@@ -295,9 +338,32 @@ public final class ClaudeHooks {
 
     private static func questions(_ input: [String: Any]) -> [ClaudeQuestion] {
         (input["questions"] as? [[String: Any]] ?? []).prefix(8).map { q in
-            ClaudeQuestion(question: text(q["question"]), header: text(q["header"], max: 60), multiSelect: q["multiSelect"] as? Bool == true,
-                           options: (q["options"] as? [[String: Any]] ?? []).prefix(12).map { .init(label: text($0["label"], max: 200), description: text($0["description"], max: 400)) })
+            let multi = (q["multiSelect"] as? Bool == true) || (q["is_multi_select"] as? Bool == true) || (q["isMultiSelect"] as? Bool == true)
+            let rawOptions = q["options"] as? [Any] ?? []
+            let options: [ClaudeQuestion.Option] = rawOptions.prefix(12).compactMap { item in
+                if let label = item as? String {
+                    let trimmed = text(label, max: 200)
+                    return trimmed.isEmpty ? nil : .init(label: trimmed, description: "")
+                }
+                if let dict = item as? [String: Any] {
+                    let label = text(dict["label"], max: 200)
+                    return label.isEmpty ? nil : .init(label: label, description: text(dict["description"], max: 400))
+                }
+                return nil
+            }
+            return ClaudeQuestion(question: text(q["question"]), header: text(q["header"], max: 60), multiSelect: multi, options: options)
         }
+    }
+
+    private static func validatedAnswers(_ given: [String: [String]], for questions: [ClaudeQuestion]) -> [String: String]? {
+        // A label or typed text, either way a non empty string; several only on a multi select.
+        var chosen: [String: String] = [:]
+        for q in questions {
+            let picked = (given[q.question] ?? []).map { String($0.trimmingCharacters(in: .whitespacesAndNewlines).prefix(2000)) }
+            if picked.isEmpty || picked.contains(where: \.isEmpty) || (!q.multiSelect && picked.count > 1) { return nil }
+            chosen[q.question] = picked.joined(separator: ", ")
+        }
+        return chosen
     }
 
     /// Where the session runs, read from its transcript (CLI or VS Code), so the terminal rule can tell them apart.
@@ -315,11 +381,11 @@ public final class ClaudeHooks {
         }
     }
 
-    private func add(_ route: String, _ body: [String: Any], _ connection: NWConnection) {
+    private func add(_ route: String, _ body: [String: Any], _ connection: NWConnection, app: AIApp = .claude) {
         let input = body["tool_input"] as? [String: Any] ?? [:]
         let tool = Self.text(body["tool_name"], max: 80)
         // A question reaches us on its own route; the permission route must not show it twice.
-        if (route == "permission" && tool == "AskUserQuestion") || waiting.count >= Self.maxWaiting { return reply(connection, [:]) }
+        if (route == "permission" && tool == "AskUserQuestion") || waiting.count + notices.count >= Self.maxWaiting { return reply(connection, [:]) }
 
         let kind: ClaudeRequest.Kind
         if route == "permission" {
@@ -329,20 +395,158 @@ public final class ClaudeHooks {
             if questions.isEmpty || questions.contains(where: { $0.options.isEmpty }) { return reply(connection, [:]) }
             kind = .question(questions)
         }
-        sessions.seen(body)
+        if app == .claude { sessions.seen(body) } // the sessions page lists Claude Code's only
         // You are already in the window where Claude is asking: its own prompt is in front of you.
-        if isTerminalInFront(sourceOf(transcript: Self.text(body["transcript_path"], max: 1000))) { return reply(connection, [:]) }
+        if app == .claude, isTerminalInFront(sourceOf(transcript: Self.text(body["transcript_path"], max: 1000))) { return reply(connection, [:]) }
+        // The Codex CLI shows its own prompt in its terminal; the desktop app's approvals always come to the Notch.
+        if app == .codex, CodexSessions.source(transcript: Self.text(body["transcript_path"], max: 1000), home: codexFile.deletingLastPathComponent()) == .codexCLI,
+           isTerminalInFront(.codexCLI) { return reply(connection, [:]) }
 
         let id = UUID().uuidString.lowercased()
         let project = URL(fileURLWithPath: Self.text(body["cwd"], max: 1000)).lastPathComponent
-        let suggestions = route == "permission" ? Array((body["permission_suggestions"] as? [Any] ?? []).prefix(Self.maxSuggestions)) : []
-        let view = ClaudeRequest(id: id, sessionId: Self.text(body["session_id"], max: 100), project: project.isEmpty || project == "/" ? "Claude" : project, kind: kind, always: !suggestions.isEmpty)
+        // Codex fails closed on `updatedPermissions`, so it never gets "always allow".
+        let suggestions = route == "permission" && app == .claude ? Array((body["permission_suggestions"] as? [Any] ?? []).prefix(Self.maxSuggestions)) : []
+        let fallback = app == .codex ? "Codex" : "Claude"
+        let view = ClaudeRequest(id: id, sessionId: Self.text(body["session_id"], max: 100), project: project.isEmpty || project == "/" ? fallback : project, kind: kind, always: !suggestions.isEmpty, app: app)
         var item = Waiting(view: view, connection: connection, timer: timer(id), suggestions: suggestions)
         item.tool = tool
         if route == "permission" { item.input = Self.canonical(input) } else { item.toolUseId = Self.text(body["tool_use_id"], max: 100) }
         waiting.append(item)
         watch(connection, id)
         changed()
+    }
+
+    static let agyNone: [String: Any] = ["decision": "allow"]
+    static let agyAsk: [String: Any] = ["decision": "ask"]
+    static let agyWait: TimeInterval = 30
+    /// The Antigravity tools held for a click: commands and file changes. The documented names, then the older names its
+    /// language server still knows. ponytail: a guessed list; the log line below names any tool that should join it.
+    static let agyHeld: Set<String> = ["run_command", "send_command_input", "write_file", "edit_file", "write_to_file", "replace_file_content", "multi_replace_file_content", "code_action", "file_change"]
+    static let agyQuestionTools: Set<String> = ["ask_question", "AskUserQuestion"]
+
+    private static func agyText(tool: String, args: [String: Any]) -> String {
+        if let cmd = (args["CommandLine"] as? String) ?? (args["commandLine"] as? String) ?? (args["command"] as? String) {
+            return String(cmd.prefix(20_000))
+        }
+        if let path = (args["Path"] as? String) ?? (args["path"] as? String) ?? (args["TargetFile"] as? String) ?? (args["targetFile"] as? String) ?? (args["file_path"] as? String) {
+            return path
+        }
+        if let input = (args["Input"] as? String) ?? (args["input"] as? String) {
+            return String(input.prefix(20_000))
+        }
+        return describe(tool, args)
+    }
+
+    private static func agyActivity(tool: String, args: [String: Any]) -> String {
+        let raw: String? = switch tool {
+        case "run_command": (args["CommandLine"] as? String) ?? (args["commandLine"] as? String)
+        case "send_command_input": (args["Input"] as? String) ?? (args["input"] as? String)
+        case "read_file", "write_file", "edit_file", "write_to_file", "replace_file_content", "multi_replace_file_content", "view_file", "view_file_outline", "view_code_item":
+            ((args["Path"] as? String) ?? (args["path"] as? String) ?? (args["TargetFile"] as? String) ?? (args["targetFile"] as? String))
+                .map { URL(fileURLWithPath: $0).lastPathComponent }
+        case "grep_search", "find_by_name": (args["Query"] as? String) ?? (args["Pattern"] as? String)
+        case "search_web": args["query"] as? String
+        default: nil
+        }
+        let detail = raw.map { $0.split(whereSeparator: \.isWhitespace).joined(separator: " ") }.flatMap { $0.isEmpty ? nil : $0 }
+        return String((detail.map { "\(tool): \($0)" } ?? tool).prefix(100))
+    }
+
+    /// An Antigravity hook: `PreToolUse` holds commands, file changes and `ask_question` for a click, while `PostToolUse`
+    /// and `Stop` update live session activity and announce finished turns.
+    /// Never skipped for Antigravity in front: you are in it while its agent works, and the Notch is the point.
+    private func addAntigravity(_ body: [String: Any], _ connection: NWConnection) {
+        let event = Self.text(body["hookEventName"], max: 40)
+        let convId = Self.text(body["conversationId"], max: 100)
+        if event == "Stop" {
+            reply(connection, [:])
+            if !convId.isEmpty {
+                antigravityActivity[convId] = nil
+                onAntigravityChange()
+                onAntigravityTurnEnd(convId)
+            }
+            return
+        }
+        if event == "PostToolUse" {
+            reply(connection, [:])
+            if !convId.isEmpty {
+                antigravityActivity[convId] = nil
+                onAntigravityChange()
+            }
+            return
+        }
+        let call = body["toolCall"] as? [String: Any] ?? [:]
+        let tool = Self.text(call["name"], max: 80), args = call["args"] as? [String: Any] ?? [:]
+        claudeLogger.info("Antigravity hook: \(tool, privacy: .public)")
+        if !convId.isEmpty && !tool.isEmpty {
+            antigravityActivity[convId] = Self.agyActivity(tool: tool, args: args)
+            onAntigravityChange()
+        }
+        let folder = Self.text(body["cwd"], max: 1000).isEmpty ? ((body["workspacePaths"] as? [String])?.first ?? "") : Self.text(body["cwd"], max: 1000)
+        let project = URL(fileURLWithPath: folder).lastPathComponent
+        let projectName = project.isEmpty || project == "/" ? "Antigravity" : project
+        let id = UUID().uuidString.lowercased()
+
+        if Self.agyQuestionTools.contains(tool) {
+            let questions = Self.questions(args)
+            if questions.isEmpty || questions.contains(where: { $0.options.isEmpty }) || waiting.count >= Self.maxWaiting {
+                return reply(connection, Self.agyNone)
+            }
+            let view = ClaudeRequest(id: id, sessionId: convId, project: projectName, kind: .question(questions), app: .antigravity)
+            var item = Waiting(view: view, connection: connection, timer: timer(id, Self.agyWait))
+            item.none = Self.agyNone
+            waiting.append(item)
+            watch(connection, id)
+            changed()
+            return
+        }
+
+        if !Self.agyHeld.contains(tool) || waiting.count >= Self.maxWaiting { return reply(connection, Self.agyNone) }
+        let text = Self.agyText(tool: tool, args: args)
+        let view = ClaudeRequest(id: id, sessionId: convId, project: projectName,
+                                 kind: .permission(tool: tool.isEmpty ? "Tool" : tool, text: text), app: .antigravity)
+        var item = Waiting(view: view, connection: connection, timer: timer(id, Self.agyWait))
+        item.none = Self.agyAsk
+        waiting.append(item)
+        watch(connection, id)
+        changed()
+    }
+
+    /// A Codex event that only reports: live state for its row, its questions, and the end of a turn (spec 0052).
+    private func codexEvent(_ body: [String: Any]) {
+        let id = Self.text(body["session_id"], max: 100)
+        guard !id.isEmpty else { return }
+        let tool = Self.text(body["tool_name"], max: 80), input = body["tool_input"] as? [String: Any] ?? [:]
+        switch Self.text(body["hook_event_name"], max: 40) {
+        case "UserPromptSubmit", "PostToolUse":
+            codexWorking[id] = ""
+            if tool == "request_user_input" { dropNotice { $0.toolUseId == Self.text(body["tool_use_id"], max: 100) } }
+        case "PreToolUse":
+            codexWorking[id] = ClaudeActivity.describe(tool: tool, input: input)
+            let questions = Self.questions(input)
+            if tool == "request_user_input", !questions.isEmpty, waiting.count + notices.count < Self.maxWaiting {
+                let folder = URL(fileURLWithPath: Self.text(body["cwd"], max: 1000)).lastPathComponent
+                let view = ClaudeRequest(id: UUID().uuidString.lowercased(), sessionId: id, project: folder.isEmpty || folder == "/" ? "Codex" : folder,
+                                         kind: .question(questions), app: .codex)
+                notices.append((view, Self.text(body["tool_use_id"], max: 100)))
+                changed()
+            }
+        case "Stop", "Interrupt", "SessionEnd":
+            // The turn is over, so nothing it asked can still be answered: hand held approvals back, drop its questions.
+            codexWorking[id] = nil
+            for item in waiting where item.view.app == .codex && item.view.sessionId == id { leave(item.view.id).map { reply($0.connection, $0.none) } }
+            dropNotice { $0.view.sessionId == id }
+            let source = CodexSessions.source(transcript: Self.text(body["transcript_path"], max: 1000), home: codexFile.deletingLastPathComponent())
+            if body["hook_event_name"] as? String == "Stop", !isTerminalInFront(source) { onCodexTurnEnd(id) }
+        default: return
+        }
+        onCodexChange()
+    }
+
+    private func dropNotice(_ match: ((view: ClaudeRequest, toolUseId: String)) -> Bool) {
+        let before = notices.count
+        notices.removeAll(where: match)
+        if notices.count != before { changed() }
     }
 
     private static func canonical(_ input: [String: Any]) -> String {
@@ -355,7 +559,7 @@ public final class ClaudeHooks {
         let useId = Self.text(body["tool_use_id"], max: 100), input = Self.canonical(body["tool_input"] as? [String: Any] ?? [:])
         for item in waiting where item.view.sessionId == session {
             let same = item.toolUseId.isEmpty ? (item.tool == tool && item.input == input) : item.toolUseId == useId
-            if same { leave(item.view.id).map { reply($0.connection, [:]) } }
+            if same { leave(item.view.id).map { reply($0.connection, $0.none) } }
         }
     }
 
@@ -366,11 +570,11 @@ public final class ClaudeHooks {
     }
 
     /// The 60 s fall through: an empty reply, so Claude shows its own prompt.
-    private func timer(_ id: String) -> Task<Void, Never> {
+    private func timer(_ id: String, _ seconds: TimeInterval? = nil) -> Task<Void, Never> {
         Task { @MainActor [weak self, fallThrough] in
-            try? await Task.sleep(for: .seconds(fallThrough))
+            try? await Task.sleep(for: .seconds(seconds ?? fallThrough))
             guard !Task.isCancelled, let self else { return }
-            leave(id).map { reply($0.connection, [:]) }
+            leave(id).map { reply($0.connection, $0.none) }
         }
     }
 
@@ -399,23 +603,51 @@ public final class ClaudeHooks {
         guard let i = waiting.firstIndex(where: { $0.view.id == id }), waiting[i].held.contains(why) != on else { return }
         if on { waiting[i].held.insert(why) } else { waiting[i].held.remove(why) }
         waiting[i].timer?.cancel()
-        waiting[i].timer = waiting[i].held.isEmpty ? timer(id) : nil
+        // ponytail: Antigravity's 30 s restarts on letting go, so a long hover can outlast its 35 s hook timeout; it then shows its own prompt.
+        waiting[i].timer = waiting[i].held.isEmpty ? timer(id, waiting[i].view.app == .antigravity ? Self.agyWait : nil) : nil
     }
 
     /// The click. False (and the request stays) for a choice a request of that kind cannot be answered with.
     @discardableResult
     public func answer(_ id: String, _ choice: ClaudeChoice) -> Bool {
+        if notices.contains(where: { $0.view.id == id }) {
+            guard choice == .pass else { return false } // answered in Codex only
+            dropNotice { $0.view.id == id }
+            return true
+        }
         guard let item = waiting.first(where: { $0.view.id == id }) else { return false }
         if choice == .pass {
-            leave(id); reply(item.connection, [:])
+            leave(id); reply(item.connection, item.none)
             return true
+        }
+        if item.view.app == .antigravity {
+            switch item.view.kind {
+            case .permission:
+                // Approve once for this call only; a deny rule the user set in Antigravity still wins.
+                let decision: [String: Any]
+                switch choice {
+                case .allow: decision = ["decision": "allow", "reason": "Approved from CatNotch"]
+                case .deny: decision = ["decision": "deny", "reason": "Declined from CatNotch"]
+                default: return false
+                }
+                leave(id)
+                reply(item.connection, decision)
+                return true
+            case .question(let questions):
+                guard case .answers(let given) = choice, let chosen = Self.validatedAnswers(given, for: questions) else { return false }
+                let summary = questions.map { "\($0.question): \(chosen[$0.question] ?? "")" }.joined(separator: "\n")
+                leave(id)
+                reply(item.connection, ["decision": "deny", "reason": "User answered in CatNotch:\n\(summary)"])
+                return true
+            }
         }
         switch item.view.kind {
         case .permission:
             let decision: [String: Any]
             switch choice {
             case .allow: decision = ["behavior": "allow"]
-            case .deny: decision = ["behavior": "deny", "message": "Denied from CatNotch", "interrupt": false]
+            // Codex fails closed on `interrupt`, so only Claude gets it.
+            case .deny: decision = item.view.app == .codex ? ["behavior": "deny", "message": "Denied from CatNotch"] : ["behavior": "deny", "message": "Denied from CatNotch", "interrupt": false]
             case .always:
                 guard !item.suggestions.isEmpty else { return false }
                 decision = ["behavior": "allow", "updatedPermissions": item.suggestions]
@@ -424,14 +656,7 @@ public final class ClaudeHooks {
             leave(id)
             reply(item.connection, ["hookSpecificOutput": ["hookEventName": "PermissionRequest", "decision": decision]])
         case .question(let questions):
-            guard case .answers(let given) = choice else { return false }
-            // A label or typed text, either way a non empty string; several only on a multi select.
-            var chosen: [String: String] = [:]
-            for q in questions {
-                let picked = (given[q.question] ?? []).map { String($0.trimmingCharacters(in: .whitespacesAndNewlines).prefix(2000)) }
-                if picked.isEmpty || picked.contains(where: \.isEmpty) || (!q.multiSelect && picked.count > 1) { return false }
-                chosen[q.question] = picked.joined(separator: ", ")
-            }
+            guard case .answers(let given) = choice, let chosen = Self.validatedAnswers(given, for: questions) else { return false }
             // Claude needs its own question list back with the answers added.
             let list = questions.map { q -> [String: Any] in
                 ["question": q.question, "header": q.header, "multiSelect": q.multiSelect, "options": q.options.map { ["label": $0.label, "description": $0.description] }]
@@ -444,16 +669,19 @@ public final class ClaudeHooks {
 
     // MARK: Lifecycle
 
-    /// At launch: starts the server for a saved "on", and points the hook entries at the live port.
-    /// Always re-synced: settings.json can hold an older port (another instance moved it), and Claude then fails silently.
+    /// At launch: starts the server for a saved "on" (Claude, Antigravity or both), and points the hook entries at the live port.
+    /// Always re-synced: a file can hold an older port (another instance moved it), and the hooks then fail silently.
     public func start() async {
-        guard setting.enabled, !isRunning else { return }
+        guard setting.enabled || setting.antigravity || setting.codex, !isRunning else { return }
         guard await run() else {
             claudeLogger.error("No free port for the Claude hook server")
             return
         }
         do {
-            try ClaudeSettingsFile.edit(settingsFile, add: true, port: port, token: setting.token)
+            if setting.enabled { try ClaudeSettingsFile.edit(settingsFile, add: true, port: port, token: setting.token) }
+            if setting.antigravity { try AntigravityHooksFile.edit(antigravityFile, add: true, port: port, token: setting.token) }
+            // ponytail: any change to our entries counts, a reorder by another app too; Codex then asks for trust it may not need.
+            if setting.codex, try CodexHooksFile.edit(codexFile, script: codexScript, add: true, port: port, token: setting.token) { codexNeedsTrust = true }
         } catch {
             claudeLogger.error("Could not sync hooks to the server port (code: \((error as NSError).code, privacy: .public))")
         }
@@ -461,43 +689,90 @@ public final class ClaudeHooks {
 
     /// Starts the server and writes the hook entries; `.invalid` leaves a settings file that is not JSON alone.
     public func enable() async -> Enabled {
+        await turnOn(\.enabled) {
+            try ClaudeSettingsFile.edit(self.settingsFile, add: true, port: self.port, token: self.setting.token)
+            self.startScanning()
+        }
+    }
+
+    /// Removes our entries and stops (unless Antigravity still needs the server). A file that is not JSON holds none of ours to remove.
+    @discardableResult
+    public func disable() -> Bool {
+        var ok = true
+        do { try ClaudeSettingsFile.edit(settingsFile, add: false, port: port, token: setting.token) } catch ClaudeSettingsFile.Failure.invalid {} catch { ok = false }
+        turnOff(\.enabled)
+        scanning?.cancel(); scanning = nil
+        sessions.clear()
+        return ok
+    }
+
+    /// Antigravity approvals (spec 0048): the server, and our entry in its `hooks.json`.
+    public func enableAntigravity() async -> Enabled {
+        await turnOn(\.antigravity) { try AntigravityHooksFile.edit(self.antigravityFile, add: true, port: self.port, token: self.setting.token) }
+    }
+
+    @discardableResult
+    public func disableAntigravity() -> Bool {
+        var ok = true
+        do { try AntigravityHooksFile.edit(antigravityFile, add: false, port: port, token: setting.token) } catch ClaudeSettingsFile.Failure.invalid {} catch { ok = false }
+        for item in waiting where item.view.app == .antigravity { leave(item.view.id).map { reply($0.connection, $0.none) } }
+        antigravityActivity = [:]
+        onAntigravityChange()
+        turnOff(\.antigravity)
+        return ok
+    }
+
+    /// Codex on the Notch: the server, our entries in its `hooks.json`, and the script they run.
+    public func enableCodex() async -> Enabled {
+        await turnOn(\.codex) { try CodexHooksFile.edit(self.codexFile, script: self.codexScript, add: true, port: self.port, token: self.setting.token) }
+    }
+
+    @discardableResult
+    public func disableCodex() -> Bool {
+        var ok = true
+        do { try CodexHooksFile.edit(codexFile, script: codexScript, add: false, port: port, token: setting.token) } catch ClaudeSettingsFile.Failure.invalid {} catch { ok = false }
+        for item in waiting where item.view.app == .codex { leave(item.view.id).map { reply($0.connection, $0.none) } }
+        dropNotice { _ in true }
+        codexWorking = [:]
+        codexNeedsTrust = false
+        onCodexChange()
+        turnOff(\.codex)
+        return ok
+    }
+
+    private func turnOn(_ flag: WritableKeyPath<ClaudeHooksSetting, Bool>, write: () throws -> Void) async -> Enabled {
         // Field by field, so the saved sound survives.
         store.update {
-            $0.claudeHooks.enabled = true
+            $0.claudeHooks[keyPath: flag] = true
             if $0.claudeHooks.token.isEmpty { $0.claudeHooks.token = Self.newToken() }
         }
         let running = if isRunning { true } else { await run() }
         guard running else {
-            store.update { $0.claudeHooks.enabled = false }
+            store.update { $0.claudeHooks[keyPath: flag] = false }
             return .port
         }
         do {
-            try ClaudeSettingsFile.edit(settingsFile, add: true, port: port, token: setting.token)
+            try write()
         } catch ClaudeSettingsFile.Failure.invalid {
             return .invalid // the server keeps running, so a snippet pasted in by hand still works
         } catch {
-            stop()
-            store.update { $0.claudeHooks.enabled = false }
+            turnOff(flag)
             return .write
         }
         return .ok
     }
 
-    /// Removes our entries and stops. A file that is not JSON holds none of ours to remove.
-    @discardableResult
-    public func disable() -> Bool {
-        var ok = true
-        do { try ClaudeSettingsFile.edit(settingsFile, add: false, port: port, token: setting.token) } catch ClaudeSettingsFile.Failure.invalid {} catch { ok = false }
-        stop()
-        if setting.enabled { store.update { $0.claudeHooks.enabled = false } }
-        return ok
+    /// Clears the flag, and stops the server once nothing needs it.
+    private func turnOff(_ flag: WritableKeyPath<ClaudeHooksSetting, Bool>) {
+        if setting[keyPath: flag] { store.update { $0.claudeHooks[keyPath: flag] = false } }
+        if !setting.enabled && !setting.antigravity && !setting.codex { stop() }
     }
 
     private func run() async -> Bool {
         let got = await listen(from: setting.port)
         guard got != 0 else { return false }
         port = got
-        startScanning()
+        if setting.enabled { startScanning() }
         if got != setting.port { store.update { $0.claudeHooks.port = got } }
         return true
     }

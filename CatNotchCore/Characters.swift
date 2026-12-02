@@ -87,7 +87,15 @@ extension StoreData {
     /// The companion's character. Saved under `avatar`, the Electron key.
     public var avatar: CompanionCharacter {
         get { CompanionCharacter(setting: settings["avatar"]?.string) }
-        set { settings["avatar"] = .string(newValue.rawValue) }
+        set {
+            if newValue == .photo, avatar != .photo { settings["lastAvatar"] = .string(avatar.rawValue) } // the photo keeps its colours
+            settings["avatar"] = .string(newValue.rawValue)
+        }
+    }
+
+    /// Whose colours the Notch wears: the photo has none, so it keeps those of the companion used before it.
+    public var accentCharacter: CompanionCharacter {
+        avatar == .photo ? CompanionCharacter(setting: settings["lastAvatar"]?.string) : avatar
     }
 
     /// The three companion motion switches, all off unless saved on (the Electron keys).

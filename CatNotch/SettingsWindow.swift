@@ -42,6 +42,8 @@ extension Notification.Name {
 @MainActor
 final class SettingsWindow {
     private let window: NSWindow
+    /// Bottom of the open Notch on the pointer's display, so the window opens below it.
+    var notchBottom: () -> CGFloat? = { nil }
 
     init(store: CatNotchStore, focus: FocusModel, agenda: AgendaModel, usage: UsageModel, claude: ClaudeModel, update: UpdateModel) {
         window = NSWindow(contentViewController: NSHostingController(rootView: SettingsView(store: store, focus: focus, agenda: agenda, usage: usage, claude: claude, update: update)))
@@ -69,9 +71,18 @@ final class SettingsWindow {
         Self.installMainMenu()
         NSApp.setActivationPolicy(.regular)
         if window.isMiniaturized { window.deminiaturize(nil) }
-        if !window.isVisible { window.layoutIfNeeded(); window.center() } // after the content has its size, or it centers the wrong size
+        if !window.isVisible { window.layoutIfNeeded(); placeBelowNotch() } // after the content has its size, or it places the wrong size
         window.makeKeyAndOrderFront(nil)
         NSApp.activate() // the app has no Dock icon, so it is never active by itself
+    }
+
+    /// Centered across the screen under the pointer, its top just below the open Notch (or the menu bar).
+    private func placeBelowNotch() {
+        let mouse = NSEvent.mouseLocation
+        guard let screen = NSScreen.screens.first(where: { $0.frame.contains(mouse) }) ?? NSScreen.main else { return window.center() }
+        let area = screen.visibleFrame, size = window.frame.size
+        let top = min(area.maxY, notchBottom() ?? area.maxY) - 8
+        window.setFrameOrigin(NSPoint(x: area.midX - size.width / 2, y: max(area.minY, top - size.height)))
     }
 }
 
@@ -86,7 +97,7 @@ private enum SettingsSection: String, CaseIterable, Identifiable {
         case .companion: "Companion"
         case .focus: "Focus timer"
         case .calendar: "Calendar"
-        case .usage: "AI usage"
+        case .usage: "AI apps"
         }
     }
     var icon: String {
@@ -204,7 +215,7 @@ private struct SettingsView: View {
             Toggle("Calendar", isOn: Binding(get: { agenda.showCalendar }, set: { on in store.update { $0.showCalendar = on } }))
             sectionToggle("Reminders", $showReminders) { $0.showReminders = $1 }
             sectionToggle("Files", $showFiles) { $0.showFiles = $1 }
-            sectionToggle("Claude sessions", $showClaude) { $0.showClaude = $1 }
+            sectionToggle("AI sessions", $showClaude) { $0.showClaude = $1 }
         }
         closedSection
         updateSection
@@ -334,25 +345,46 @@ private struct SettingsView: View {
 
 
     @ViewBuilder private var usageSection: some View {
-        Section("AI usage") {
-            Toggle("Show usage on Home", isOn: Binding(get: { usage.masterOn }, set: { usage.setAvailable($0) }))
-            if usage.masterOn {
-                ForEach(LimitsProvider.allCases, id: \.self) { provider in
-                    Toggle(provider.name, isOn: Binding(get: { usage.shows(provider) }, set: { usage.setShows(provider, $0) }))
-                }
+        Section {
+            Picker("Usage style", selection: Binding(get: { usage.rings }, set: { usage.rings = $0 })) {
+                Text("Rings").tag(true)
+                Text("Orbs").tag(false)
             }
-            SourceNote(source: .aiUsage)
+            .pickerStyle(.segmented)
         }
-        Section("Claude Code") {
-            Toggle("Show Claude Code prompts on the Notch", isOn: Binding(get: { claude.enabled }, set: { claude.setEnabled($0) }))
-            if claude.enabled {
-                Picker("Sound when Claude finishes", selection: Binding(get: { claude.sound ?? "" }, set: { claude.setSound($0.isEmpty ? nil : $0) })) {
+        appSection("Claude", .claude, .claude, prompts: "Show Claude Code prompts on the Notch", sound: "Sound when Claude finishes")
+        appSection("Antigravity", .antigravity, .antigravity, prompts: "Show Antigravity approvals on the Notch", sound: "Sound when Antigravity finishes",
+                   note: "Reopen Antigravity after switching this on, so it loads the hook.")
+        appSection("Codex", .codex, .codex, prompts: "Show Codex sessions, approvals and questions on the Notch", sound: "Sound when Codex finishes",
+                   note: "New hooks need review in Codex. Open Settings › Hooks and trust CatNotch’s hooks. In the Codex CLI, use /hooks.")
+        if let problem = claude.problem { Section { Text(problem).font(.caption).foregroundStyle(.red) } }
+        Section {
+            SourceNote(source: .aiUsage)
+            SourceNote(source: .claude)
+        }
+    }
+
+    /// One app: its usage card on Home, its prompts on the Notch, and their sound.
+    @ViewBuilder private func appSection(_ title: String, _ provider: LimitsProvider, _ app: AIApp, prompts: String, sound: String, note: String? = nil) -> some View {
+        Section(title) {
+            Toggle("Show usage on Home", isOn: Binding(get: { usage.masterOn && usage.shows(provider) }, set: { on in
+                usage.setShows(provider, on)
+                if on { usage.setAvailable(true) } // asks for consent again after a "Not now"
+            }))
+            Toggle(prompts, isOn: Binding(get: { claude.isOn(app) }, set: { claude.setPrompts(app, $0) }))
+            if claude.isOn(app) {
+                Picker(sound, selection: Binding(get: { claude.sound(app) ?? "" }, set: { claude.setSound(app, $0.isEmpty ? nil : $0) })) {
                     Text("None").tag("")
                     ForEach(ClaudeSounds.all, id: \.self) { Text($0).tag($0) }
                 }
+                if let note { Text(note).font(.caption).foregroundStyle(.secondary) }
+                if app == .codex {
+                    if claude.codexNeedsTrust {
+                        Text("CatNotch added new Codex hooks. Trust them in Codex, or Codex keeps skipping them.").font(.caption).foregroundStyle(.orange)
+                    }
+                    Button("Open Codex to review hooks") { claude.openCodexForHookReview() }
+                }
             }
-            SourceNote(source: .claude)
-            if let problem = claude.problem { Text(problem).font(.caption).foregroundStyle(.red) }
         }
     }
 

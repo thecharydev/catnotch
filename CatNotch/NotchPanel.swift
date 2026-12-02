@@ -100,6 +100,12 @@ final class NotchPanel {
         NSScreen.screens.first { $0.displayID == displayID }
     }
 
+    /// The bottom of the open Notch and its dock, if `point` is on this display (Settings opens under it).
+    func openBottom(on point: NSPoint) -> CGFloat? {
+        guard let screen, screen.frame.contains(point) else { return nil }
+        return model.hover.panelFrame(in: screen.frame).minY
+    }
+
     /// Sizes the closed Notch from the hardware notch (or the default) and pins the panel to the display.
     func reposition() {
         guard let screen else { return }
@@ -157,6 +163,7 @@ final class NotchPanel {
         model.coatName = data.catAccent
         // Other settings share the store: set only what changed, so Home is not redrawn for a task.
         if model.character != data.avatar { model.character = data.avatar }
+        if model.accentCharacter != data.accentCharacter { model.accentCharacter = data.accentCharacter }
         if model.photo != data.photo { model.photo = data.photo }
         if model.companionLook != data.companionLook { model.companionLook = data.companionLook }
         if model.companionSleeps != data.companionSleepOn { model.companionSleeps = data.companionSleepOn }
@@ -219,7 +226,10 @@ final class NotchPanel {
         model.fileDrag = fileDrag && inside
         if inside && fileDrag && model.page != .files { withAnimation(notchPageSpring) { model.page = .files } }
         // Open, the panel takes the mouse only over the Notch: the margin that keeps it open must let clicks through.
-        let solid = open && model.hover.hits(cursor: cursor, in: screen.frame)
+        // The request alone draws no dock and no apps tray, so their room must not catch clicks either.
+        var hitArea = model.hover
+        if model.peek { hitArea.chrome = 0; hitArea.side = 0 }
+        let solid = open && hitArea.hits(cursor: cursor, in: screen.frame)
         if panel.ignoresMouseEvents == solid { panel.ignoresMouseEvents = !solid }
         guard open != model.isOpen else { return }
         model.isOpen = open

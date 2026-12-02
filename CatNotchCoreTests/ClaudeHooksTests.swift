@@ -24,6 +24,11 @@ private let reportingEvents = ["SessionEnd", "UserPromptSubmit", "Stop", "PreCom
 
     var claudeDir: URL { root.appendingPathComponent("claude") }
     var settingsFile: URL { claudeDir.appendingPathComponent("settings.json") }
+    /// Antigravity's hooks.json, in the temp folder: never the real ~/.gemini.
+    var agyFile: URL { root.appendingPathComponent("gemini/hooks.json") }
+    /// Codex's hooks.json and CatNotch's script, in the temp folder too.
+    var codexFile: URL { root.appendingPathComponent("codex/hooks.json") }
+    var codexScript: URL { root.appendingPathComponent("CatNotch/codex-hook") }
 
     init(enabled: Bool = true, saved: Int? = nil, fallThrough: TimeInterval = 60) throws {
         let dir = root.appendingPathComponent("claude")
@@ -34,7 +39,7 @@ private let reportingEvents = ["SessionEnd", "UserPromptSubmit", "Stop", "PreCom
         hooks = ClaudeHooks(store: store, configDir: dir, isTerminalInFront: { [unowned self] source in
             asked.append(source)
             return inFront
-        }, fallThrough: fallThrough)
+        }, fallThrough: fallThrough, antigravityFile: agyFile, codexFile: codexFile, codexScript: codexScript)
     }
 
     /// Starts the way the app does at launch, once the saved "on" is read.
@@ -627,6 +632,210 @@ extension ClaudeHookServer {
         #expect(rig.hooks.answer(view.id, .pass))
         _ = await sent
         #expect(rig.hooks.sessions.list.first { $0.id == "s1" }?.state == .working) // seen at the request, and not waiting now
+    }
+}
+}
+
+// MARK: Antigravity (spec 0048)
+
+private func agyCall() -> [String: Any] {
+    ["hookEventName": "PreToolUse", "conversationId": "c1", "cwd": "/work/proj",
+     "toolCall": ["id": "t1", "name": "run_command", "args": ["CommandLine": "npm test"]]]
+}
+
+private func agyAskCall() -> [String: Any] {
+    ["hookEventName": "PreToolUse", "conversationId": "c1", "cwd": "/work/proj",
+     "toolCall": ["id": "q1", "name": "ask_question", "args": ["questions": [["question": "Pick one", "options": ["Alpha", "Beta"], "is_multi_select": false]]]]]
+}
+
+extension ClaudeHookServer {
+@MainActor @Suite struct Antigravity {
+
+    @Test func itsSwitchWritesOnlyItsEntryHoldsACommandAndAnswersInAntigravitysWords() async throws {
+        let rig = try Rig(enabled: false); defer { rig.finish() }
+        try FileManager.default.createDirectory(at: rig.agyFile.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try JSONSerialization.data(withJSONObject: ["mine": ["enabled": false]]).write(to: rig.agyFile)
+        #expect(await rig.hooks.enableAntigravity() == .ok)
+        await rig.launch()
+        let file = try #require(try JSONSerialization.jsonObject(with: Data(contentsOf: rig.agyFile)) as? [String: Any])
+        #expect(file["mine"] != nil)
+        let group = try #require(((file["catnotch"] as? [String: Any])?["PreToolUse"] as? [[String: Any]])?.first)
+        #expect(group["matcher"] as? String == "")
+        let command = try #require((group["hooks"] as? [[String: Any]])?.first?["command"] as? String)
+        #expect(command.contains("127.0.0.1:\(rig.port)/desknotch/antigravity") && command.contains("Bearer \(token)"))
+        #expect(!FileManager.default.fileExists(atPath: rig.settingsFile.path)) // Claude's file untouched
+
+        for (choice, decision) in [(ClaudeChoice.allow, "allow"), (.deny, "deny"), (.pass, "ask")] {
+            async let sent = call(rig, "/desknotch/antigravity", body: agyCall())
+            let view = try #require(await rig.waitPending())
+            #expect(view.kind == .permission(tool: "run_command", text: "npm test") && view.project == "proj" && view.app == .antigravity)
+            #expect(rig.hooks.answer(view.id, choice))
+            #expect((await sent.json as? [String: Any])?["decision"] as? String == decision)
+        }
+
+        // PostToolUse and Stop update activity and fire turn-end immediately.
+        var ended: [String] = []
+        rig.hooks.onAntigravityTurnEnd = { ended.append($0) }
+        #expect(rig.hooks.antigravityActivity["c1"] == "run_command: npm test")
+        _ = await call(rig, "/desknotch/antigravity", body: ["hookEventName": "PostToolUse", "conversationId": "c1"])
+        #expect(rig.hooks.antigravityActivity["c1"] == nil)
+        _ = await call(rig, "/desknotch/antigravity", body: ["hookEventName": "Stop", "conversationId": "c1"])
+        #expect(ended == ["c1"])
+
+        // ask_question shows as a question prompt and returns the user's answer (or falls back to allow on pass).
+        async let askSent = call(rig, "/desknotch/antigravity", body: agyAskCall())
+        let askView = try #require(await rig.waitPending())
+        #expect(askView.app == .antigravity)
+        if case .question(let qs) = askView.kind {
+            #expect(qs.count == 1 && qs[0].question == "Pick one" && !qs[0].multiSelect && qs[0].options.map(\.label) == ["Alpha", "Beta"])
+        } else {
+            Issue.record("expected question request for Antigravity ask_question")
+        }
+        #expect(rig.hooks.answer(askView.id, .answers(["Pick one": ["Beta"]])))
+        let askReply = try #require(await askSent.json as? [String: Any])
+        #expect(askReply["decision"] as? String == "deny")
+        #expect((askReply["reason"] as? String)?.contains("Pick one: Beta") == true)
+
+        async let askPassSent = call(rig, "/desknotch/antigravity", body: agyAskCall())
+        let askPassView = try #require(await rig.waitPending())
+        #expect(rig.hooks.answer(askPassView.id, .pass))
+        #expect((await askPassSent.json as? [String: Any])?["decision"] as? String == "allow")
+
+        // A tool that is not a command or file change goes back at once, and nothing is queued.
+        var read = agyCall(); read["toolCall"] = ["id": "t2", "name": "read_file", "args": ["Path": "/a"]]
+        #expect((await call(rig, "/desknotch/antigravity", body: read).json as? [String: Any])?["decision"] as? String == "allow")
+        #expect(rig.hooks.requests.isEmpty)
+
+        rig.hooks.disableAntigravity()
+        let after = try #require(try JSONSerialization.jsonObject(with: Data(contentsOf: rig.agyFile)) as? [String: Any])
+        #expect(after["catnotch"] == nil && after["mine"] != nil)
+        #expect(!rig.hooks.isRunning)
+    }
+
+    @Test func turningClaudeOffKeepsTheServerForAntigravity() async throws {
+        let rig = try Rig(); defer { rig.finish(); rig.hooks.disableAntigravity() }
+        await rig.launch()
+        #expect(await rig.hooks.enableAntigravity() == .ok)
+        rig.hooks.disable()
+        #expect(rig.hooks.isRunning)
+        rig.hooks.disableAntigravity()
+        #expect(!rig.hooks.isRunning)
+    }
+
+    @Test func codexGetsAPermissionRequestEntryAScriptAndClaudesAnswerShape() async throws {
+        let rig = try Rig(enabled: false); defer { rig.finish() }
+        try FileManager.default.createDirectory(at: rig.codexFile.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let other: [String: Any] = ["hooks": [
+            "PermissionRequest": [["hooks": [["type": "command", "command": "other-app"]]]],
+            "Stop": [["hooks": [["type": "command", "command": "other-stop"]]]]
+        ]]
+        try JSONSerialization.data(withJSONObject: other).write(to: rig.codexFile)
+        #expect(await rig.hooks.enableCodex() == .ok)
+        await rig.launch()
+        rig.inFront = true // An unrelated foreground terminal must not hide Codex approvals.
+        let groups = try #require(((try JSONSerialization.jsonObject(with: Data(contentsOf: rig.codexFile)) as? [String: Any])?["hooks"] as? [String: Any])?["PermissionRequest"] as? [[String: Any]])
+        let commands = groups.flatMap { ($0["hooks"] as? [[String: Any]] ?? []).compactMap { $0["command"] as? String } }
+        #expect(commands == ["other-app", "'\(rig.codexScript.path)'"])
+        let script = try String(contentsOf: rig.codexScript, encoding: .utf8)
+        #expect(script.contains("127.0.0.1:\(rig.port)/desknotch/codex") && script.contains("Bearer \(token)"))
+
+        for choice in [ClaudeChoice.allow, .deny] {
+            let body: [String: Any] = ["hook_event_name": "PermissionRequest", "tool_name": "Bash", "tool_input": ["command": "rm -rf build"], "session_id": "x", "cwd": "/work/proj",
+                                       "permission_suggestions": [["type": "addRules"]]]
+            async let sent = call(rig, "/desknotch/codex", body: body)
+            let view = try #require(await rig.waitPending())
+            #expect(view.app == .codex && view.kind == .permission(tool: "Bash", text: "rm -rf build") && !view.always)
+            #expect(rig.hooks.answer(view.id, choice))
+            let decision: [String: Any] = choice == .allow ? ["behavior": "allow"] : ["behavior": "deny", "message": "Denied from CatNotch"] // no `interrupt` for Codex
+            #expect(same(await sent.json as Any, ["hookSpecificOutput": ["hookEventName": "PermissionRequest", "decision": decision]]))
+        }
+        #expect(rig.hooks.sessions.list.isEmpty) // Codex never shows as a Claude session
+        #expect(rig.asked.isEmpty)
+
+        rig.hooks.disableCodex()
+        let after = try JSONSerialization.jsonObject(with: Data(contentsOf: rig.codexFile))
+        #expect(same(after, other))
+        #expect(!FileManager.default.fileExists(atPath: rig.codexScript.path) && !rig.hooks.isRunning)
+    }
+
+    @Test func codexStopAnnouncesCompletionWithoutQueuingAnApproval() async throws {
+        let rig = try Rig(); defer { rig.finish() }
+        #expect(await rig.hooks.enableCodex() == .ok)
+        await rig.launch()
+        let file = try JSONSerialization.jsonObject(with: Data(contentsOf: rig.codexFile)) as? [String: Any]
+        let events = try #require(file?["hooks"] as? [String: Any])
+        let script = "'\(rig.codexScript.path)'"
+        var want: [String: Any] = [:]
+        for event in ["PreToolUse", "PostToolUse", "UserPromptSubmit", "Stop", "Interrupt", "SessionEnd"] { want[event] = [["hooks": [["type": "command", "command": script, "timeout": 5]]]] }
+        want["PermissionRequest"] = [["hooks": [["type": "command", "command": script, "timeout": 65]]]]
+        #expect(same(events, want))
+        #expect(rig.hooks.codexNeedsTrust == false) // enabling already asks for trust; launch found nothing new
+        #expect(try CodexHooksFile.edit(rig.codexFile, script: rig.codexScript, add: true, port: rig.port, token: token) == false)
+        var finished: [String] = []
+        rig.hooks.onCodexTurnEnd = { finished.append($0) }
+        let body = ["hook_event_name": "Stop", "session_id": "codex-session"]
+        #expect(isEmpty(await call(rig, "/desknotch/codex", body: body).json))
+        #expect(finished == ["codex-session"] && rig.hooks.requests.isEmpty)
+        #expect(rig.hooks.disableCodex())
+        #expect(isEmpty(await call(rig, "/desknotch/codex", body: body).json))
+        #expect(finished == ["codex-session"])
+    }
+
+    @Test func codexEventsDriveLiveStateQuestionsAndEndHeldApprovals() async throws {
+        let rig = try Rig(enabled: false); defer { rig.finish() }
+        #expect(await rig.hooks.enableCodex() == .ok)
+        await rig.launch()
+        func send(_ body: [String: Any]) async { #expect(isEmpty(await call(rig, "/desknotch/codex", body: ["session_id": "t1", "cwd": "/w/app"].merging(body) { $1 }).json)) }
+
+        await send(["hook_event_name": "UserPromptSubmit", "prompt": "hi"])
+        #expect(rig.hooks.codexWorking == ["t1": ""])
+        await send(["hook_event_name": "PreToolUse", "tool_name": "Bash", "tool_use_id": "c1", "tool_input": ["command": "swift test"]])
+        #expect(rig.hooks.codexWorking == ["t1": "Bash: swift test"])
+
+        // A question is shown at once and never held: only "Answer in Codex" takes it off; Codex answering drops it.
+        let ask: [String: Any] = ["questions": [["question": "Which DB?", "header": "DB", "options": [["label": "SQLite", "description": ""], ["label": "Postgres", "description": ""]]]]]
+        await send(["hook_event_name": "PreToolUse", "tool_name": "request_user_input", "tool_use_id": "q1", "tool_input": ask])
+        let notice = try #require(rig.hooks.requests.first)
+        #expect(notice.app == .codex && notice.project == "app" && notice.sessionId == "t1")
+        guard case .question(let qs) = notice.kind else { Issue.record("not a question"); return }
+        #expect(qs.first?.options.map(\.label) == ["SQLite", "Postgres"])
+        #expect(!rig.hooks.answer(notice.id, .answers(["Which DB?": ["SQLite"]])))
+        await send(["hook_event_name": "PostToolUse", "tool_name": "request_user_input", "tool_use_id": "q1", "tool_input": ask])
+        #expect(rig.hooks.requests.isEmpty && rig.hooks.codexWorking == ["t1": ""])
+
+        await send(["hook_event_name": "PreToolUse", "tool_name": "request_user_input", "tool_use_id": "q2", "tool_input": ask])
+        let second = try #require(rig.hooks.requests.first)
+        #expect(rig.hooks.answer(second.id, .pass) && rig.hooks.requests.isEmpty)
+
+        // An interrupt hands a held approval back empty, so Codex shows its own prompt, and ends the turn without an alert.
+        var finished: [String] = []
+        rig.hooks.onCodexTurnEnd = { finished.append($0) }
+        async let held = call(rig, "/desknotch/codex", body: ["hook_event_name": "PermissionRequest", "session_id": "t1", "tool_name": "Bash", "tool_input": ["command": "rm x"]])
+        #expect(await rig.waitPending() != nil)
+        await send(["hook_event_name": "Interrupt"])
+        #expect(isEmpty(await held.json) && rig.hooks.requests.isEmpty && rig.hooks.codexWorking.isEmpty && finished.isEmpty)
+        await send(["hook_event_name": "Stop"])
+        #expect(finished == ["t1"])
+
+        rig.hooks.disableCodex()
+        #expect(rig.hooks.codexWorking.isEmpty)
+    }
+
+    @Test func codexCLIApprovalsAndAlertsSkipWhenItsTerminalIsInFront() async throws {
+        let rig = try Rig(enabled: false); defer { rig.finish() }
+        #expect(await rig.hooks.enableCodex() == .ok)
+        await rig.launch()
+        let sessions = rig.codexFile.deletingLastPathComponent().appendingPathComponent("sessions")
+        try FileManager.default.createDirectory(at: sessions, withIntermediateDirectories: true)
+        let rollout = sessions.appendingPathComponent("rollout-cli.jsonl")
+        try #"{"type":"session_meta","payload":{"id":"c","source":"cli","originator":"codex_cli_rs"}}"#.write(to: rollout, atomically: true, encoding: .utf8)
+        rig.inFront = true
+        var finished: [String] = []
+        rig.hooks.onCodexTurnEnd = { finished.append($0) }
+        let body: [String: Any] = ["hook_event_name": "PermissionRequest", "session_id": "c", "transcript_path": rollout.path, "tool_name": "Bash", "tool_input": ["command": "ls"]]
+        #expect(isEmpty(await call(rig, "/desknotch/codex", body: body).json) && rig.hooks.requests.isEmpty)
+        #expect(isEmpty(await call(rig, "/desknotch/codex", body: ["hook_event_name": "Stop", "session_id": "c", "transcript_path": rollout.path]).json))
+        #expect(finished.isEmpty && rig.asked == [.codexCLI, .codexCLI])
     }
 }
 }
