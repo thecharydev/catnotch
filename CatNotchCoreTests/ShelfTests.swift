@@ -130,3 +130,24 @@ private struct Disk {
 @Test func newestScreenshotsOfAMissingFolderIsEmpty() {
     #expect(Screenshots.newest(in: URL(fileURLWithPath: "/no/such/folder"), limit: 3) { _ in true }.isEmpty)
 }
+
+@Test func aFolderWeMayNotReadIsBlockedAMissingOneIsNot() throws {
+    let disk = try Disk()
+    let locked = disk.root.appendingPathComponent("locked")
+    try FileManager.default.createDirectory(at: locked, withIntermediateDirectories: false)
+    try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: locked.path)
+    defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: locked.path) }
+    #expect(Screenshots.isBlocked(locked))
+    #expect(!Screenshots.isBlocked(disk.root))
+    #expect(!Screenshots.isBlocked(URL(fileURLWithPath: "/no/such/folder")))
+}
+
+@Test func theProtectedFolderNamesThePrivacyServiceToReset() {
+    let home = URL(fileURLWithPath: "/Users/me")
+    #expect(Screenshots.privacyServices(for: URL(fileURLWithPath: "/Users/me/Desktop"), home: home) == ["SystemPolicyDesktopFolder"])
+    #expect(Screenshots.privacyServices(for: URL(fileURLWithPath: "/Users/me/Documents/Shots"), home: home) == ["SystemPolicyDocumentsFolder"])
+    #expect(Screenshots.privacyServices(for: URL(fileURLWithPath: "/Users/me/Downloads"), home: home) == ["SystemPolicyDownloadsFolder"])
+    #expect(Screenshots.privacyServices(for: URL(fileURLWithPath: "/Volumes/Big/Shots"), home: home) == ["SystemPolicyRemovableVolumes", "SystemPolicyNetworkVolumes"])
+    #expect(Screenshots.privacyServices(for: URL(fileURLWithPath: "/Users/me/DesktopShots"), home: home).isEmpty)
+    #expect(Screenshots.privacyServices(for: URL(fileURLWithPath: "/Users/me/Pictures"), home: home).isEmpty)
+}

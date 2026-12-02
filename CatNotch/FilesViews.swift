@@ -154,7 +154,15 @@ private struct ScreenshotsCard: View {
         VStack(alignment: .leading, spacing: 6) {
             Label("Screenshots", systemImage: "camera.viewfinder").font(.system(size: 10, weight: .semibold)).tracking(0.4)
                 .foregroundStyle(.white.opacity(0.5))
-            if screenshots.items.isEmpty {
+            if screenshots.blocked {
+                VStack(spacing: 6) {
+                    Text("CatNotch can't open \(screenshots.folder?.lastPathComponent ?? "your screenshot folder")")
+                        .font(.system(size: 11)).foregroundStyle(.white.opacity(0.5)).multilineTextAlignment(.center)
+                    Button("Allow Access…") { screenshots.askForAccess() }
+                    .controlSize(.small)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if screenshots.items.isEmpty {
                 Text("No screenshots yet").font(.system(size: 12)).foregroundStyle(.white.opacity(0.4))
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
@@ -198,6 +206,6 @@ struct FilesPage: View {
             ScreenshotsCard(shelf: shelf, screenshots: screenshots)
         }
         .frame(width: NotchLayout.filesContent.width, height: NotchLayout.filesContent.height)
-        .onAppear { shelf.refresh() }
+        .onAppear { shelf.refresh(); screenshots.refresh() }
     }
 }

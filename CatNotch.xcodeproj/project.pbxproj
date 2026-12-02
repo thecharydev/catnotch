@@ -598,6 +598,11 @@
 				INFOPLIST_KEY_NSCalendarsUsageDescription = "CatNotch reads your calendar to show your next events. It never changes it.";
 				INFOPLIST_KEY_NSRemindersFullAccessUsageDescription = "CatNotch reads your reminders to show what is due. It never changes them.";
 				INFOPLIST_KEY_NSRemindersUsageDescription = "CatNotch reads your reminders to show what is due. It never changes them.";
+				INFOPLIST_KEY_NSDesktopFolderUsageDescription = "CatNotch shows your newest screenshots from the folder macOS saves them to. It only reads them.";
+				INFOPLIST_KEY_NSDocumentsFolderUsageDescription = "CatNotch shows your newest screenshots from the folder macOS saves them to. It only reads them.";
+				INFOPLIST_KEY_NSDownloadsFolderUsageDescription = "CatNotch shows your newest screenshots from the folder macOS saves them to. It only reads them.";
+				INFOPLIST_KEY_NSNetworkVolumesUsageDescription = "CatNotch shows your newest screenshots from the folder macOS saves them to. It only reads them.";
+				INFOPLIST_KEY_NSRemovableVolumesUsageDescription = "CatNotch shows your newest screenshots from the folder macOS saves them to. It only reads them.";
 				INFOPLIST_KEY_NSLocationUsageDescription = "CatNotch reads the name of your Wi-Fi network to show it. macOS keeps it back unless Location is allowed. Your location is never read or stored.";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "CatNotch reads the name of your Wi-Fi network to show it. macOS keeps it back unless Location is allowed. Your location is never read or stored.";
 				INFOPLIST_KEY_NSPrincipalClass = NSApplication;
@@ -621,6 +626,11 @@
 				INFOPLIST_KEY_NSCalendarsUsageDescription = "CatNotch reads your calendar to show your next events. It never changes it.";
 				INFOPLIST_KEY_NSRemindersFullAccessUsageDescription = "CatNotch reads your reminders to show what is due. It never changes them.";
 				INFOPLIST_KEY_NSRemindersUsageDescription = "CatNotch reads your reminders to show what is due. It never changes them.";
+				INFOPLIST_KEY_NSDesktopFolderUsageDescription = "CatNotch shows your newest screenshots from the folder macOS saves them to. It only reads them.";
+				INFOPLIST_KEY_NSDocumentsFolderUsageDescription = "CatNotch shows your newest screenshots from the folder macOS saves them to. It only reads them.";
+				INFOPLIST_KEY_NSDownloadsFolderUsageDescription = "CatNotch shows your newest screenshots from the folder macOS saves them to. It only reads them.";
+				INFOPLIST_KEY_NSNetworkVolumesUsageDescription = "CatNotch shows your newest screenshots from the folder macOS saves them to. It only reads them.";
+				INFOPLIST_KEY_NSRemovableVolumesUsageDescription = "CatNotch shows your newest screenshots from the folder macOS saves them to. It only reads them.";
 				INFOPLIST_KEY_NSLocationUsageDescription = "CatNotch reads the name of your Wi-Fi network to show it. macOS keeps it back unless Location is allowed. Your location is never read or stored.";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "CatNotch reads the name of your Wi-Fi network to show it. macOS keeps it back unless Location is allowed. Your location is never read or stored.";
 				INFOPLIST_KEY_NSPrincipalClass = NSApplication;
