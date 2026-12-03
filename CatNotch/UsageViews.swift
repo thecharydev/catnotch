@@ -114,16 +114,17 @@ private struct Gauge: View {
     }
 }
 
-/// The rings' colours, all from the companion's accent so AI usage matches the rest of the Notch: 5h the accent itself,
-/// week a soft pastel of the same hue (a grey for a white accent), a month in between. Each is a deep and a light end, so
+/// The rings' colours, all from the companion's accent so AI usage matches the rest of the Notch: a group's first
+/// (shortest) window the accent itself, so a week-only plan's week too; a later week a soft pastel of the same hue
+/// (a grey for a white accent), a later month in between. Each is a deep and a light end, so
 /// an arc runs as a gentle gradient. A window nearly gone keeps the warning orange, whatever the companion.
-private func ringColor(_ limit: Limit, _ accent: Color) -> (Color, Color) {
+private func ringColor(_ limit: Limit, _ accent: Color, lead: Bool) -> (Color, Color) {
     if limit.isNearlyOut { return (warningColor.color, Color(red: 0xFA / 255, green: 0xB3 / 255, blue: 0x87 / 255)) }
     let base = NSColor(accent).usingColorSpace(.sRGB) ?? .white
     let soft = base.saturationComponent < 0.15
         ? base.blended(withFraction: 0.45, of: .black) ?? base
         : NSColor(hue: base.hueComponent, saturation: base.saturationComponent * 0.4, brightness: 1, alpha: 1)
-    let deep = limit.label == "SESSION" ? base : limit.label == "WEEK" ? soft : base.blended(withFraction: 0.5, of: soft) ?? base
+    let deep = lead || limit.label == "SESSION" ? base : limit.label == "WEEK" ? soft : base.blended(withFraction: 0.5, of: soft) ?? base
     return (Color(nsColor: deep), Color(nsColor: deep.blended(withFraction: 0.35, of: .white) ?? deep))
 }
 
@@ -140,6 +141,7 @@ private func windowName(_ label: String) -> String { label == "SESSION" ? "5H" :
 private struct ActivityRing: View {
     @Environment(\.companionAccent) private var accent
     let limit: Limit
+    let lead: Bool
     let diameter: CGFloat
     let width: CGFloat
     let delay: Double
@@ -147,7 +149,7 @@ private struct ActivityRing: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        let (deep, light) = ringColor(limit, accent)
+        let (deep, light) = ringColor(limit, accent, lead: lead)
         let fraction = max(0.004, shown)
         ZStack {
             Circle().stroke(deep.opacity(0.2), lineWidth: width)
@@ -181,14 +183,14 @@ private struct Rings: View {
         ZStack {
             ForEach(Array(limits.enumerated()), id: \.element.label) { i, limit in
                 let lit = active == nil || active == limit.ringKey
-                ActivityRing(limit: limit, diameter: size - CGFloat(i) * band * 2 - width, width: width, delay: 0.15 + Double(i) * 0.2)
+                ActivityRing(limit: limit, lead: limits.leads(limit), diameter: size - CGFloat(i) * band * 2 - width, width: width, delay: 0.15 + Double(i) * 0.2)
                     .opacity(lit ? 1 : 0.3)
                     .scaleEffect(active == limit.ringKey ? 1.03 : 1)
                     .animation(.spring(duration: 0.25), value: active)
             }
             // The hovered window's percent in the middle, in its colour: the only place it shows (legends show the reset).
             if let limit = limits.first(where: { $0.ringKey == active }) {
-                let (deep, light) = ringColor(limit, accent)
+                let (deep, light) = ringColor(limit, accent, lead: limits.leads(limit))
                 VStack(spacing: 0) {
                     Text("\(Int(limit.used.rounded()))%").font(.system(size: hole * 0.62, weight: .bold, design: .rounded).monospacedDigit())
                         .foregroundStyle(LinearGradient(colors: [deep, light], startPoint: .leading, endPoint: .trailing))
@@ -215,11 +217,12 @@ private struct Rings: View {
 private struct RingLegend: View {
     @Environment(\.companionAccent) private var accent
     let limit: Limit
+    let lead: Bool
     @Binding var active: String?
 
     var body: some View {
         let on = active == limit.ringKey
-        let (deep, light) = ringColor(limit, accent)
+        let (deep, light) = ringColor(limit, accent, lead: lead)
         HStack(spacing: 5) {
             Capsule().fill(LinearGradient(colors: [deep, light], startPoint: .top, endPoint: .bottom)).frame(width: 3, height: 12)
             Text(windowName(limit.label)).font(.system(size: 8.5, weight: .semibold)).tracking(0.6).foregroundStyle(.white.opacity(on ? 0.8 : 0.45))
@@ -253,7 +256,7 @@ private struct RingsCard: View {
                 Text(groups[0]).font(.system(size: 12, weight: .semibold, design: .rounded)).foregroundStyle(.white.opacity(0.85))
                 HStack(spacing: 10 * scale) {
                     Rings(limits: limits, size: 84 * scale, active: $active)
-                    VStack(alignment: .leading, spacing: 5) { ForEach(limits, id: \.label) { WindowStat(limit: $0, active: $active) } }
+                    VStack(alignment: .leading, spacing: 5) { ForEach(limits, id: \.label) { WindowStat(limit: $0, lead: limits.leads($0), active: $active) } }
                         .frame(width: 58 * scale, alignment: .leading)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -266,7 +269,7 @@ private struct RingsCard: View {
                     VStack(spacing: 3) {
                         Rings(limits: own, size: 52 * scale, active: $active)
                         Text(group).font(title).foregroundStyle(.white.opacity(0.85)).lineLimit(1).minimumScaleFactor(0.6)
-                        VStack(spacing: 1) { ForEach(own, id: \.label) { RingLegend(limit: $0, active: $active) } }
+                        VStack(spacing: 1) { ForEach(own, id: \.label) { RingLegend(limit: $0, lead: own.leads($0), active: $active) } }
                     }
                 }
             }
@@ -279,6 +282,7 @@ private struct RingsCard: View {
 private struct WindowStat: View {
     @Environment(\.companionAccent) private var accent
     let limit: Limit
+    let lead: Bool
     @Binding var active: String?
 
     var body: some View {
@@ -286,7 +290,7 @@ private struct WindowStat: View {
         VStack(alignment: .leading, spacing: 0) {
             Text(windowName(limit.label)).font(.system(size: 8, weight: .semibold)).tracking(0.6).foregroundStyle(.white.opacity(on ? 0.8 : 0.45))
             Text(resetText(limit)).font(.system(size: 12, weight: .semibold, design: .rounded).monospacedDigit())
-                .foregroundStyle(ringColor(limit, accent).0)
+                .foregroundStyle(ringColor(limit, accent, lead: lead).0)
         }
         .lineLimit(1).minimumScaleFactor(0.7)
         .opacity(active == nil || on ? 1 : 0.4)
@@ -490,7 +494,16 @@ struct UsageTile: View {
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .homeTile(width: natural[index] * scale)
                         .overlay(alignment: .topTrailing) { // every card reloads (the same check for both tools); a failed one has its own retry
-                            if case .limits = provider.reading { ReloadButton(usage: usage).padding(4) }
+                            if case .limits = provider.reading {
+                                HStack(spacing: 2) {
+                                    // A saved reading (Antigravity closed) says how old it is.
+                                    if let note = provider.asOfText(now: clock.date) {
+                                        Text(note).font(.system(size: 8, weight: .medium)).foregroundStyle(.white.opacity(0.45)).lineLimit(1)
+                                    }
+                                    ReloadButton(usage: usage)
+                                }
+                                .padding(4)
+                            }
                         }
                     }
                 }

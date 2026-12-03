@@ -103,17 +103,19 @@ final class UsageModel {
         }
     }
 
-    /// The running Antigravity app's language server: its token from `ps`, and of its listening ports the one that
-    /// answers. Not running is not signed in (no card).
-    // ponytail: ps + lsof + a probe every check; remember the pid's port if this ever shows up as slow.
+    /// A running Antigravity server (the app's or the IDE's): its token from `ps`, and the first of its listening ports
+    /// whose quota answer reads. Nothing running is not signed in (no card).
+    // ponytail: ps + lsof + probes every check; remember the pid's port and method if this ever shows up as slow.
     nonisolated private static func antigravity() async -> Credentials? {
         let list = await SystemModel.run("/bin/ps", ["-E", "-ww", "-ax", "-o", "pid=,command="])
-        guard let server = Credentials.antigravityServer(inProcessList: list) else { return nil }
-        let lsof = await SystemModel.run("/usr/sbin/lsof", ["-nP", "-iTCP", "-sTCP:LISTEN", "-a", "-p", "\(server.pid)"])
-        for port in Credentials.listeningPorts(inLsof: lsof) {
-            let probe = LimitsProvider.antigravityRequest(port: port, token: server.token, method: "RetrieveUserQuotaSummary")
-            if let (_, response) = try? await session.data(for: probe), (response as? HTTPURLResponse)?.statusCode == 200 {
-                return Credentials(token: server.token, port: port)
+        for server in Credentials.antigravityServers(inProcessList: list) {
+            let lsof = await SystemModel.run("/usr/sbin/lsof", ["-nP", "-iTCP", "-sTCP:LISTEN", "-a", "-p", "\(server.pid)"])
+            for port in Credentials.listeningPorts(inLsof: lsof) {
+                let probe = LimitsProvider.antigravityRequest(port: port, token: server.token, method: "RetrieveUserQuotaSummary")
+                if let (body, response) = try? await session.data(for: probe), (response as? HTTPURLResponse)?.statusCode == 200,
+                   LimitsProvider.antigravity.parse(body) != nil {
+                    return Credentials(token: server.token, port: port)
+                }
             }
         }
         return nil

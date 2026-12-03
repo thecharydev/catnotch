@@ -20,6 +20,12 @@ public struct Limit: Codable, Equatable, Sendable {
     public var isNearlyOut: Bool { used.rounded() >= 80 }
 }
 
+public extension Array where Element == Limit {
+    /// Whether `limit` is the first (shortest) window of its group: the one that stops you first, so it takes the
+    /// accent even when it is a week or a month (a plan with no 5 hour window).
+    func leads(_ limit: Limit) -> Bool { first { $0.group == limit.group }?.label == limit.label }
+}
+
 public enum LimitsError: String, Codable, Sendable {
     /// The provider turned the login down: the tool needs signing in again.
     case expired
@@ -35,9 +41,17 @@ public enum Reading: Equatable, Sendable {
 public struct ProviderLimits: Equatable, Sendable, Identifiable {
     public var name: String
     public var reading: Reading
+    /// Set only when the reading is a saved one that could not be checked now (Antigravity closed): when it was taken.
+    public var asOf: Date?
     public var id: String { name }
 
-    public init(name: String, reading: Reading) { self.name = name; self.reading = reading }
+    public init(name: String, reading: Reading, asOf: Date? = nil) { self.name = name; self.reading = reading; self.asOf = asOf }
+
+    /// "as of 2h ago" for a saved reading, nil for a fresh one.
+    public func asOfText(now: Date) -> String? {
+        guard let asOf else { return nil }
+        return now.timeIntervalSince(asOf) < 60 ? "as of just now" : "as of \(ResetText.short(now, now: asOf)) ago" // the time since, read like a reset
+    }
 }
 
 /// The sign-in a tool keeps on disk. It only ever goes to that tool's own provider.
@@ -64,20 +78,19 @@ public struct Credentials: Equatable, Sendable {
         return Credentials(token: token, accountId: tokens["account_id"] as? String)
     }
 
-    /// The Antigravity app's language server in `ps -E -ww -ax -o pid=,command=` output: its pid and CSRF token, from
-    /// `--csrf_token` (before 2.37) or the `ANTIGRAVITY_SERVER_CSRF_TOKEN` env var `-E` appends (2.37 on).
-    /// The IDE's (`--app_data_dir antigravity-ide`) and the CLI's are not it.
-    public static func antigravityServer(inProcessList list: String) -> (pid: Int32, token: String)? {
-        for line in list.split(separator: "\n") {
+    /// Antigravity's servers in `ps -E -ww -ax -o pid=,command=` output: pid and CSRF token, from `--csrf_token`
+    /// (before 2.37) or the `ANTIGRAVITY_SERVER_CSRF_TOKEN` env var `-E` appends (2.37 on). The app runs `language_server`,
+    /// the IDE `~/.gemini/bin/agy --hub`; both answer the same quota for the one account.
+    public static func antigravityServers(inProcessList list: String) -> [(pid: Int32, token: String)] {
+        list.split(separator: "\n").compactMap { line in
             let words = line.split(separator: " ").map(String.init)
-            guard words.contains(where: { $0.hasSuffix("/language_server") || $0.contains("/language_server_macos") }),
-                  value("--app_data_dir", in: words) == "antigravity",
+            guard words.contains(where: { $0.hasSuffix("/language_server") || $0.contains("/language_server_macos") || $0.hasSuffix("/agy") }),
+                  value("--app_data_dir", in: words)?.hasPrefix("antigravity") == true,
                   let token = value("--csrf_token", in: words) ?? value("ANTIGRAVITY_SERVER_CSRF_TOKEN", in: words),
                   !token.isEmpty,
-                  let pid = words.first.flatMap({ Int32($0) }) else { continue }
+                  let pid = words.first.flatMap({ Int32($0) }) else { return nil }
             return (pid, token)
         }
-        return nil
     }
 
     /// The TCP ports in `lsof -nP -iTCP -sTCP:LISTEN` output ("… 127.0.0.1:53421 (LISTEN)").
@@ -275,20 +288,25 @@ public actor LimitsReader {
 
     /// The readings of `providers` that are signed in; a tool left out is not read at all. `force` (a retry) skips the back-off.
     public func read(_ providers: [LimitsProvider] = LimitsProvider.allCases, force: Bool = false) async -> [ProviderLimits] {
-        var results = [Reading?](repeating: nil, count: providers.count)
-        await withTaskGroup(of: (Int, Reading?).self) { group in
+        var results = [ProviderLimits?](repeating: nil, count: providers.count)
+        await withTaskGroup(of: (Int, ProviderLimits?).self) { group in
             for (i, provider) in providers.enumerated() { group.addTask { (i, await self.read(provider, force: force)) } }
             for await (i, reading) in group { results[i] = reading }
         }
-        return zip(providers, results).compactMap { provider, reading in reading.map { ProviderLimits(name: provider.name, reading: $0) } }
+        return results.compactMap { $0 }
     }
 
-    private func read(_ provider: LimitsProvider, force: Bool) async -> Reading? {
+    private func read(_ provider: LimitsProvider, force: Bool) async -> ProviderLimits? {
         let name = provider.name
         let previous = lastGood[name].map { Reading.limits($0.limits) }
-        if let entry = lastGood[name], now().timeIntervalSince(entry.at) < Self.minGap { return previous }
-        if !force, let until = blockedUntil[name], until > now() { return previous ?? .failed(.unavailable) }
-        guard let credentials = await credentials(provider) else { return nil } // not signed in: no card
+        func card(_ reading: Reading?) -> ProviderLimits? { reading.map { ProviderLimits(name: name, reading: $0) } }
+        if let entry = lastGood[name], now().timeIntervalSince(entry.at) < Self.minGap { return card(previous) }
+        if !force, let until = blockedUntil[name], until > now() { return card(previous ?? .failed(.unavailable)) }
+        guard let credentials = await credentials(provider) else {
+            // Not signed in: no card. Antigravity closed is not signed out: its saved reading stays, with its age, until it opens.
+            guard provider == .antigravity, let entry = lastGood[name] else { return nil }
+            return ProviderLimits(name: name, reading: .limits(entry.limits), asOf: entry.at)
+        }
 
         let reading = await fetch(provider, credentials)
         switch reading {
@@ -296,12 +314,12 @@ public actor LimitsReader {
             lastGood[name] = Entry(at: now(), limits: limits)
             blockedUntil[name] = nil
             save()
-            return reading
+            return card(reading)
         case .failed(.unavailable):
             blockedUntil[name] = now().addingTimeInterval(Self.backoff)
-            return previous ?? reading
+            return card(previous ?? reading)
         case .failed(.expired):
-            return reading
+            return card(reading)
         }
     }
 

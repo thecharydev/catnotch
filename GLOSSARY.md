@@ -12,6 +12,14 @@ _Avoid_: cross-platform, Windows support, Intel support
 The bar at the top of the screen, closed by default and opened by hovering it.
 _Avoid_: island, pill, bar (alone)
 
+**Companion**:
+The small creature on the Notch that looks around, sleeps at night and reacts to the timer, tasks and music.
+_Avoid_: avatar, mascot, pet, bot
+
+**Character**:
+Which Companion the user picked in Settings (a bot, the Catppuccin cat, Claude Code, their own photo, and so on).
+_Avoid_: avatar, skin
+
 **Codex approval request**:
 A request from Codex for the user to approve or decline a proposed command or file change.
 _Avoid_: Codex permission prompt

@@ -11,7 +11,7 @@ final class ClaudeModel {
     /// Every live session, and the ones hidden from the page until they have news.
     private var all: [ClaudeSession] = []
     private var archived: [String: Double]
-    /// Antigravity's conversations, polled from its own database.
+    /// Antigravity's conversations, polled from its own database while Antigravity is switched on.
     private var antigravity: [ClaudeSession] = []
     private var antigravityActivity: [String: String] = [:]
     private var antigravityAnnounced: [String: Date] = [:]
@@ -24,7 +24,7 @@ final class ClaudeModel {
     private(set) var problem: String?
     /// The saved switches and sounds, per app.
     private(set) var setting: ClaudeHooksSetting
-    /// The sessions the AI sessions page shows: Claude Code's and Codex's (empty while switched off) and Antigravity's, not the hidden ones.
+    /// The sessions the AI sessions page shows: Claude Code's, Codex's and Antigravity's (each empty while switched off), not the hidden ones.
     var sessions: [ClaudeSession] {
         let waitingIds = Set(requests.map(\.sessionId))
         let liveCodex = codex.map { s in
@@ -126,6 +126,7 @@ final class ClaudeModel {
     }
 
     private func refreshAntigravity() async {
+        guard setting.antigravity else { antigravity = []; return }
         let list = await Task.detached { AntigravitySessions.read() }.value
         if list != antigravity {
             if let done = AntigravitySessions.finished(old: antigravity, new: list).first {

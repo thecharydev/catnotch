@@ -85,12 +85,17 @@ private let antigravityBody = Data(#"""
       34 /Applications/Antigravity.app/Contents/Resources/bin/language_server --csrf_token abc-123 --app_data_dir antigravity --extension_server_port 5000
       56 /Applications/Antigravity.app/Contents/Resources/bin/language_server --app_data_dir antigravity
     """
-    let server = Credentials.antigravityServer(inProcessList: ps)
-    #expect(server?.pid == 34 && server?.token == "abc-123")
+    // Every server with a token; the one without is skipped.
+    let servers = Credentials.antigravityServers(inProcessList: ps)
+    #expect(servers.map(\.pid) == [12, 34] && servers.map(\.token) == ["ide", "abc-123"])
     // 2.37 on: the token is in the environment `ps -E` appends.
     let env = "  78 /Applications/Antigravity.app/Contents/Resources/bin/language_server --app_data_dir antigravity --read_host_bridge_token_from_stdin PATH=/usr/bin ANTIGRAVITY_SERVER_CSRF_TOKEN=2f2c-ee58"
-    #expect(Credentials.antigravityServer(inProcessList: env)?.token == "2f2c-ee58")
-    #expect(Credentials.antigravityServer(inProcessList: "  1 /usr/bin/vim --app_data_dir antigravity --csrf_token x") == nil)
+    #expect(Credentials.antigravityServers(inProcessList: env).first?.token == "2f2c-ee58")
+    // The IDE's hub, as it runs today.
+    let hub = "  42429 /Users/me/.gemini/bin/agy --hub --hub-port=63675 --app_data_dir=antigravity PATH=/usr/bin ANTIGRAVITY_SERVER_CSRF_TOKEN=2b8b-hub"
+    #expect(Credentials.antigravityServers(inProcessList: hub).first?.pid == 42429 && Credentials.antigravityServers(inProcessList: hub).first?.token == "2b8b-hub")
+    #expect(Credentials.antigravityServers(inProcessList: "  1 /usr/bin/vim --app_data_dir antigravity --csrf_token x").isEmpty)
+    #expect(Credentials.antigravityServers(inProcessList: "  2 /x/language_server --app_data_dir other --csrf_token x").isEmpty)
     let lsof = """
     COMMAND     PID USER   FD   TYPE DEVICE SIZE/OFF NODE NAME
     language_ 34 me   12u  IPv4 0x1      0t0  TCP 127.0.0.1:53421 (LISTEN)
@@ -112,6 +117,15 @@ private let antigravityBody = Data(#"""
     #expect(["SESSION", "WEEK", "MONTH", "X"].map { Limit(label: $0, used: 0, resetsAt: nil).short } == ["5H", "7D", "30D", "X"])
     #expect(!Limit(label: "WEEK", used: 79.4, resetsAt: nil).isNearlyOut)
     #expect(Limit(label: "WEEK", used: 79.5, resetsAt: nil).isNearlyOut) // the orb shows 80
+}
+
+@Test func theFirstWindowOfEachGroupLeads() {
+    let week = Limit(label: "WEEK", used: 0, resetsAt: nil)
+    #expect([week].leads(week)) // a week-only plan: its week takes the accent
+    let session = Limit(label: "SESSION", used: 0, resetsAt: nil)
+    #expect([session, week].leads(session) && ![session, week].leads(week))
+    var gemini = week; gemini.group = "Gemini"
+    #expect([session, week, gemini].leads(gemini)) // another group's week leads its own group
 }
 
 // MARK: logins and requests
@@ -314,6 +328,30 @@ func aFailedCheckWithNothingBeforeIsUnavailable(reply: Result<(Data, Int), URLEr
     let second = Server() // after a relaunch the endpoint is rate limiting
     await second.say(claudeHost, status(429))
     #expect(claudeOnly(await makeReader(second, clock, cache: cache, signedIn: [.claude]).read()) == good)
+}
+
+@Test func antigravityKeepsItsLastReadingWhileClosedAndReadsAgainOnceOpen() async throws {
+    let cache = FileManager.default.temporaryDirectory.appendingPathComponent("catnotch-\(UUID().uuidString)/limits-cache.json")
+    defer { try? FileManager.default.removeItem(at: cache.deletingLastPathComponent()) }
+    let clock = Clock(), server = Server()
+    await server.say("127.0.0.1", ok(antigravityBody))
+    let open = makeReader(server, clock, cache: cache, signedIn: [.antigravity])
+    let fresh = try #require(await open.read([.antigravity]).first)
+    #expect(fresh.asOf == nil && fresh.asOfText(now: clock.date) == nil) // a fresh reading has no note
+    let takenAt = clock.date
+
+    clock.advance(2 * 3600 + 600) // closed, even after a relaunch: the last reading stays with its age, nothing is sent
+    let closed = makeReader(server, clock, cache: cache, signedIn: [])
+    let saved = try #require(await closed.read([.antigravity]).first)
+    #expect(saved.reading == fresh.reading && saved.asOf == takenAt)
+    #expect(saved.asOfText(now: clock.date) == "as of 2h ago")
+    #expect(saved.asOfText(now: takenAt.addingTimeInterval(30)) == "as of just now")
+    #expect(saved.asOfText(now: takenAt.addingTimeInterval(14 * 60)) == "as of 14m ago")
+    #expect(await closed.read([.claude]).isEmpty) // a signed-out Claude still has no card
+    #expect(await server.calls["127.0.0.1"] == 1)
+
+    _ = await makeReader(server, clock, cache: cache, signedIn: [.antigravity]).read([.antigravity]) // open again: read now
+    #expect(await server.calls["127.0.0.1"] == 2)
 }
 
 private final class Asked: @unchecked Sendable { var names: [String] = [] }
