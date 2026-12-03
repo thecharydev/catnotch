@@ -4,6 +4,16 @@ All notable changes to CatNotch. The format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+## [2.0.7] - 2026-12-03
+
+### Changed
+- Antigravity usage also reads from the Antigravity IDE, not just the app.
+- While Antigravity is closed, its usage card keeps the last reading and says how old it is ("as of 2h ago").
+- The first ring of each usage group takes the companion's colour, so a week-only plan's week ring does too.
+
+### Fixed
+- Antigravity sessions are no longer checked while Antigravity is switched off.
+
 ## [2.0.6] - 2026-12-02
 
 ### Added
