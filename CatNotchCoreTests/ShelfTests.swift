@@ -151,3 +151,38 @@ private struct Disk {
     #expect(Screenshots.privacyServices(for: URL(fileURLWithPath: "/Users/me/DesktopShots"), home: home).isEmpty)
     #expect(Screenshots.privacyServices(for: URL(fileURLWithPath: "/Users/me/Pictures"), home: home).isEmpty)
 }
+
+@Test func onlyABareClipboardImageCountsAsAScreenshot() {
+    #expect(Screenshots.isClipboardCapture(types: ["public.png", "Apple PNG pasteboard type"]))
+    #expect(Screenshots.isClipboardCapture(types: ["public.tiff"]))
+    #expect(!Screenshots.isClipboardCapture(types: ["public.file-url", "public.png"]))
+    #expect(!Screenshots.isClipboardCapture(types: ["public.html", "public.tiff"]))
+    #expect(!Screenshots.isClipboardCapture(types: ["public.utf8-plain-text"]))
+}
+
+@Test func everyScreenshotIsListedNotOnlyTheNewest40() throws {
+    let disk = try Disk()
+    let now = Date()
+    for i in 0..<45 { try disk.file("shot \(i).png", created: now - Double(i)) }
+    let found = Screenshots.newest(in: disk.root) { _ in true }
+    #expect(found.count == 45)
+    #expect(found.first?.lastPathComponent == "shot 0.png")
+}
+
+@Test func onlyTheNewestClipboardCapturesAreKept() throws {
+    let disk = try Disk()
+    let now = Date()
+    for i in 0..<5 { try disk.file("Clipboard \(i).png", created: now - Double(i)) }
+    let kept = Screenshots.keepNewest(in: disk.root, count: 3)
+    #expect(kept.map(\.lastPathComponent) == ["Clipboard 0.png", "Clipboard 1.png", "Clipboard 2.png"])
+    let left = try FileManager.default.contentsOfDirectory(atPath: disk.root.path).sorted()
+    #expect(left == ["Clipboard 0.png", "Clipboard 1.png", "Clipboard 2.png"])
+}
+
+@Test func aSelectionBoxSelectsEveryTileItTouches() {
+    let frames = ["a": CGRect(x: 0, y: 0, width: 50, height: 50),
+                  "b": CGRect(x: 60, y: 0, width: 50, height: 50),
+                  "c": CGRect(x: 120, y: 0, width: 50, height: 50)]
+    #expect(Screenshots.touched(by: CGRect(x: 40, y: 20, width: 30, height: 5), frames: frames) == ["a", "b"])
+    #expect(Screenshots.touched(by: CGRect(x: 52, y: 0, width: 6, height: 60), frames: frames).isEmpty) // in a gap
+}
