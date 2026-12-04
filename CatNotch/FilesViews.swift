@@ -28,6 +28,46 @@ private struct FileThumb: View {
     }
 }
 
+/// A mouse wheel only turns vertically, so a sideways row never moved for it (a trackpad sends sideways scrolls itself).
+/// Placed inside a horizontal scroll view's content, it turns the wheel over that view into a sideways scroll.
+private struct WheelScrollsSideways: NSViewRepresentable {
+    func makeNSView(context: Context) -> Anchor { Anchor() }
+    func updateNSView(_ view: Anchor, context: Context) {}
+
+    final class Anchor: NSView {
+        private var monitor: Any?
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            if let monitor { NSEvent.removeMonitor(monitor); self.monitor = nil }
+            guard window != nil else { return }
+            monitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] event in
+                let wheel = !event.hasPreciseScrollingDeltas && event.scrollingDeltaX == 0 && event.scrollingDeltaY != 0
+                let delta = event.scrollingDeltaY, point = event.locationInWindow, inWindow = event.window
+                let used = MainActor.assumeIsolated { wheel && (self?.scroll(by: delta, at: point, in: inWindow) ?? false) }
+                return used ? nil : event
+            }
+        }
+
+        override func viewWillMove(toWindow newWindow: NSWindow?) {
+            if newWindow == nil, let monitor { NSEvent.removeMonitor(monitor); self.monitor = nil }
+        }
+
+        @MainActor private func scroll(by delta: CGFloat, at point: NSPoint, in eventWindow: NSWindow?) -> Bool {
+            guard let scroll = enclosingScrollView, let document = scroll.documentView, eventWindow === scroll.window,
+                  scroll.bounds.contains(scroll.convert(point, from: nil)) else { return false }
+            let clip = scroll.contentView
+            let room = document.frame.width - clip.bounds.width
+            guard room > 0 else { return false } // all in view: nothing to move
+            var origin = clip.bounds.origin
+            origin.x = min(max(origin.x - delta * 12, 0), room)
+            clip.setBoundsOrigin(origin)
+            scroll.reflectScrolledClipView(clip)
+            return true
+        }
+    }
+}
+
 /// A file you can open (click), drag into another app, and act on from its menu. A missing file shows dimmed and does nothing.
 /// With `onRemove`, a cross on its corner appears on hover (the Electron shelf's chip) and grows when pointed at, like the tile.
 private struct FileTile<Menu: View>: View {
@@ -124,6 +164,7 @@ private struct ShelfWell: View {
                         }
                         .padding(.horizontal, 4).padding(.vertical, 10) // room for the cross, which sits past the thumbnail's corner
                         .frame(maxHeight: .infinity)
+                        .background(WheelScrollsSideways())
                     }
                     .scrollIndicators(.never)
                     .onChange(of: shelf.entries.last?.id) { _, last in
@@ -164,11 +205,14 @@ private struct ShelfWell: View {
     static let shared = ScreenshotDrag()
     private var onCommandDrop: (() -> Void)?
     private var dragging = false
+    /// Command was down at the last look during the drag: letting go of it just before the drop still counts.
+    private var command = false
 
     /// From a SwiftUI drag gesture: the event in hand is its mouse dragged one, which AppKit needs to start from.
     func start(_ urls: [URL], onCommandDrop: @escaping () -> Void) {
         guard !dragging, let event = NSApp.currentEvent, let view = event.window?.contentView else { return }
         dragging = true
+        command = false
         self.onCommandDrop = onCommandDrop
         let point = view.convert(event.locationInWindow, from: nil)
         let items = urls.enumerated().map { index, url in
@@ -182,18 +226,35 @@ private struct ShelfWell: View {
     }
 
     func draggingSession(_ session: NSDraggingSession, sourceOperationMaskFor context: NSDraggingContext) -> NSDragOperation {
-        NSEvent.modifierFlags.contains(.command) ? [.copy, .move] : .copy // a plain drag copies, as before
+        command = NSEvent.modifierFlags.contains(.command)
+        return command ? [.copy, .move] : .copy // a plain drag copies, as before
     }
 
     func draggingSession(_ session: NSDraggingSession, endedAt screenPoint: NSPoint, operation: NSDragOperation) {
         dragging = false
-        if !operation.isEmpty && NSEvent.modifierFlags.contains(.command) { onCommandDrop?() }
+        if !operation.isEmpty && (command || operation.contains(.move)) { onCommandDrop?() }
         onCommandDrop = nil
     }
 }
 
-/// Every screenshot, on a quiet card beside the shelf. Select with Command-click, Select All or a box dragged from
-/// empty space; selected ones drag out together, and Remove takes them (or all) off the card, never off the disk.
+/// A round icon button for the Screenshots card's header: the shelf's clear-all look, smaller.
+private struct CardIcon: View {
+    let symbol: String
+    let help: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: symbol).font(.system(size: 10, weight: .semibold)).foregroundStyle(.white.opacity(0.65))
+                .frame(width: 22, height: 22).background(Circle().fill(.white.opacity(0.08)))
+        }
+        .buttonStyle(.lively).help(help).accessibilityLabel(help)
+    }
+}
+
+/// Every screenshot, on a quiet card beside the shelf, or with Show All the whole page as a grid. Select with
+/// Command-click, Select All or a box dragged from empty space; selected ones drag out together, and Remove takes
+/// them (or all) off the card, never off the disk.
 private struct ScreenshotsCard: View {
     @Environment(\.companionAccent) private var accent
     let shelf: ShelfModel
@@ -201,6 +262,8 @@ private struct ScreenshotsCard: View {
     @State private var selection: Set<URL> = []
     @State private var frames: [URL: CGRect] = [:]
     @State private var box: CGRect?
+
+    private var expanded: Bool { screenshots.showAll }
 
     private func remove(_ urls: [URL]) {
         withAnimation(.spring(duration: 0.3)) { screenshots.remove(urls) }
@@ -213,23 +276,66 @@ private struct ScreenshotsCard: View {
         ScreenshotDrag.shared.start(urls) { remove(urls) }
     }
 
+    private func header(_ items: [URL]) -> some View {
+        HStack(spacing: 6) {
+            if expanded { CardIcon(symbol: "chevron.left", help: "Back to the shelf") { screenshots.showAll = false } }
+            Text("SCREENSHOTS").font(.system(size: 10, weight: .semibold)).tracking(0.4).foregroundStyle(.white.opacity(0.5)).lineLimit(1)
+            Spacer(minLength: 0)
+            if !screenshots.blocked && !items.isEmpty {
+                if !selection.isEmpty {
+                    Text("\(selection.count)").font(.system(size: 10, weight: .semibold).monospacedDigit()).foregroundStyle(.white.opacity(0.45))
+                }
+                CardIcon(symbol: "checkmark.circle", help: "Select all") { selection = Set(items) }
+                CardIcon(symbol: "trash", help: selection.isEmpty ? "Remove all from the Notch" : "Remove \(selection.count) from the Notch") {
+                    remove(selection.isEmpty ? items : items.filter(selection.contains))
+                }
+                if !expanded { CardIcon(symbol: "arrow.up.left.and.arrow.down.right", help: "Show all") { screenshots.showAll = true } }
+            }
+        }
+        .frame(height: 22)
+    }
+
+    private func tile(_ url: URL) -> some View {
+        FileTile(url: url, name: url.deletingPathExtension().lastPathComponent, onRemove: { remove([url]) },
+                 selected: selection.contains(url), onCommandClick: { selection.formSymmetricDifference([url]) },
+                 dragOut: { drag(from: url) }) {
+            Button("Keep on Shelf") { shelf.add([url]) }
+            Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
+            Button("Remove from List") { remove([url]) }
+            Button("Move to Trash", role: .destructive) { screenshots.trash(url) }
+        }
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("shots")) } action: { frames[url] = $0 }
+        .transition(.scale(scale: 0.6).combined(with: .opacity))
+    }
+
+    /// The selection box over a row or grid of tiles: a drag from empty space draws it, a drag from a tile is the
+    /// tile's own (it drags the file out), a click on empty space clears the selection.
+    /// ponytail: the box selects what is in view, it does not scroll.
+    private func selectable<C: View>(_ content: C, items: [URL]) -> some View {
+        content
+            .contentShape(Rectangle())
+            .coordinateSpace(name: "shots")
+            .overlay(alignment: .topLeading) {
+                if let box {
+                    Rectangle().fill(accent.opacity(0.15)).overlay(Rectangle().strokeBorder(accent.opacity(0.7)))
+                        .frame(width: box.width, height: box.height).offset(x: box.minX, y: box.minY).allowsHitTesting(false)
+                }
+            }
+            .gesture(DragGesture(minimumDistance: 3, coordinateSpace: .named("shots"))
+                .onChanged { drag in
+                    let next = CGRect(x: min(drag.startLocation.x, drag.location.x), y: min(drag.startLocation.y, drag.location.y),
+                                      width: abs(drag.location.x - drag.startLocation.x), height: abs(drag.location.y - drag.startLocation.y))
+                    box = next
+                    selection = Screenshots.touched(by: next, frames: frames.filter { items.contains($0.key) })
+                }
+                .onEnded { _ in box = nil })
+            .onTapGesture { selection = [] }
+    }
+
     var body: some View {
         let items = screenshots.items
         VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 8) {
-                Label("Screenshots", systemImage: "camera.viewfinder").font(.system(size: 10, weight: .semibold)).tracking(0.4)
-                    .foregroundStyle(.white.opacity(0.5))
-                Spacer(minLength: 0)
-                if !screenshots.blocked && !items.isEmpty {
-                    Button("Select All") { selection = Set(items) }
-                        .help("Select every screenshot")
-                    Button(selection.isEmpty ? "Remove All" : "Remove \(selection.count)") {
-                        remove(selection.isEmpty ? items : items.filter(selection.contains))
-                    }
-                    .help("Take them off the Notch; the files stay")
-                }
-            }
-            .buttonStyle(.plain).font(.system(size: 10, weight: .medium)).foregroundStyle(.white.opacity(0.6)).lineLimit(1)
+            header(items)
             if screenshots.blocked {
                 VStack(spacing: 6) {
                     Text("CatNotch can't open \(screenshots.folder?.lastPathComponent ?? "your screenshot folder")")
@@ -241,54 +347,36 @@ private struct ScreenshotsCard: View {
             } else if items.isEmpty {
                 Text("No screenshots yet").font(.system(size: 12)).foregroundStyle(.white.opacity(0.4))
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else {
-                ScrollView(.horizontal) {
-                    HStack(spacing: 4) {
-                        ForEach(items, id: \.self) { url in
-                            FileTile(url: url, name: url.deletingPathExtension().lastPathComponent, onRemove: { remove([url]) },
-                                     selected: selection.contains(url), onCommandClick: { selection.formSymmetricDifference([url]) },
-                                     dragOut: { drag(from: url) }) {
-                                Button("Keep on Shelf") { shelf.add([url]) }
-                                Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
-                                Button("Remove from List") { remove([url]) }
-                                Button("Move to Trash", role: .destructive) { screenshots.trash(url) }
-                            }
-                            .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("shots")) } action: { frames[url] = $0 }
-                            .transition(.scale(scale: 0.6).combined(with: .opacity))
-                        }
+            } else if expanded {
+                ScrollView(.vertical) {
+                    selectable(LazyVGrid(columns: [GridItem(.adaptive(minimum: 74, maximum: 74), spacing: 4)], alignment: .leading, spacing: 4) {
+                        ForEach(items, id: \.self) { tile($0) }
                     }
                     .padding(.horizontal, 6).padding(.vertical, 10) // room for the cross, which sits past the thumbnail's corner
-                    .frame(minWidth: 196, alignment: .leading) // empty space past the last tile starts a box too
-                    .contentShape(Rectangle())
-                    .coordinateSpace(name: "shots")
-                    .overlay(alignment: .topLeading) {
-                        if let box {
-                            Rectangle().fill(accent.opacity(0.15)).overlay(Rectangle().strokeBorder(accent.opacity(0.7)))
-                                .frame(width: box.width, height: box.height).offset(x: box.minX, y: box.minY).allowsHitTesting(false)
-                        }
+                    .frame(maxWidth: .infinity, alignment: .leading), items: items)
+                }
+                .animation(.spring(duration: 0.3), value: items)
+                .scrollIndicators(.never)
+            } else {
+                ScrollView(.horizontal) {
+                    selectable(LazyHStack(spacing: 4) { // lazy: a Desktop can hold hundreds, each with a thumbnail to make
+                        ForEach(items, id: \.self) { tile($0) }
                     }
-                    // A drag from empty space draws a box; a drag from a tile is the tile's own (it drags the file out).
-                    // ponytail: the box selects what is in view, it does not scroll the row.
-                    .gesture(DragGesture(minimumDistance: 3, coordinateSpace: .named("shots"))
-                        .onChanged { drag in
-                            let next = CGRect(x: min(drag.startLocation.x, drag.location.x), y: min(drag.startLocation.y, drag.location.y),
-                                              width: abs(drag.location.x - drag.startLocation.x), height: abs(drag.location.y - drag.startLocation.y))
-                            box = next
-                            selection = Screenshots.touched(by: next, frames: frames.filter { items.contains($0.key) })
-                        }
-                        .onEnded { _ in box = nil })
-                    .onTapGesture { selection = [] }
+                    .padding(.horizontal, 6).padding(.vertical, 10)
+                    .frame(minWidth: 196, alignment: .leading) // empty space past the last tile starts a box too
+                    .background(WheelScrollsSideways()), items: items)
                 }
                 .animation(.spring(duration: 0.3), value: items)
                 .scrollIndicators(.never)
             }
         }
         .padding(10)
-        .frame(width: 216, alignment: .topLeading).frame(maxHeight: .infinity)
+        .frame(width: expanded ? NotchLayout.filesContent.width : 216, alignment: .topLeading).frame(maxHeight: .infinity)
         .background {
             let card = RoundedRectangle(cornerRadius: 18, style: .continuous)
             card.fill(.white.opacity(0.06)).overlay(card.strokeBorder(.white.opacity(0.1)))
         }
+        .onChange(of: screenshots.items) { _, now in selection.formIntersection(now) } // gone files leave the count
         .onDisappear { selection = [] } // the Notch closed or another view opened
     }
 }
@@ -301,11 +389,13 @@ struct FilesPage: View {
     let targeted: Bool
 
     var body: some View {
+        let size = screenshots.showAll ? NotchLayout.screenshotsContent : NotchLayout.filesContent
         HStack(spacing: NotchLayout.gap) {
-            ShelfWell(shelf: shelf, lit: targeted)
+            if !screenshots.showAll { ShelfWell(shelf: shelf, lit: targeted) } // Show All gives the card the whole page
             ScreenshotsCard(shelf: shelf, screenshots: screenshots)
         }
-        .frame(width: NotchLayout.filesContent.width, height: NotchLayout.filesContent.height)
+        .frame(width: size.width, height: size.height)
         .onAppear { shelf.refresh(); screenshots.refresh() }
+        .onDisappear { screenshots.showAll = false } // the Notch closed or another page opened: back to the shelf
     }
 }

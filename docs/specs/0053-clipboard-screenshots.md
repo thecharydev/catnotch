@@ -16,7 +16,7 @@ A screenshot saved to the clipboard (Control with the capture shortcut, or Save 
 ## Design
 
 - `Screenshots.isClipboardCapture(types:)` (Core): PNG or TIFF and none of file URL, URL, HTML, plain text, RTF.
-- `ScreenshotModel.refresh()` checks `NSPasteboard.changeCount` (macOS sends no change event) and writes a new capture as `Clipboard <date>.png` in `~/Library/Application Support/CatNotch/Clipboard Screenshots`. `scan()` merges that folder with the save folder by creation date; copies past the 20 newest, or removed from the list, are deleted (0054).
+- `ScreenshotModel.refresh()` checks `NSPasteboard.changeCount` (macOS sends no change event) and writes a new capture as `Clipboard <date>.png` in `~/Library/Application Support/CatNotch/Clipboard Captures`. `scan()` merges that folder with the save folder by creation date; copies past the 20 newest, or removed from the list, are deleted (0054).
 
 ## Out of scope
 
