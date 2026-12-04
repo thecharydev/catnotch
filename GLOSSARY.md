@@ -64,6 +64,18 @@ _Avoid_: prompt, notification, card
 One conversation in an AI app (Claude Code, Codex or Antigravity), shown as one row on the Notch and named by its title. The title is the app's latest title for it, else the start of the user's first message, else the folder name.
 _Avoid_: instance, Claude row, project (for the name), thread, conversation (for the row)
 
+**Screenshots card**:
+The card in the Files view that lists the user's screenshots, newest first: those in the folder macOS saves them to, and Clipboard captures.
+_Avoid_: screenshot list, screenshot row
+
+**Clipboard capture**:
+A screenshot the user saved to the clipboard instead of a file, kept by CatNotch as its own copy so it shows on the Screenshots card like any other.
+_Avoid_: clipboard screenshot, pasted image
+
+**Remove (a screenshot)**:
+Take a screenshot off the Screenshots card. The user's file stays where it is, untouched; a removed Clipboard capture is gone, as CatNotch's copy was the only one.
+_Avoid_: hide, delete, trash, clear
+
 **Finished alert**:
 The short "<title> finished" banner, and the app's sound, shown when a Session ends its turn while the user is not looking at it.
 _Avoid_: notification, done toast
