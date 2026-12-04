@@ -230,9 +230,10 @@ private struct SettingsView: View {
                     Label(title, systemImage: "circle.fill").labelStyle(BulletLabel())
                 }
                 HStack {
-                    if case .available = update.state { Button("Update to \(page.version)") { Task { await update.install() } } }
+                    if case .available(let version) = update.state { Button("Update to \(version)") { Task { await update.install() } } }
+                    else if update.state == .failed, update.hasUpdate { Button("Try again") { Task { await update.install() } } }
                     Button("View on GitHub") {
-                        let releases = "https://github.com/thecharydev/catnotch/releases"
+                        let releases = UpdateModel.releases
                         NSWorkspace.shared.open(URL(string: page.titles.isEmpty ? releases : "\(releases)/tag/\(page.version)")!)
                     }
                 }

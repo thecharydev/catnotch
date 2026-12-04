@@ -15,7 +15,7 @@ final class UpdateModel {
 
     init(store: CatNotchStore) { self.store = store }
 
-    private static let releases = "https://github.com/thecharydev/catnotch/releases"
+    static let releases = "https://github.com/thecharydev/catnotch/releases"
     private let current = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
     private let installed = Bundle.main.bundleURL
 
@@ -40,10 +40,10 @@ final class UpdateModel {
             let (data, _) = try await URLSession.shared.data(from: URL(string: "\(Self.releases)/latest/download/latest-mac.yml")!)
             let release = try UpdateFeed.parse(String(decoding: data, as: UTF8.self))
             store.update { $0.lastUpdateCheck = Date() }
-            guard UpdateFeed.isNewer(release.version, than: current) else { return state = .upToDate }
+            guard UpdateFeed.isNewer(release.version, than: current) else { zip = nil; return state = .upToDate }
             (next, zip) = (release.version, release.zip)
-            state = .available(version: release.version)
             whatsNew = WhatsNewPage(version: release.version, titles: await notes(for: release.version), justUpdated: false)
+            state = .available(version: release.version)
         } catch {
             state = quiet ? before : .checkFailed
         }
@@ -66,9 +66,10 @@ final class UpdateModel {
     func showWhatsNewIfUpdated() async -> Bool {
         guard !Self.isDebugBuild else { return false }
         let show = WhatsNew.shouldShow(seen: store.data.seenVersion, running: current)
-        if store.data.seenVersion != current { store.update { $0.seenVersion = current } }
+        if show || store.data.seenVersion == nil { store.update { $0.seenVersion = current } }
         guard show else { return false }
-        whatsNew = WhatsNewPage(version: current, titles: await notes(for: current), justUpdated: true)
+        let page = WhatsNewPage(version: current, titles: await notes(for: current), justUpdated: true)
+        if whatsNew == nil { whatsNew = page } // an update found meanwhile is the newer news
         return true
     }
 
@@ -77,7 +78,7 @@ final class UpdateModel {
     private func notes(for version: String) async -> [String] {
         struct Release: Decodable { let body: String? }
         guard let url = URL(string: "https://api.github.com/repos/thecharydev/catnotch/releases/tags/\(version)"),
-              let (data, response) = try? await URLSession.shared.data(from: url),
+              let (data, response) = try? await URLSession.shared.data(for: URLRequest(url: url, timeoutInterval: 10)),
               (response as? HTTPURLResponse)?.statusCode == 200,
               let release = try? JSONDecoder().decode(Release.self, from: data) else { return [] }
         return ReleaseNotes.titles(from: release.body ?? "")

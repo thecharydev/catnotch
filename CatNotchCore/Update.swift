@@ -89,7 +89,7 @@ extension StoreData {
 
 /// When the app looks for a new version by itself.
 public enum UpdateSchedule {
-    public static let interval: TimeInterval = 24 * 3600
+    private static let interval: TimeInterval = 24 * 3600
 
     /// True when nothing was checked yet or the last check is a day old. A last check in the future (the clock
     /// was set back) counts as due, so the app does not wait for the clock to catch up.

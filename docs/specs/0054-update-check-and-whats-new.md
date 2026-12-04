@@ -5,7 +5,7 @@
 
 ## Summary
 
-Issue #84. CatNotch looks for a new Release by itself and tells the user what is in it, so people do not stay on old versions. Builds on [0028](0028-native-in-app-update.md) and [0037](0037-update-restart-later.md). Checking still never installs: the Update button is the only way in.
+Issue #84. CatNotch looks for a new Release by itself and tells the user what is in it, so people do not stay on old versions. Builds on [0028](0028-native-in-app-update.md) and [0037](0037-update-restart-later.md). Checking still never installs: the Update button is the only way in. It changes two lines of those specs: automatic checks are no longer out of scope (0028), and the Notch now shows a dot on the gear (0037 said "the Notch shows nothing").
 
 ## Requirements
 
