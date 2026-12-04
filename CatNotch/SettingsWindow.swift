@@ -132,6 +132,7 @@ private struct SettingsView: View {
     @State private var section = SettingsSection.general
     @State private var selection: DisplaySelection
     @State private var style: NotchStyle
+    @State private var updateFrequency: UpdateFrequency
     @State private var flavor: Flavor
     @State private var tint: NotchTint
     @State private var coat: String?
@@ -161,6 +162,7 @@ private struct SettingsView: View {
         self.update = update
         _selection = State(initialValue: store.data.displaySelection)
         _style = State(initialValue: store.data.notchStyle)
+        _updateFrequency = State(initialValue: store.data.updateFrequency)
         _flavor = State(initialValue: store.data.notchFlavor)
         _tint = State(initialValue: store.data.notchTint)
         _coat = State(initialValue: store.data.catAccent)
@@ -450,10 +452,11 @@ private struct SettingsView: View {
                     }
                 }
             }
+            Picker("Check automatically", selection: Binding(get: { updateFrequency }, set: { choice in updateFrequency = choice; store.update { $0.updateFrequency = choice } })) {
+                ForEach(UpdateFrequency.allCases, id: \.self) { Text($0.label).tag($0) }
+            }
         }
     }
-
-
 
     private var updateStatus: String {
         switch update.state {

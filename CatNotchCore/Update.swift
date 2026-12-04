@@ -87,13 +87,40 @@ extension StoreData {
     }
 }
 
+/// How often the app looks for a new version by itself (`updateFrequency`).
+public enum UpdateFrequency: String, CaseIterable, Sendable {
+    case daily, weekly, monthly, never
+
+    /// Unset or unknown means daily, as before the setting existed.
+    public init(setting: String?) { self = setting.flatMap(UpdateFrequency.init(rawValue:)) ?? .daily }
+
+    public var label: String { self == .never ? "Never" : rawValue.capitalized }
+
+    /// Seconds between automatic checks; nil for never.
+    public var interval: TimeInterval? {
+        switch self {
+        case .daily: 24 * 3600
+        case .weekly: 7 * 24 * 3600
+        case .monthly: 30 * 24 * 3600
+        case .never: nil
+        }
+    }
+}
+
+extension StoreData {
+    public var updateFrequency: UpdateFrequency {
+        get { if case .string(let raw)? = settings["updateFrequency"] { UpdateFrequency(setting: raw) } else { .daily } }
+        set { settings["updateFrequency"] = .string(newValue.rawValue) }
+    }
+}
+
 /// When the app looks for a new version by itself.
 public enum UpdateSchedule {
-    private static let interval: TimeInterval = 24 * 3600
-
-    /// True when nothing was checked yet or the last check is a day old. A last check in the future (the clock
-    /// was set back) counts as due, so the app does not wait for the clock to catch up.
-    public static func isDue(lastCheck: Date?, now: Date) -> Bool {
+    /// True when nothing was checked yet or the last check is older than the frequency. A last check in the
+    /// future (the clock was set back) counts as due, so the app does not wait for the clock to catch up.
+    /// Never is never due.
+    public static func isDue(lastCheck: Date?, now: Date, frequency: UpdateFrequency = .daily) -> Bool {
+        guard let interval = frequency.interval else { return false }
         guard let lastCheck else { return true }
         let age = now.timeIntervalSince(lastCheck)
         return age < 0 || age >= interval
