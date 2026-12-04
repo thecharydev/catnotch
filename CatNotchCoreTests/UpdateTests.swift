@@ -165,3 +165,91 @@ private extension Process {
     #expect(throws: UpdateError.unwritable) { try UpdateInstall.install(zip: dir.appendingPathComponent("none.zip"), sha512: "x", installed: installed) }
     #expect(try marker(installed) == "old")
 }
+
+// MARK: - Automatic check timing
+
+@Test func firstLaunchChecksBecauseNothingWasChecked() {
+    #expect(UpdateSchedule.isDue(lastCheck: nil, now: Date(timeIntervalSince1970: 1_000_000)))
+}
+
+@Test func checksAgainOnlyAfterADay() {
+    let last = Date(timeIntervalSince1970: 1_000_000)
+    #expect(!UpdateSchedule.isDue(lastCheck: last, now: last.addingTimeInterval(24 * 3600 - 1)))
+    #expect(UpdateSchedule.isDue(lastCheck: last, now: last.addingTimeInterval(24 * 3600)))
+}
+
+@Test func aClockSetBackChecksRatherThanWaitingForeverToCatchUp() {
+    let last = Date(timeIntervalSince1970: 1_000_000)
+    #expect(UpdateSchedule.isDue(lastCheck: last, now: last.addingTimeInterval(-3600)))
+}
+
+// MARK: - Release notes titles
+
+/// The body GitHub generated for Release 2.0.7.
+private let generatedBody = """
+## What's Changed
+* fix: read Antigravity usage from the IDE too, keep the last reading while closed by @thecharydev in https://github.com/thecharydev/catnotch/pull/82
+* chore: release 2.0.7 by @thecharydev in https://github.com/thecharydev/catnotch/pull/83
+
+
+**Full Changelog**: https://github.com/thecharydev/catnotch/compare/2.0.6...2.0.7
+"""
+
+@Test func notesTitlesDropTheBotWrappingAndChoreLines() {
+    #expect(ReleaseNotes.titles(from: generatedBody) == ["Read Antigravity usage from the IDE too, keep the last reading while closed"])
+}
+
+@Test func notesTitlesDropTypeAndScopePrefixesAndSkipDocs() {
+    let body = """
+    * feat(shelf)!: Show All and icon buttons by @a in https://x/pull/1
+    * docs: write PR bodies with the pr skill by @a in https://x/pull/2
+    * Plain title with no prefix by @a in https://x/pull/3
+    - Dash bullet works too
+    """
+    #expect(ReleaseNotes.titles(from: body) == ["Show All and icon buttons", "Plain title with no prefix", "Dash bullet works too"])
+}
+
+@Test func notesTitlesIgnoreNewContributorsAndOtherProse() {
+    let body = """
+    Some intro text.
+    * fix: one by @a in https://x/pull/1
+
+    ## New Contributors
+    * @newbie made their first contribution in https://x/pull/1
+    """
+    #expect(ReleaseNotes.titles(from: body) == ["One"])
+}
+
+@Test func notesTitlesOfAnEmptyBodyAreEmpty() {
+    #expect(ReleaseNotes.titles(from: "").isEmpty)
+    #expect(ReleaseNotes.titles(from: "**Full Changelog**: https://x/compare/1...2").isEmpty)
+}
+
+// MARK: - What's new after a restart
+
+@Test func whatsNewShowsOnceAfterRunningANewerVersion() {
+    #expect(WhatsNew.shouldShow(seen: "2.0.6", running: "2.0.7"))
+    #expect(!WhatsNew.shouldShow(seen: "2.0.7", running: "2.0.7"))
+}
+
+@Test func whatsNewIsSilentOnAFreshInstall() {
+    #expect(!WhatsNew.shouldShow(seen: nil, running: "2.0.7"))
+}
+
+@Test func whatsNewIgnoresADowngrade() {
+    #expect(!WhatsNew.shouldShow(seen: "2.0.8", running: "2.0.7"))
+}
+
+// MARK: - Remembered across launches
+
+@Test func lastCheckAndSeenVersionSurviveARelaunchAndDefaultToNothing() throws {
+    let folders = try Folders()
+    let first = folders.launch()
+    #expect(first.data.lastUpdateCheck == nil)
+    #expect(first.data.seenVersion == nil)
+    let when = Date(timeIntervalSince1970: 1_790_000_000)
+    first.update { $0.lastUpdateCheck = when; $0.seenVersion = "2.0.7" }
+    let again = folders.launch()
+    #expect(again.data.lastUpdateCheck == when)
+    #expect(again.data.seenVersion == "2.0.7")
+}

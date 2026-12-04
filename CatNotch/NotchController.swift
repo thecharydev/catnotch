@@ -18,11 +18,12 @@ final class NotchController {
     private let system: SystemModel
     private let usage: UsageModel
     private let claude: ClaudeModel
+    private let update: UpdateModel
     private var panels: [UInt32: NotchPanel] = [:]
     private var foreground: ForegroundState?
     private var hoverKeys: [GlobalShortcut] = []
 
-    init(store: CatNotchStore, focus: FocusModel, tasks: TaskModel, nowPlaying: NowPlayingModel, agenda: AgendaModel, shelf: ShelfModel, screenshots: ScreenshotModel, system: SystemModel, usage: UsageModel, claude: ClaudeModel) {
+    init(store: CatNotchStore, focus: FocusModel, tasks: TaskModel, nowPlaying: NowPlayingModel, agenda: AgendaModel, shelf: ShelfModel, screenshots: ScreenshotModel, system: SystemModel, usage: UsageModel, claude: ClaudeModel, update: UpdateModel) {
         self.store = store
         self.focus = focus
         self.tasks = tasks
@@ -33,6 +34,7 @@ final class NotchController {
         self.system = system
         self.usage = usage
         self.claude = claude
+        self.update = update
         selection = store.data.displaySelection
         // Settings changes the rule through the store; every Notch follows live. Lives as long as the app.
         _ = store.observe { [weak self] data in MainActor.assumeIsolated { // other settings share the store: only a real change re-syncs
@@ -141,7 +143,7 @@ final class NotchController {
             panels[id] = nil
         }
         for id in targets {
-            if let panel = panels[id] { panel.reposition() } else { let panel = NotchPanel(displayID: id, data: store.data, focus: focus, tasks: tasks, nowPlaying: nowPlaying, agenda: agenda, shelf: shelf, screenshots: screenshots, system: system, usage: usage, claude: claude)
+            if let panel = panels[id] { panel.reposition() } else { let panel = NotchPanel(displayID: id, data: store.data, focus: focus, tasks: tasks, nowPlaying: nowPlaying, agenda: agenda, shelf: shelf, screenshots: screenshots, system: system, usage: usage, claude: claude, update: update)
                 panel.onKeysChanged = { [weak self] in self?.syncHoverKeys() }
                 panels[id] = panel
             }

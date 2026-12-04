@@ -17,7 +17,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private lazy var screenshots = ScreenshotModel()
     private lazy var system = SystemModel()
     private lazy var usage = UsageModel(store: store)
-    private lazy var update = UpdateModel()
+    private lazy var update = UpdateModel(store: store)
     private lazy var claude = ClaudeModel(store: store)
     private var settings: SettingsWindow?
     private var shortcuts: [GlobalShortcut] = []
@@ -30,11 +30,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        notch = NotchController(store: store, focus: focus, tasks: tasks, nowPlaying: nowPlaying, agenda: agenda, shelf: shelf, screenshots: screenshots, system: system, usage: usage, claude: claude)
+        notch = NotchController(store: store, focus: focus, tasks: tasks, nowPlaying: nowPlaying, agenda: agenda, shelf: shelf, screenshots: screenshots, system: system, usage: usage, claude: claude, update: update)
         claude.start()
         let settings = SettingsWindow(store: store, focus: focus, agenda: agenda, usage: usage, claude: claude, update: update)
         settings.notchBottom = { [weak self] in self?.notch?.openBottom() }
         self.settings = settings
+        update.startAutomatic()
+        Task { if await update.showWhatsNewIfUpdated() { settings.show() } }
         shortcuts = [
             GlobalShortcut(id: 1, key: kVK_ANSI_Comma, name: "Cmd+Option+,") { settings.show() },
             GlobalShortcut(id: 2, key: kVK_ANSI_Period, name: "Cmd+Option+.") { [weak self] in self?.notch?.toggleFromKeyboard() },

@@ -49,8 +49,12 @@ A version tag on `thecharydev/catnotch` that publishes the native Apple silicon 
 _Avoid_: Windows release, Store release
 
 **Update**:
-Replacing the installed CatNotch with a newer Release when the user asks for it in Settings. Never happens without the user pressing the button. The new version starts running only when the user restarts, which they choose after the install.
+Replacing the installed CatNotch with a newer Release when the user asks for it with the Update button, in Settings or on What's new. Never happens without the user pressing the button, though CatNotch looks for a newer Release by itself and says so. The new version starts running only when the user restarts, which they choose after the install.
 _Avoid_: auto-update, upgrade
+
+**What's new**:
+The short list of what changed in a Release, shown in Settings: for the version on offer, and once more after the user restarts into it. Titles only; the full notes are on the Release's GitHub page.
+_Avoid_: changelog, release notes (for the list in the app), update notes
 
 **Bridge release**:
 The first native Release (2.0.0), published under the old Electron update file names so installed 1.0.x apps can still find and install it.

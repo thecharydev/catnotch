@@ -112,6 +112,16 @@ private enum SettingsSection: String, CaseIterable, Identifiable {
     }
 }
 
+/// A note title with a small dot in front, tied to the text's first line.
+private struct BulletLabel: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            configuration.icon.font(.system(size: 4)).foregroundStyle(.secondary)
+            configuration.title.fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}
+
 private struct SettingsView: View {
     let store: CatNotchStore
     let focus: FocusModel
@@ -172,10 +182,22 @@ private struct SettingsView: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            List(SettingsSection.allCases, selection: $section) { item in
-                Label(item.title, systemImage: item.icon).tag(item)
+            VStack(spacing: 0) {
+                List(SettingsSection.allCases, selection: $section) { item in
+                    Label(item.title, systemImage: item.icon).tag(item)
+                }
+                .listStyle(.sidebar)
+                // The project's GitHub, at the foot of the sidebar whatever the section.
+                Button { NSWorkspace.shared.open(URL(string: "https://github.com/thecharydev/catnotch")!) } label: {
+                    Label { Text("GitHub") } icon: { Image("GitHubMark").renderingMode(.template).resizable().scaledToFit().frame(width: 14, height: 14) }
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 16).padding(.vertical, 10)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help("CatNotch on GitHub")
             }
-            .listStyle(.sidebar)
             .frame(width: 190)
             Form {
                 switch section {
@@ -197,7 +219,29 @@ private struct SettingsView: View {
         }
     }
 
+    /// What changed in the version on offer, or (once) in the one just restarted into. Titles only; the rest is on GitHub.
+    @ViewBuilder private var whatsNewSection: some View {
+        if let page = update.whatsNew, update.hasUpdate || page.justUpdated {
+            Section(page.justUpdated ? "What's new in CatNotch \(page.version)" : "CatNotch \(page.version) is out") {
+                if page.titles.isEmpty {
+                    Text("The release notes are on GitHub.").foregroundStyle(.secondary)
+                }
+                ForEach(Array(page.titles.prefix(8).enumerated()), id: \.offset) { _, title in
+                    Label(title, systemImage: "circle.fill").labelStyle(BulletLabel())
+                }
+                HStack {
+                    if case .available = update.state { Button("Update to \(page.version)") { Task { await update.install() } } }
+                    Button("View on GitHub") {
+                        let releases = "https://github.com/thecharydev/catnotch/releases"
+                        NSWorkspace.shared.open(URL(string: page.titles.isEmpty ? releases : "\(releases)/tag/\(page.version)")!)
+                    }
+                }
+            }
+        }
+    }
+
     @ViewBuilder private var generalSection: some View {
+        whatsNewSection
         Section("General") {
             Toggle("Open at login", isOn: Binding(get: { opensAtLogin }, set: { setLogin($0) }))
             Picker("Show the Notch on", selection: Binding(get: { shown }, set: { choice in selection = choice; store.update { $0.displaySelection = choice } })) {

@@ -544,6 +544,8 @@ private struct ViewSwitcher: View {
     let style: NotchStyle
     let flavor: Flavor
     @Binding var locked: Bool
+    /// A newer version is known: a small dot on the gear, which opens Settings where the notes are.
+    var updateAvailable = false
     var onLock: () -> Void
     @Namespace private var highlight
 
@@ -585,10 +587,13 @@ private struct ViewSwitcher: View {
                     .foregroundStyle(.white.opacity(0.6))
                     .frame(width: 24, height: 24)
                     .contentShape(Circle())
+                    .overlay(alignment: .topTrailing) {
+                        if updateAvailable { Circle().fill(.orange).frame(width: 6, height: 6).offset(x: -3, y: 3) }
+                    }
             }
             .buttonStyle(.lively)
-            .help("Settings")
-            .accessibilityLabel("Settings")
+            .help(updateAvailable ? "Settings (an update is available)" : "Settings")
+            .accessibilityLabel(updateAvailable ? "Settings, update available" : "Settings")
             // Quit sits at the dock's end, like the Electron version's power button.
             Button { NSApp.terminate(nil) } label: {
                 Image(systemName: "power")
@@ -619,6 +624,7 @@ struct NotchView: View {
     var system: SystemModel
     var usage: UsageModel
     var claude: ClaudeModel
+    var update: UpdateModel
     @State private var dropTargeted = false
 
     /// The next timed event today, for Home's line. ponytail: read when the view re-evaluates, so the line can outlive its event
@@ -800,7 +806,7 @@ struct NotchView: View {
             // just its content; hovering brings it back, and the lock with it.
             if model.isOpen && !stripOnly && (!model.locked || model.pointerInside) {
                 ViewSwitcher(page: Bindable(model).page, pages: NotchPage.shown(calendar: agenda.showCalendar, off: model.pagesOff), style: model.style, flavor: model.flavor,
-                             locked: Bindable(model).locked, onLock: { model.onLock?() })
+                             locked: Bindable(model).locked, updateAvailable: update.hasUpdate, onLock: { model.onLock?() })
                     .transition(chromeTransition(delay: 0.04, anchor: .top, offset: CGSize(width: 0, height: -10)))
             }
         }
@@ -837,7 +843,7 @@ struct NotchView: View {
     return NotchView(model: model, focus: FocusModel(store: store), tasks: TaskModel(store: store),
                      nowPlaying: NowPlayingModel(), agenda: AgendaModel(store: store),
                      shelf: ShelfModel(store: store), screenshots: ScreenshotModel(),
-                     system: SystemModel(), usage: UsageModel(store: store), claude: ClaudeModel(store: store))
+                     system: SystemModel(), usage: UsageModel(store: store), claude: ClaudeModel(store: store), update: UpdateModel(store: store))
         .background(.gray.opacity(0.3))
         // ponytail: preview only, hovering anywhere in the frame opens it; the real hit area is the panel's pointer tracking
         .onHover { model.isOpen = $0 }
