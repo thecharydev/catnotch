@@ -49,14 +49,14 @@ final class UpdateModel {
         }
     }
 
-    /// Release builds look by themselves a little after launch and then once a day. Waking hourly and asking
+    /// Release builds look by themselves a little after launch and then as often as Settings says (daily by default). Waking hourly and asking
     /// `UpdateSchedule` survives sleep; the check only ever reports. Debug runs make no network calls.
     func startAutomatic() {
         guard !Self.isDebugBuild else { return }
         Task {
             try? await Task.sleep(for: .seconds(10))
             while !Task.isCancelled {
-                if UpdateSchedule.isDue(lastCheck: store.data.lastUpdateCheck, now: Date()) { await check(quiet: true) }
+                if UpdateSchedule.isDue(lastCheck: store.data.lastUpdateCheck, now: Date(), frequency: store.data.updateFrequency) { await check(quiet: true) }
                 try? await Task.sleep(for: .seconds(3600))
             }
         }

@@ -183,6 +183,19 @@ private extension Process {
     #expect(UpdateSchedule.isDue(lastCheck: last, now: last.addingTimeInterval(-3600)))
 }
 
+@Test func theFrequencySetsHowLongToWait() {
+    let last = Date(timeIntervalSince1970: 1_000_000)
+    #expect(!UpdateSchedule.isDue(lastCheck: last, now: last.addingTimeInterval(6 * 24 * 3600), frequency: .weekly))
+    #expect(UpdateSchedule.isDue(lastCheck: last, now: last.addingTimeInterval(7 * 24 * 3600), frequency: .weekly))
+    #expect(UpdateSchedule.isDue(lastCheck: last, now: last.addingTimeInterval(30 * 24 * 3600), frequency: .monthly))
+}
+
+@Test func neverIsNeverDueAndUnsetMeansDaily() {
+    #expect(!UpdateSchedule.isDue(lastCheck: nil, now: Date(), frequency: .never))
+    #expect(UpdateFrequency(setting: nil) == .daily)
+    #expect(UpdateFrequency(setting: "bogus") == .daily)
+}
+
 // MARK: - Release notes titles
 
 /// The body GitHub generated for Release 2.0.7.
