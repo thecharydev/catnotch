@@ -4,6 +4,13 @@ All notable changes to CatNotch. The format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+## [2.0.8] - 2026-12-05
+
+### Added
+- CatNotch checks for updates by itself and shows what's new after an update.
+- A "Check automatically" setting in Update: Daily, Weekly, Monthly or Never.
+- The Screenshots card shows clipboard captures and every screenshot, with select, remove and Show All.
+
 ## [2.0.7] - 2026-12-03
 
 ### Changed
