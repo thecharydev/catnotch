@@ -3,7 +3,7 @@ import Testing
 @testable import CatNotchCore
 
 /// An old DeskNotch store as the Electron app wrote it, with keys the native store does not import.
-private let oldStore = """
+let oldStore = """
 {
   "todos": [{ "id": "a", "label": "Ship it", "done": false, "due": "2026-11-05" }, { "id": "b", "label": "Rest", "done": true }],
   "settings": { "notchStyle": "glass", "focusMinutes": 25, "showMusic": true, "favoriteApps": ["/Applications/Mail.app"], "dockSize": null },
@@ -18,7 +18,7 @@ private let oldStore = """
 """
 
 /// A temp support folder with an old DeskNotch folder beside it.
-private struct Folders {
+struct Folders {
     let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     var new: URL { root.appendingPathComponent("CatNotch") }
     var old: URL { root.appendingPathComponent("DeskNotch") }

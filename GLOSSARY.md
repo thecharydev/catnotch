@@ -49,8 +49,12 @@ A version tag on `thecharydev/catnotch` that publishes the native Apple silicon 
 _Avoid_: Windows release, Store release
 
 **Update**:
-Replacing the installed CatNotch with a newer Release when the user asks for it in Settings. Never happens without the user pressing the button. The new version starts running only when the user restarts, which they choose after the install.
+Replacing the installed CatNotch with a newer Release when the user asks for it with the Update button, in Settings or on What's new. Never happens without the user pressing the button, though CatNotch looks for a newer Release by itself and says so. The new version starts running only when the user restarts, which they choose after the install.
 _Avoid_: auto-update, upgrade
+
+**What's new**:
+The short list of what changed in a Release, shown in Settings: for the version on offer, and once more after the user restarts into it. Titles only; the full notes are on the Release's GitHub page.
+_Avoid_: changelog, release notes (for the list in the app), update notes
 
 **Bridge release**:
 The first native Release (2.0.0), published under the old Electron update file names so installed 1.0.x apps can still find and install it.
@@ -63,6 +67,18 @@ _Avoid_: prompt, notification, card
 **Session**:
 One conversation in an AI app (Claude Code, Codex or Antigravity), shown as one row on the Notch and named by its title. The title is the app's latest title for it, else the start of the user's first message, else the folder name.
 _Avoid_: instance, Claude row, project (for the name), thread, conversation (for the row)
+
+**Screenshots card**:
+The card in the Files view that lists the user's screenshots, newest first: those in the folder macOS saves them to, and Clipboard captures.
+_Avoid_: screenshot list, screenshot row
+
+**Clipboard capture**:
+A screenshot the user saved to the clipboard instead of a file, kept by CatNotch as its own copy so it shows on the Screenshots card like any other.
+_Avoid_: clipboard screenshot, pasted image
+
+**Remove (a screenshot)**:
+Take a screenshot off the Screenshots card. The user's file stays where it is, untouched; a removed Clipboard capture is gone, as CatNotch's copy was the only one.
+_Avoid_: hide, delete, trash, clear
 
 **Finished alert**:
 The short "<title> finished" banner, and the app's sound, shown when a Session ends its turn while the user is not looking at it.

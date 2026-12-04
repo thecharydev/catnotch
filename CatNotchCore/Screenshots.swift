@@ -30,16 +30,37 @@ public enum Screenshots {
         return inside("/Volumes") ? ["SystemPolicyRemovableVolumes", "SystemPolicyNetworkVolumes"] : []
     }
 
-    /// The `limit` newest PNG and JPEG files in `folder` that `isCapture` accepts, newest first.
-    /// `isCapture` is asked newest first, for at most the 40 newest images (a Desktop can hold hundreds).
-    public static func newest(in folder: URL, limit: Int, isCapture: (URL) -> Bool) -> [URL] {
+    /// True when the clipboard holds a bare image, as a screenshot saved to the clipboard does. An image copied
+    /// from a file, a page or a document also carries a file URL, a link, text or HTML, so it does not count.
+    /// ponytail: a heuristic; macOS marks no clipboard capture, so a bare image copied from an editor counts too.
+    public static func isClipboardCapture(types: [String]) -> Bool {
+        let image = ["public.png", "public.tiff"]
+        let other = ["public.file-url", "public.url", "public.html", "public.utf8-plain-text", "public.rtf"]
+        return types.contains { image.contains($0) } && !types.contains { other.contains($0) }
+    }
+
+    /// The `limit` newest PNG and JPEG files in `folder` that `isCapture` accepts, newest first (every one by default).
+    public static func newest(in folder: URL, limit: Int = .max, isCapture: (URL) -> Bool) -> [URL] {
         let keys: [URLResourceKey] = [.creationDateKey]
         let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: keys, options: .skipsHiddenFiles)) ?? []
         let images = files.filter { ["png", "jpg", "jpeg"].contains($0.pathExtension.lowercased()) }
             .map { ($0, (try? $0.resourceValues(forKeys: Set(keys)).creationDate) ?? .distantPast) }
             .sorted { $0.1 > $1.1 }
         var found: [URL] = []
-        for (url, _) in images.prefix(40) where found.count < limit && isCapture(url) { found.append(url) }
+        for (url, _) in images where found.count < limit && isCapture(url) { found.append(url) }
         return found
+    }
+
+    /// The `count` newest images in `folder`, newest first. The older ones are deleted: Clipboard captures are
+    /// CatNotch's own copies, and with every screenshot on the card none would ever fall off by itself.
+    public static func keepNewest(in folder: URL, count: Int) -> [URL] {
+        let all = newest(in: folder) { _ in true }
+        for old in all.dropFirst(count) { try? FileManager.default.removeItem(at: old) }
+        return Array(all.prefix(count))
+    }
+
+    /// The tiles a selection box touches, from each tile's frame in the box's coordinates.
+    public static func touched<ID: Hashable>(by box: CGRect, frames: [ID: CGRect]) -> Set<ID> {
+        Set(frames.filter { $0.value.intersects(box) }.keys)
     }
 }

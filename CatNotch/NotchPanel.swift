@@ -58,7 +58,7 @@ final class NotchPanel {
     /// Told when whether this Notch wants the bare arrow keys may have changed (see `wantsHoverKeys`).
     var onKeysChanged: () -> Void = {}
 
-    init(displayID: UInt32, data: StoreData, focus: FocusModel, tasks: TaskModel, nowPlaying: NowPlayingModel, agenda: AgendaModel, shelf: ShelfModel, screenshots: ScreenshotModel, system: SystemModel, usage: UsageModel, claude: ClaudeModel) {
+    init(displayID: UInt32, data: StoreData, focus: FocusModel, tasks: TaskModel, nowPlaying: NowPlayingModel, agenda: AgendaModel, shelf: ShelfModel, screenshots: ScreenshotModel, system: SystemModel, usage: UsageModel, claude: ClaudeModel, update: UpdateModel) {
         self.displayID = displayID
         self.claude = claude
         self.agenda = agenda
@@ -72,7 +72,7 @@ final class NotchPanel {
         panel.acceptsMouseMovedEvents = true
         panel.ignoresMouseEvents = true
 
-        let view = TrackedHostingView(rootView: NotchView(model: model, focus: focus, tasks: tasks, nowPlaying: nowPlaying, agenda: agenda, shelf: shelf, screenshots: screenshots, system: system, usage: usage, claude: claude))
+        let view = TrackedHostingView(rootView: NotchView(model: model, focus: focus, tasks: tasks, nowPlaying: nowPlaying, agenda: agenda, shelf: shelf, screenshots: screenshots, system: system, usage: usage, claude: claude, update: update))
         view.onPointer = { [weak self] in self?.update() }
         model.resized = { [weak self] in self?.resized() }
         model.onLock = { [weak self] in self?.update() }

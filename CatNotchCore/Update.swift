@@ -73,6 +73,91 @@ public enum UpdateFeed {
     }
 }
 
+extension StoreData {
+    /// When the app last looked for a new version by itself (`lastUpdateCheck`, seconds since 1970).
+    public var lastUpdateCheck: Date? {
+        get { if case .number(let at)? = settings["lastUpdateCheck"] { Date(timeIntervalSince1970: at) } else { nil } }
+        set { settings["lastUpdateCheck"] = newValue.map { .number($0.timeIntervalSince1970) } ?? .null }
+    }
+
+    /// The newest version whose "What's new" the user has been shown (`seenVersion`).
+    public var seenVersion: String? {
+        get { if case .string(let version)? = settings["seenVersion"] { version } else { nil } }
+        set { settings["seenVersion"] = newValue.map(JSONValue.string) ?? .null }
+    }
+}
+
+/// How often the app looks for a new version by itself (`updateFrequency`).
+public enum UpdateFrequency: String, CaseIterable, Sendable {
+    case daily, weekly, monthly, never
+
+    /// Unset or unknown means daily, as before the setting existed.
+    public init(setting: String?) { self = setting.flatMap(UpdateFrequency.init(rawValue:)) ?? .daily }
+
+    public var label: String { self == .never ? "Never" : rawValue.capitalized }
+
+    /// Seconds between automatic checks; nil for never.
+    public var interval: TimeInterval? {
+        switch self {
+        case .daily: 24 * 3600
+        case .weekly: 7 * 24 * 3600
+        case .monthly: 30 * 24 * 3600
+        case .never: nil
+        }
+    }
+}
+
+extension StoreData {
+    public var updateFrequency: UpdateFrequency {
+        get { if case .string(let raw)? = settings["updateFrequency"] { UpdateFrequency(setting: raw) } else { .daily } }
+        set { settings["updateFrequency"] = .string(newValue.rawValue) }
+    }
+}
+
+/// When the app looks for a new version by itself.
+public enum UpdateSchedule {
+    /// True when nothing was checked yet or the last check is older than the frequency. A last check in the
+    /// future (the clock was set back) counts as due, so the app does not wait for the clock to catch up.
+    /// Never is never due.
+    public static func isDue(lastCheck: Date?, now: Date, frequency: UpdateFrequency = .daily) -> Bool {
+        guard let interval = frequency.interval else { return false }
+        guard let lastCheck else { return true }
+        let age = now.timeIntervalSince(lastCheck)
+        return age < 0 || age >= interval
+    }
+}
+
+/// The short titles of what changed, taken from a GitHub Release body.
+public enum ReleaseNotes {
+    /// One title per bullet: the `by @x in <url>` tail and a `type(scope)!:` prefix are dropped, `chore` and
+    /// `docs` lines are skipped (nothing the user would notice), and the first letter is capitalised.
+    /// ponytail: made for GitHub's generated "What's Changed" list; a hand-written body only gives its bullets.
+    public static func titles(from body: String) -> [String] {
+        body.split(whereSeparator: \.isNewline).compactMap { raw in
+            let line = raw.trimmingCharacters(in: .whitespaces)
+            guard line.hasPrefix("* ") || line.hasPrefix("- "), !line.hasPrefix("* @"), !line.hasPrefix("- @") else { return nil }
+            var title = String(line.dropFirst(2))
+            title = title.replacingOccurrences(of: #" by @\S+ in \S+$"#, with: "", options: .regularExpression)
+            if let type = title.range(of: #"^[a-z]+(\([^)]*\))?!?: "#, options: .regularExpression) {
+                if ["chore", "docs"].contains(where: { title.hasPrefix($0 + ":") || title.hasPrefix($0 + "(") }) { return nil }
+                title.removeSubrange(type)
+            }
+            title = title.trimmingCharacters(in: .whitespaces)
+            return title.isEmpty ? nil : title.prefix(1).uppercased() + title.dropFirst()
+        }
+    }
+}
+
+/// Whether the "What's new" page opens by itself after a restart.
+public enum WhatsNew {
+    /// Only when a version was seen before and the running one is newer. Nothing seen is a fresh install, which
+    /// has no update to read about.
+    public static func shouldShow(seen: String?, running: String) -> Bool {
+        guard let seen else { return false }
+        return UpdateFeed.isNewer(running, than: seen)
+    }
+}
+
 /// Puts a downloaded release in place of the installed app.
 public enum UpdateInstall {
     /// The base64 sha512 of a file, read in chunks.

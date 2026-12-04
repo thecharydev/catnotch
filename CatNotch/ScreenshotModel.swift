@@ -4,8 +4,8 @@ import Foundation
 import Observation
 import CatNotchCore
 
-/// The newest screenshots in the folder macOS saves them to. The folder is watched with a file system
-/// event source (no polling), so a capture shows up as soon as macOS has saved it.
+/// Every screenshot in the folder macOS saves them to, plus Clipboard captures, newest first. The folder is
+/// watched with a file system event source (no polling), so a capture shows up as soon as macOS has saved it.
 @MainActor @Observable
 final class ScreenshotModel {
     private(set) var items: [URL] = []
@@ -13,12 +13,37 @@ final class ScreenshotModel {
     private(set) var folder: URL?
     /// macOS (or the folder's permissions) will not let us read `folder`; the card offers to open Settings.
     private(set) var blocked = false
+    /// Show All: the Files page gives the whole Notch to the screenshots, as a grid.
+    var showAll = false
     private var source: DispatchSourceFileSystemObject?
     private var generation = 0
-    /// Screenshots taken off the card (the files stay). Paths only, so it is small enough to keep as is.
-    private var hidden = Set(UserDefaults.standard.stringArray(forKey: "hiddenScreenshots") ?? [])
+    /// Screenshots removed from the card (the files stay). Paths only, so it is small enough to keep as is.
+    private var hidden = Set(UserDefaults.standard.stringArray(forKey: "hiddenScreenshots") ?? []) {
+        didSet { if hidden != oldValue { UserDefaults.standard.set(Array(hidden), forKey: "hiddenScreenshots") } }
+    }
+
+    /// Clipboard captures, written out here so they show (and drag out) like any other screenshot.
+    private let clipFolder = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        .appendingPathComponent("CatNotch/Clipboard Captures")
+    /// What was on the clipboard at launch is not a new capture.
+    private var clipboardChange = NSPasteboard.general.changeCount
 
     init() { refresh() }
+
+    /// macOS sends no clipboard change event, so look when the Files view opens: a new bare image becomes a PNG.
+    private func captureClipboard() {
+        let board = NSPasteboard.general
+        guard board.changeCount != clipboardChange else { return }
+        clipboardChange = board.changeCount
+        guard Screenshots.isClipboardCapture(types: board.types?.map(\.rawValue) ?? []),
+              let png = board.data(forType: .png)
+                ?? board.data(forType: .tiff).flatMap({ NSBitmapImageRep(data: $0)?.representation(using: .png, properties: [:]) })
+        else { return }
+        let stamp = DateFormatter()
+        stamp.dateFormat = "yyyy-MM-dd 'at' HH.mm.ss"
+        try? FileManager.default.createDirectory(at: clipFolder, withIntermediateDirectories: true)
+        try? png.write(to: clipFolder.appendingPathComponent("Clipboard \(stamp.string(from: Date())).png"))
+    }
 
     /// Reads the save location again (it can change at any time) and, when it moved or the last try failed,
     /// opens and watches it again. The first read of a protected folder (Desktop, Documents, Downloads, a volume)
@@ -35,6 +60,7 @@ final class ScreenshotModel {
             blocked = Screenshots.isBlocked(next)
             if !blocked { watch(next) }
         }
+        captureClipboard()
         scan()
     }
 
@@ -78,15 +104,35 @@ final class ScreenshotModel {
 
     private func scan() {
         guard let folder else { return }
+        // A removed screenshot whose file is gone will not come back: forget it, so the list does not grow forever.
+        // Only for the folders we can read now: an unreadable or unmounted one would look empty and forget them all.
+        if !blocked {
+            let here = [folder.standardizedFileURL.path, clipFolder.standardizedFileURL.path]
+            hidden = hidden.filter { path in
+                !here.contains(URL(fileURLWithPath: path).deletingLastPathComponent().standardizedFileURL.path)
+                    || FileManager.default.fileExists(atPath: path)
+            }
+        }
         let hidden = hidden
-        let next = Screenshots.newest(in: folder, limit: 6) { !hidden.contains($0.path) && Self.isCapture($0) }
+        let saved = Screenshots.newest(in: folder) { !hidden.contains($0.path) && Self.isCapture($0) }
+        let clips = Screenshots.keepNewest(in: clipFolder, count: 20).filter { !hidden.contains($0.path) }
+        // Each date read once: a full Desktop is hundreds of files.
+        let next = (saved + clips).map { ($0, (try? $0.resourceValues(forKeys: [.creationDateKey]).creationDate) ?? .distantPast) }
+            .sorted { $0.1 > $1.1 }.map(\.0)
         if next != items { items = next }
     }
 
-    /// Takes a screenshot off the card without touching the file; the next newest one fills the gap.
-    func hide(_ url: URL) {
-        hidden.insert(url.path)
-        UserDefaults.standard.set(Array(hidden), forKey: "hiddenScreenshots")
+    /// Takes screenshots off the card. The user's files stay; a Clipboard capture is CatNotch's own copy and
+    /// nothing could show it again, so it is deleted, a little later, as an app it was just dropped on may still be reading it.
+    /// ponytail: a fixed delay; quit before it and the copy stays (hidden) until the 20 copy cap takes it.
+    func remove(_ urls: [URL]) {
+        hidden.formUnion(urls.map(\.path))
+        for url in urls where url.deletingLastPathComponent().standardizedFileURL.path == clipFolder.standardizedFileURL.path {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 30) { MainActor.assumeIsolated { [weak self] in
+                try? FileManager.default.removeItem(at: url)
+                self?.scan()
+            } }
+        }
         scan()
     }
 

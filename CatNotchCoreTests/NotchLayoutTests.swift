@@ -46,3 +46,8 @@ import Testing
     let plain = NotchLayout.homeContent(tiles: [236])
     #expect(NotchLayout.homeContent(tiles: [236], nextEvent: true).height - plain.height == NotchLayout.nextEventLine)
 }
+
+@Test func showAllScreenshotsIsAsWideAsFilesAndTallerForARowOrTwoMore() {
+    #expect(NotchLayout.screenshotsContent.width == NotchLayout.filesContent.width)
+    #expect(NotchLayout.screenshotsContent.height >= NotchLayout.filesContent.height + 100)
+}
