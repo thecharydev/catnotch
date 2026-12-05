@@ -200,7 +200,7 @@ private struct ShelfWell: View {
 }
 
 /// Drags screenshots out through AppKit: SwiftUI's drag carries one file and never says how the drop went.
-/// Several files go at once; with Command held the drop may move them (Finder does), and after it they leave the card.
+/// Several files go at once; with Command held they leave the card after an accepted drop. The drag only ever offers a copy, so the user's files are never moved.
 @MainActor private final class ScreenshotDrag: NSObject, NSDraggingSource {
     static let shared = ScreenshotDrag()
     private var onCommandDrop: (() -> Void)?
@@ -212,7 +212,7 @@ private struct ShelfWell: View {
     func start(_ urls: [URL], onCommandDrop: @escaping () -> Void) {
         guard !dragging, let event = NSApp.currentEvent, let view = event.window?.contentView else { return }
         dragging = true
-        command = false
+        command = event.modifierFlags.contains(.command)
         self.onCommandDrop = onCommandDrop
         let point = view.convert(event.locationInWindow, from: nil)
         let items = urls.enumerated().map { index, url in
@@ -225,14 +225,17 @@ private struct ShelfWell: View {
         view.beginDraggingSession(with: items, event: event, source: self)
     }
 
+    /// Command is a move key to AppKit, which makes copy-only apps (ChatGPT) refuse the drop: the mask is used as is.
+    nonisolated func ignoreModifierKeys(for session: NSDraggingSession) -> Bool { true }
+
     func draggingSession(_ session: NSDraggingSession, sourceOperationMaskFor context: NSDraggingContext) -> NSDragOperation {
-        command = NSEvent.modifierFlags.contains(.command)
-        return command ? [.copy, .move] : .copy // a plain drag copies, as before
+        command = command || NSEvent.modifierFlags.contains(.command)
+        return .copy // copy only: Cmd as a move modifier makes apps that only take copies (ChatGPT) reject the drop
     }
 
     func draggingSession(_ session: NSDraggingSession, endedAt screenPoint: NSPoint, operation: NSDragOperation) {
         dragging = false
-        if !operation.isEmpty && (command || operation.contains(.move)) { onCommandDrop?() }
+        if !operation.isEmpty && command { onCommandDrop?() }
         onCommandDrop = nil
     }
 }
