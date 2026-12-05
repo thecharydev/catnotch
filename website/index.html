@@ -1,0 +1,568 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>CatNotch — The notch for macOS</title>
+  <meta name="description" content="CatNotch turns your MacBook notch into a quiet workspace: now playing, focus timer with an animated companion, tasks, file shelf, calendar, reminders, and AI session prompts." />
+  <meta name="theme-color" content="#11111B" />
+
+  <meta property="og:title" content="CatNotch — The notch for macOS" />
+  <meta property="og:description" content="Hover your MacBook notch to open music, a focus timer, tasks, a file shelf, AI usage, calendar, and Claude Code / Codex / Antigravity prompts." />
+  <meta property="og:type" content="website" />
+  <meta property="og:image" content="assets/notch-glance.png" />
+
+  <link rel="icon" type="image/png" href="assets/favicon.png" />
+  <link rel="apple-touch-icon" href="assets/app-icon.png" />
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- Simulated macOS Menu Bar + Native-Fidelity CatNotch -->
+  <header class="mac-menubar" aria-label="macOS menu bar and live CatNotch">
+    <div class="menubar-left">
+      <a href="#" class="brand-link">
+        <img src="assets/app-icon.png" alt="" class="brand-icon" width="18" height="18" />
+        <span class="brand-name">CatNotch</span>
+      </a>
+      <nav class="top-nav" aria-label="Primary">
+        <a href="#views">Views</a>
+        <a href="#features">Features</a>
+        <a href="#claude">AI Prompts</a>
+        <a href="#install">Install</a>
+      </nav>
+    </div>
+
+    <!-- Exact Notch Assembly (Centered on Hardware Cutout) -->
+    <div
+      class="notch-stage"
+      id="notchStage"
+      data-state="closed"
+      data-style="glass"
+      data-page="home"
+      data-peek="false"
+      data-locked="false"
+      data-pointer-inside="false"
+    >
+      <div class="notch-shell-wrap">
+        <div class="notch-shell" id="notchShell">
+          <!-- Concave Top Ears (NotchShape quadratic flare: 8px closed -> 19px open) -->
+          <svg class="notch-ear notch-ear-left" viewBox="0 0 20 20" aria-hidden="true">
+            <path d="M20,0 L0,0 Q20,0 20,20 Z" />
+          </svg>
+          <svg class="notch-ear notch-ear-right" viewBox="0 0 20 20" aria-hidden="true">
+            <path d="M0,0 L20,0 Q0,0 0,20 Z" />
+          </svg>
+
+          <!-- Ambient glow along bottom of Home while music plays -->
+          <div class="notch-ambient" id="notchAmbient" aria-hidden="true"></div>
+
+          <!-- Closed Bar: Left Wing + Hardware Cutout + Right Wing -->
+          <div class="notch-top-row" id="notchTopRow">
+            <div class="notch-wing notch-wing-left" id="wingLeft">
+              <svg viewBox="0 0 100 100" width="20" height="20" class="wing-companion" id="wingCompanionSvg" aria-hidden="true"></svg>
+              <div class="wing-focus" id="wingFocus" hidden>
+                <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true">
+                  <circle cx="8" cy="8" r="6" fill="none" stroke="rgba(255,255,255,0.18)" stroke-width="2" />
+                  <circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-dasharray="37.7" stroke-dashoffset="0" id="wingFocusArc" transform="rotate(-90 8 8)" />
+                </svg>
+                <span id="wingFocusTime">25:00</span>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              class="hardware-cutout"
+              id="notchToggle"
+              aria-expanded="false"
+              aria-controls="notchBody"
+              aria-label="Hover or click to open CatNotch"
+            >
+              <span class="camera-lens" aria-hidden="true"></span>
+            </button>
+
+            <div class="notch-wing notch-wing-right" id="wingRight">
+              <div class="wing-clock" id="wingClock" hidden>
+                <span class="wing-clock-time" id="wingClockTime">10:43</span>
+                <span class="wing-clock-meridiem" id="wingClockMeridiem">AM</span>
+              </div>
+              <div class="wing-art is-playing" id="wingArt" aria-hidden="true"></div>
+            </div>
+          </div>
+
+          <!-- Open Notch Body -->
+          <div class="notch-body" id="notchBody" aria-hidden="true">
+            <!-- Mobile Sheet Header (shown only on narrow touch viewports) -->
+            <div class="mobile-notch-bar">
+              <span class="mobile-notch-title" id="mobilePageTitle">Home</span>
+              <button type="button" class="mobile-close-btn" id="mobileCloseBtn" aria-label="Close CatNotch">Done</button>
+            </div>
+
+            <!-- Claude / Codex / Antigravity Request Strip or Finished Banner (Peek & Overlay) -->
+            <div class="claude-strip-host" id="claudeStripHost" aria-live="polite" hidden></div>
+
+            <div class="notch-pages-viewport" id="notchPagesViewport">
+              <!-- Page 1: Home / Glance -->
+              <section class="notch-page is-active" data-page="home" role="tabpanel" aria-label="Home">
+                <div class="home-layout">
+                  <div class="home-tiles-row">
+                    <!-- Tile 1: Companion + Clock / Day Wave -->
+                    <div class="home-tile tile-companion" id="tileCompanion" role="button" tabindex="0" aria-label="Companion and clock, click to unfold day wave">
+                      <button type="button" class="companion-btn" id="heroCompanionBtn" aria-label="Poke companion">
+                        <svg viewBox="0 0 100 100" width="68" height="68" id="companionSvg" aria-hidden="true"></svg>
+                      </button>
+                      <div class="clock-mode" id="clockMode">
+                        <div class="clock-top-line">
+                          <div class="clock-main">
+                            <span class="clock-digits" id="drawerClockTime">10:43</span>
+                            <span class="clock-meridiem" id="drawerClockMeridiem">AM</span>
+                          </div>
+                          <div class="clock-date-expanded" id="clockDateExpanded">
+                            <span class="clock-weekday-full" id="clockWeekdayFull">Saturday</span>
+                            <span class="clock-day-month" id="clockDayMonth">5 Dec</span>
+                          </div>
+                        </div>
+                        <div class="clock-compact-meta" id="clockCompactMeta">
+                          <div class="clock-date" id="drawerClockDate">Sat, 5 Dec</div>
+                          <div class="clock-light" id="drawerClockLight">
+                            <span class="light-icon" aria-hidden="true">☀</span>
+                            <span>1h 02m left</span>
+                          </div>
+                        </div>
+                        <div class="clock-wave-wrap" id="clockWaveWrap">
+                          <svg viewBox="0 0 180 42" class="day-wave-svg" id="dayWaveSvg" aria-hidden="true"></svg>
+                          <div class="clock-wave-note" id="clockWaveNote">1h 02m of daylight left</div>
+                        </div>
+                      </div>
+                    </div>
+
+                    <!-- Tile 2: Now Playing -->
+                    <div class="home-tile tile-music" id="tileMusic">
+                      <div class="album-art" id="albumArt" aria-hidden="true"></div>
+                      <div class="music-details">
+                        <div class="music-header">
+                          <div class="music-track-meta">
+                            <div class="music-title" id="musicTitle">My Name Is Billa</div>
+                            <div class="music-artist" id="musicArtist">Soundtrack</div>
+                          </div>
+                          <div class="music-eq" id="musicEq" aria-hidden="true">
+                            <span></span><span></span><span></span><span></span>
+                          </div>
+                        </div>
+                        <div class="music-controls">
+                          <button type="button" class="media-btn" id="prevTrackBtn" aria-label="Previous track">
+                            <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M11 18V6l-8.5 6 8.5 6zm.5-6l8.5 6V6l-8.5 6z"/></svg>
+                          </button>
+                          <button type="button" class="media-btn media-play" id="playPauseBtn" aria-label="Pause">
+                            <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" id="playPauseIcon">
+                              <path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/>
+                            </svg>
+                          </button>
+                          <button type="button" class="media-btn" id="nextTrackBtn" aria-label="Next track">
+                            <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M4 18l8.5-6L4 6v12zm9-12v12l8.5-6L13 6z"/></svg>
+                          </button>
+                        </div>
+                        <div class="music-scrubber" id="musicScrubber" role="slider" tabindex="0" aria-label="Track progress" aria-valuemin="0" aria-valuemax="211" aria-valuenow="76">
+                          <div class="scrubber-track">
+                            <div class="scrubber-fill" id="scrubberFill" style="width: 36%"></div>
+                            <div class="scrubber-thumb" id="scrubberThumb" style="left: 36%"></div>
+                          </div>
+                          <div class="scrubber-times">
+                            <span id="elapsedTime">1:16</span>
+                            <span id="remainingTime">-2:15</span>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                    <!-- Tile 3: AI Usage (Orbs / Activity Rings) -->
+                    <div class="home-tile tile-usage" id="tileUsage">
+                      <button type="button" class="usage-mode-btn" id="usageModeToggle" title="Switch Orbs / Activity Rings" aria-label="Switch between Orbs and Activity Rings">
+                        <svg viewBox="0 0 16 16" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="8" cy="8" r="5.5"/><circle cx="8" cy="8" r="2.5"/></svg>
+                      </button>
+                      <div class="usage-content" id="usageContent"></div>
+                    </div>
+                  </div>
+                  <div class="next-event-line" id="nextEventLine">
+                    <strong>Design Standup</strong> <span>in 42m</span>
+                  </div>
+                </div>
+              </section>
+
+              <!-- Page 2: Desk (Focus & Tasks) -->
+              <section class="notch-page" data-page="desk" role="tabpanel" aria-label="Focus and tasks">
+                <div class="desk-layout">
+                  <div class="desk-focus">
+                    <div class="focus-ring-wrap">
+                      <svg viewBox="0 0 64 64" width="58" height="58" aria-hidden="true">
+                        <circle cx="32" cy="32" r="26" fill="none" stroke="rgba(255,255,255,0.18)" stroke-width="6" />
+                        <circle cx="32" cy="32" r="26" fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round" stroke-dasharray="163.36" stroke-dashoffset="0" id="focusRingProgress" transform="rotate(-90 32 32)" />
+                      </svg>
+                    </div>
+                    <div class="focus-meta">
+                      <span class="focus-kicker" id="focusPhaseLabel">FOCUS</span>
+                      <span class="focus-time" id="focusTimerText">25:00</span>
+                      <span class="focus-sub" id="focusStatsText">No sessions today</span>
+                    </div>
+                    <div class="focus-actions">
+                      <button type="button" class="focus-start-btn" id="focusStartBtn">Start</button>
+                      <button type="button" class="focus-reset-btn" id="focusResetBtn" hidden>Reset</button>
+                    </div>
+                  </div>
+                  <div class="desk-tasks">
+                    <form class="tasks-input-row" id="taskAddForm">
+                      <span class="tasks-plus" aria-hidden="true">+</span>
+                      <input type="text" id="taskInput" placeholder="What needs doing" maxlength="120" aria-label="New task" />
+                      <span class="tasks-count" id="tasksCount">2</span>
+                    </form>
+                    <div class="tasks-list" id="tasksList"></div>
+                    <div class="tasks-footer" id="tasksFooter">
+                      <button type="button" class="tasks-footer-btn" id="toggleDoneBtn">1 done</button>
+                      <button type="button" class="tasks-footer-btn" id="clearDoneBtn">Clear</button>
+                    </div>
+                  </div>
+                </div>
+              </section>
+
+              <!-- Page 3: Calendar -->
+              <section class="notch-page" data-page="calendar" role="tabpanel" aria-label="Calendar">
+                <div class="calendar-layout">
+                  <div class="cal-month-col" id="calMonthGrid"></div>
+                  <div class="cal-divider" aria-hidden="true"></div>
+                  <div class="cal-detail-col" id="calDetailPane"></div>
+                </div>
+              </section>
+
+              <!-- Page 4: Reminders (Read-Only) -->
+              <section class="notch-page" data-page="reminders" role="tabpanel" aria-label="Reminders">
+                <div class="reminders-layout" id="remindersList"></div>
+              </section>
+
+              <!-- Page 5: Files (Shelf + Screenshots) -->
+              <section class="notch-page" data-page="files" role="tabpanel" aria-label="Files">
+                <div class="files-layout" id="filesLayout">
+                  <div class="shelf-well" id="shelfWell" aria-label="File shelf dropzone">
+                    <div class="shelf-items" id="shelfItems"></div>
+                    <div class="shelf-clear-col" id="shelfClearCol">
+                      <button type="button" class="shelf-trash-btn" id="shelfClearBtn" title="Clear all" aria-label="Clear the shelf">
+                        <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/></svg>
+                      </button>
+                      <span class="shelf-count" id="shelfCount">4</span>
+                    </div>
+                  </div>
+                  <div class="screenshots-card" id="screenshotsCard">
+                    <div class="ss-header">
+                      <button type="button" class="ss-icon-btn" id="ssBackBtn" title="Back to the shelf" aria-label="Back to the shelf" hidden>
+                        <svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2.4"><polyline points="15 18 9 12 15 6"/></svg>
+                      </button>
+                      <span class="ss-title">SCREENSHOTS</span>
+                      <span class="ss-sel-count" id="ssSelCount" hidden>0</span>
+                      <div class="ss-actions">
+                        <button type="button" class="ss-icon-btn" id="ssSelectAllBtn" title="Select all" aria-label="Select all screenshots">
+                          <svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><polyline points="9 12 11 14 15 10"/></svg>
+                        </button>
+                        <button type="button" class="ss-icon-btn" id="ssRemoveBtn" title="Remove selected or all" aria-label="Remove screenshots">
+                          <svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg>
+                        </button>
+                        <button type="button" class="ss-icon-btn" id="ssExpandBtn" title="Show all" aria-label="Show all screenshots">
+                          <svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
+                        </button>
+                      </div>
+                    </div>
+                    <div class="ss-list" id="screenshotsList"></div>
+                  </div>
+                </div>
+              </section>
+
+              <!-- Page 6: AI Sessions -->
+              <section class="notch-page" data-page="claude" role="tabpanel" aria-label="AI sessions">
+                <div class="claude-sessions-layout">
+                  <div class="cs-heading">
+                    <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>
+                    <span id="csHeadingText">AI sessions, 5</span>
+                  </div>
+                  <div class="cs-list" id="csList"></div>
+                </div>
+              </section>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Floating Pill Dock (0.04s delay) -->
+      <div class="notch-dock-pill" id="notchDock" role="tablist" aria-label="Notch pages" aria-hidden="true">
+        <button type="button" role="tab" aria-selected="true" class="pill-btn is-active" data-tab="home" title="Home" aria-label="Home">
+          <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+        </button>
+        <button type="button" role="tab" aria-selected="false" class="pill-btn" data-tab="desk" title="Focus & tasks" aria-label="Focus and tasks">
+          <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M9 6h11M9 12h11M9 18h11M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2"/></svg>
+        </button>
+        <button type="button" role="tab" aria-selected="false" class="pill-btn" data-tab="calendar" title="Calendar" aria-label="Calendar">
+          <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/></svg>
+        </button>
+        <button type="button" role="tab" aria-selected="false" class="pill-btn" data-tab="reminders" title="Reminders" aria-label="Reminders">
+          <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+        </button>
+        <button type="button" role="tab" aria-selected="false" class="pill-btn" data-tab="files" title="Files" aria-label="Files">
+          <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+        </button>
+        <button type="button" role="tab" aria-selected="false" class="pill-btn" data-tab="claude" title="AI sessions" aria-label="AI sessions">
+          <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>
+        </button>
+        <span class="pill-divider" aria-hidden="true"></span>
+        <button type="button" class="pill-btn" id="lockNotchBtn" aria-pressed="false" title="Keep open" aria-label="Keep notch open">
+          <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2" id="lockIcon"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M7 11V7a5 5 0 0 1 9.9-1"/></svg>
+        </button>
+        <button type="button" class="pill-btn" id="styleToggleBtn" title="Appearance: Glass" aria-label="Cycle notch appearance mode (Black, Transparent, Glass)">
+          <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.77 1 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        </button>
+        <button type="button" class="pill-btn" id="closeNotchBtn" title="Close notch" aria-label="Close notch">
+          <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M18.36 6.64a9 9 0 1 1-12.73 0M12 2v10"/></svg>
+        </button>
+      </div>
+    </div>
+
+    <div class="menubar-right">
+      <a href="https://github.com/thecharydev/catnotch" class="gh-link" target="_blank" rel="noopener">
+        <svg viewBox="0 0 16 16" width="15" height="15" fill="currentColor" aria-hidden="true">
+          <path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8z"/>
+        </svg>
+        <span>GitHub</span>
+      </a>
+      <a href="https://github.com/thecharydev/catnotch/releases/latest/download/CatNotch.dmg" class="nav-download">Download</a>
+    </div>
+  </header>
+
+  <main>
+    <!-- Hero -->
+    <section class="hero">
+      <div class="container hero-inner">
+        <div class="hero-copy">
+          <p class="version-pill">v2.0.9 · macOS 14+ · Apple silicon · MIT</p>
+          <h1>The notch for macOS.</h1>
+          <p class="lead">
+            CatNotch sits at the top centre of your screen as a slim bar. Hover it to open your music, a focus timer with an animated companion, tasks, a shelf for files, AI usage, calendar, reminders, and AI session prompts. Move away, and it folds back out of your way.
+          </p>
+          <div class="hero-actions">
+            <a href="https://github.com/thecharydev/catnotch/releases/latest/download/CatNotch.dmg" class="btn-primary">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <path d="M18.71 19.5c-.83 1.24-1.71 2.45-3.05 2.47-1.34.03-1.77-.79-3.29-.79-1.53 0-2 .77-3.27.82-1.31.05-2.3-1.32-3.14-2.53C4.25 17 2.94 12.45 4.7 9.39c.87-1.52 2.43-2.48 4.12-2.51 1.28-.02 2.5.87 3.29.87.78 0 2.26-1.07 3.81-.91.65.03 2.47.26 3.64 1.98-.09.06-2.17 1.28-2.15 3.81.03 3.02 2.65 4.03 2.68 4.04-.03.07-.42 1.44-1.38 2.83M15.97 6.33c.64-.78 1.08-1.86.96-2.94-.93.04-2.05.62-2.72 1.4-.58.68-1.1 1.78-.96 2.84 1.04.08 2.08-.52 2.72-1.3z"/>
+              </svg>
+              Download for macOS
+            </a>
+            <a href="#install" class="btn-secondary">First-open guide</a>
+            <button type="button" class="btn-secondary btn-try-notch" id="heroOpenNotchBtn">Try live notch</button>
+          </div>
+          <p class="hero-hint">Hover or tap the notch at the top of the screen — all six views, animations, and controls run live right here.</p>
+        </div>
+
+        <div class="hero-showcase" id="views">
+          <div class="showcase-tabs" role="tablist" aria-label="CatNotch screenshots">
+            <button type="button" role="tab" aria-selected="true" class="showcase-tab is-active" data-view="glance">Glance</button>
+            <button type="button" role="tab" aria-selected="false" class="showcase-tab" data-view="desk">Desk</button>
+            <button type="button" role="tab" aria-selected="false" class="showcase-tab" data-view="shelf">Shelf</button>
+          </div>
+
+          <figure class="showcase-frame">
+            <div class="showcase-img-wrap">
+              <img src="assets/notch-glance.png" alt="CatNotch Glance view showing the companion, now playing controls, and AI usage orbs" class="showcase-img is-active" data-view-img="glance" />
+              <img src="assets/notch-desk.png" alt="CatNotch Desk view showing the focus timer beside the task list" class="showcase-img" data-view-img="desk" />
+              <img src="assets/notch-shelf.png" alt="CatNotch Shelf view showing dropped files and screenshot catcher" class="showcase-img" data-view-img="shelf" />
+            </div>
+            <figcaption class="showcase-caption" id="showcaseCaption">
+              <strong>Glance:</strong> Your companion with live clock and day wave, now playing with scrubber, and Claude/Codex/Antigravity usage orbs or rings.
+            </figcaption>
+          </figure>
+        </div>
+      </div>
+    </section>
+
+    <!-- Highlights -->
+    <section class="section" id="features">
+      <div class="container">
+        <div class="section-head">
+          <h2>Always useful, even closed</h2>
+          <p>When you are not hovering, the notch keeps quiet signals in view without taking any screen space.</p>
+        </div>
+
+        <div class="bento-grid">
+          <article class="card card-wide">
+            <h3>Live status in the bar</h3>
+            <ul class="clean-list">
+              <li><strong>Now playing:</strong> Album art and a live pulse while anything plays, from Spotify to a YouTube tab.</li>
+              <li><strong>Focus countdown:</strong> A tiny ring and the time left while a session runs.</li>
+              <li><strong>AI usage:</strong> Your Claude, Codex, and Antigravity limits as rotating dotted orbs or Activity Rings.</li>
+              <li><strong>Privacy dots:</strong> Orange while any app uses the microphone, green for the camera, plus brief moments for headphones, Wi-Fi, and low battery.</li>
+            </ul>
+            <div class="bento-interactive-row" aria-label="Simulate closed bar signals">
+              <button type="button" class="bento-chip" data-bento-action="toggle-music">Toggle music pulse</button>
+              <button type="button" class="bento-chip" data-bento-action="toggle-focus">Run focus in wing</button>
+              <button type="button" class="bento-chip" data-bento-action="open-usage">View AI usage</button>
+            </div>
+          </article>
+
+          <article class="card card-companion">
+            <div class="companion-stage" id="companionCard">
+              <svg viewBox="0 0 100 100" width="88" height="88" class="big-cat" id="bentoCompanionSvg" aria-hidden="true"></svg>
+            </div>
+            <h3>A companion with a job</h3>
+            <p>Ghost (default), Catppuccin cat, Claude Code, or other bots — blinking, tracking your pointer, reacting to music and tasks, and sleeping at night.</p>
+            <div class="bento-interactive-row" role="group" aria-label="Choose companion character">
+              <button type="button" class="bento-chip is-active" data-char="catppuccin">Catppuccin</button>
+              <button type="button" class="bento-chip" data-char="ghost">Ghost</button>
+              <button type="button" class="bento-chip" data-char="claude">Claude</button>
+              <button type="button" class="bento-chip" data-char="cat">Cat</button>
+              <button type="button" class="bento-chip" data-char="blob">Blob</button>
+            </div>
+          </article>
+
+          <article class="card">
+            <h3>Shelf &amp; screenshot catcher</h3>
+            <p>Take a screenshot and the notch opens on it immediately: multi-select, expand to a grid, or drag local files directly onto the Shelf.</p>
+            <div class="bento-interactive-row">
+              <button type="button" class="bento-chip" data-bento-action="open-files">Open Files view</button>
+              <button type="button" class="bento-chip" data-bento-action="add-sample-file">Drop sample file</button>
+            </div>
+          </article>
+
+          <article class="card">
+            <h3>Calendar &amp; reminders</h3>
+            <p>Full month grid with Today &amp; Tomorrow or selected-day events, inline tasks, one-click <strong>Join</strong> for meetings, plus read-only Reminders.</p>
+            <div class="bento-interactive-row">
+              <button type="button" class="bento-chip" data-bento-action="open-calendar">Open Calendar</button>
+              <button type="button" class="bento-chip" data-bento-action="open-reminders">Open Reminders</button>
+            </div>
+          </article>
+
+          <article class="card card-wide">
+            <h3>Three appearance modes, zero clutter</h3>
+            <p>Switch between <strong>Black</strong> (solid hardware blend), <strong>Transparent</strong> (Catppuccin Mocha tint), and <strong>Glass</strong> (smoked live blur). The hardware cutout always stays black.</p>
+            <div class="bento-interactive-row" role="group" aria-label="Switch notch appearance mode">
+              <button type="button" class="bento-chip" data-style-pick="black">Black</button>
+              <button type="button" class="bento-chip" data-style-pick="transparent">Transparent</button>
+              <button type="button" class="bento-chip is-active" data-style-pick="glass">Glass</button>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- AI Integration & Interactive Peek Mode Demo -->
+    <section class="section section-alt" id="claude">
+      <div class="container claude-layout">
+        <div class="claude-copy">
+          <h2>Claude Code, Codex &amp; Antigravity on the notch</h2>
+          <p>
+            When an AI coding agent in your terminal, VS Code, Codex, or Antigravity needs approval or asks a question, CatNotch peeks open with a slim strip showing the project, provider badge, command, and native controls.
+          </p>
+          <ul class="clean-list">
+            <li><strong>Interactive Peek mode:</strong> Hover a permission command to expand it, answer multi-option questions directly, or hand back to your terminal/editor.</li>
+            <li><strong>Safe 60s timeout:</strong> Hovering or typing pauses the countdown; otherwise it returns control cleanly to your agent.</li>
+            <li><strong>Live AI Sessions tab:</strong> Track working, compacting, waiting, done, and idle sessions across Claude Code, Codex, and Antigravity.</li>
+          </ul>
+          <div class="sim-note">Simulated locally in your browser — no real terminal commands or AI requests are executed.</div>
+        </div>
+
+        <div class="claude-demo-panel" aria-label="Interactive AI permission and Peek mode demonstration">
+          <div class="claude-demo-head">
+            <span class="claude-demo-kicker">INTERACTIVE PEEK DEMO</span>
+            <span class="claude-demo-sub">Triggers the live notch at the top of the screen</span>
+          </div>
+          <div class="claude-triggers">
+            <button type="button" class="demo-trigger-btn" data-trigger-req="claude-permission">
+              <strong>Claude Permission</strong>
+              <span>Bash command · Allow / Always / Deny</span>
+            </button>
+            <button type="button" class="demo-trigger-btn" data-trigger-req="claude-question">
+              <strong>Interactive Question</strong>
+              <span>Multi-option card + custom input</span>
+            </button>
+            <button type="button" class="demo-trigger-btn" data-trigger-req="codex-notice">
+              <strong>Codex Notice</strong>
+              <span>Question notice · Answer in Codex</span>
+            </button>
+            <button type="button" class="demo-trigger-btn" data-trigger-req="antigravity-permission">
+              <strong>Antigravity Approval</strong>
+              <span>Approve once / Decline</span>
+            </button>
+            <button type="button" class="demo-trigger-btn" data-trigger-req="queue-two">
+              <strong>Queue 2 Requests</strong>
+              <span>Shows "1 of 2" counter</span>
+            </button>
+            <button type="button" class="demo-trigger-btn" data-trigger-req="finished">
+              <strong>Finished Banner</strong>
+              <span>1s auto-dismiss (hover holds)</span>
+            </button>
+          </div>
+          <div class="claude-inline-mirror" id="claudeInlineMirror" aria-live="polite">
+            <div class="mirror-status">Click any scenario above to peek the notch open, or inspect the inline preview here.</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Install & First Open -->
+    <section class="section" id="install">
+      <div class="container">
+        <div class="section-head">
+          <h2>Install on macOS</h2>
+          <p>Requires macOS 14 (Sonoma) or newer on Apple silicon. On displays without a physical notch, CatNotch shows a slim pill instead.</p>
+        </div>
+
+        <div class="install-grid">
+          <div class="install-steps">
+            <ol class="steps-list">
+              <li>
+                <strong>Download CatNotch.dmg</strong>
+                <p>Grab the latest Apple silicon release (v2.0.9) from GitHub. Older 1.0.x builds for Intel Macs remain on Releases.</p>
+                <a href="https://github.com/thecharydev/catnotch/releases/latest/download/CatNotch.dmg" class="inline-download">Download CatNotch.dmg</a>
+              </li>
+              <li>
+                <strong>Drag to Applications &amp; open</strong>
+                <p>Open the disk image, drag CatNotch into your Applications folder, and launch it.</p>
+              </li>
+              <li>
+                <strong>Allow first open (not notarized)</strong>
+                <p>Because CatNotch is ad-hoc signed without a paid Apple Developer account, macOS shows <em>"CatNotch" Not Opened</em> on first launch. Click <strong>Done</strong> (not Move to Bin), then either:</p>
+                <p class="sub-step">Open <strong>System Settings → Privacy and Security</strong> and click <strong>Open Anyway</strong>, or run this once in Terminal:</p>
+                <div class="code-box">
+                  <code id="xattrCmd">xattr -cr /Applications/CatNotch.app</code>
+                  <button type="button" class="copy-btn" id="copyBtn" aria-label="Copy terminal command">Copy</button>
+                </div>
+              </li>
+            </ol>
+          </div>
+
+          <aside class="privacy-box">
+            <h3>Native &amp; private</h3>
+            <p>CatNotch is a single native Swift/SwiftUI app with no third-party packages.</p>
+            <p>Media, microphone and camera state, Wi-Fi, Bluetooth, screenshots, and app usage stay on your Mac and never leave it. AI usage tokens already stored by Claude Code, Codex, or Antigravity are read locally.</p>
+            <div class="meta-links">
+              <a href="https://github.com/thecharydev/catnotch/releases" target="_blank" rel="noopener">All Releases</a>
+              <a href="https://github.com/thecharydev/catnotch/blob/main/CHANGELOG.md" target="_blank" rel="noopener">Changelog</a>
+              <a href="https://github.com/thecharydev/catnotch/blob/main/PRIVACY.md" target="_blank" rel="noopener">Privacy</a>
+              <a href="https://github.com/thecharydev/catnotch/issues" target="_blank" rel="noopener">Feedback</a>
+            </div>
+          </aside>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <div class="footer-credits">
+        <p>Built on <a href="https://github.com/yashsrivasta7a/deskNotch" target="_blank" rel="noopener">DeskNotch</a> by Yash Srivastava · Developed by <a href="https://github.com/thecharydev" target="_blank" rel="noopener">Chary</a></p>
+        <p>Themes use the <a href="https://github.com/catppuccin/catppuccin" target="_blank" rel="noopener">Catppuccin</a> palette (MIT)</p>
+      </div>
+      <p class="footer-meta">MIT License · <code>com.thecharydev.catnotch</code></p>
+    </div>
+  </footer>
+
+  <script src="notch-sim.js" defer></script>
+  <script src="app.js" defer></script>
+</body>
+</html>
