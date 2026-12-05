@@ -4,6 +4,17 @@ All notable changes to CatNotch. The format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+## [2.0.9] - 2026-12-05
+
+### Added
+- Hourly option for automatic update checks.
+
+### Changed
+- Replaced the expanded Screenshots back button with a single expand/minimize toggle in the card header.
+
+### Fixed
+- Sidebar GitHub link spacing and Cmd-drag of screenshots into copy-only apps.
+
 ## [2.0.8] - 2026-12-05
 
 ### Added
