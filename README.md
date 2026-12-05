@@ -10,7 +10,7 @@
 
 > **macOS says "CatNotch Not Opened"?** The build is not notarized, so the first open is blocked. Click **Done** (not Move to Bin), then open **System Settings, Privacy and Security** and click **Open Anyway**, or run `xattr -cr /Applications/CatNotch.app` in Terminal. [Full steps](#catnotch-not-opened).
 
-[Install steps](#install).
+[Website](https://catnotch.pages.dev) · [Install steps](#install).
 
 CatNotch sits at the top centre of your screen as a slim bar. Hover it, and it opens into your music, a focus timer with a small companion, your tasks, calendar, reminders, a shelf for files and screenshots, your AI usage, AI session prompts and your most-used apps. Move away, and it folds back out of your way.
 
