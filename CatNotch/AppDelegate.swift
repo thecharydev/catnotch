@@ -31,6 +31,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         notch = NotchController(store: store, focus: focus, tasks: tasks, nowPlaying: nowPlaying, agenda: agenda, shelf: shelf, screenshots: screenshots, system: system, usage: usage, claude: claude, update: update)
+        claude.onUsageTurnEnd = { [weak usage] provider, transcript in usage?.handleTurnEnd(provider, transcriptPath: transcript) }
         claude.start()
         let settings = SettingsWindow(store: store, focus: focus, agenda: agenda, usage: usage, claude: claude, update: update)
         settings.notchBottom = { [weak self] in self?.notch?.openBottom() }

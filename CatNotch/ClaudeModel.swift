@@ -69,6 +69,12 @@ final class ClaudeModel {
     /// Held while it plays, or it can be cut short.
     private var player: NSSound?
 
+    /// Notifies usage tracking when an AI turn ends (`Stop` hook).
+    var onUsageTurnEnd: ((LimitsProvider, String?) -> Void)? {
+        get { hooks.onUsageTurnEnd }
+        set { hooks.onUsageTurnEnd = newValue ?? { _, _ in } }
+    }
+
     init(store: CatNotchStore) {
         self.store = store
         setting = store.data.claudeHooks

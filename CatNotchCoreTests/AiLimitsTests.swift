@@ -300,19 +300,41 @@ func aFailedCheckWithNothingBeforeIsUnavailable(reply: Result<(Data, Int), URLEr
     #expect(await server.calls[claudeHost] == 2)
 }
 
-@Test func anUnavailableProviderIsLeftAloneForFiveMinutesUnlessRetried() async {
+@Test func anUnavailableProviderEscalatesBackoffUnlessForced() async {
     let server = Server(), clock = Clock()
-    await server.say(claudeHost, status(429))
+    await server.say(claudeHost, status(429), status(429), status(429), status(429), ok(claudeBody))
     let reader = makeReader(server, clock, signedIn: [.claude])
-    _ = await reader.read()
-    clock.advance(240)
-    #expect(claudeOnly(await reader.read()) == .failed(.unavailable))
-    #expect(await server.calls[claudeHost] == 1) // backed off
-    _ = await reader.read(force: true)
-    #expect(await server.calls[claudeHost] == 2) // retry skips it
-    clock.advance(301)
-    _ = await reader.read()
-    #expect(await server.calls[claudeHost] == 3) // and it ends by itself
+
+    // 1st failure -> 30s backoff
+    _ = await reader.read([.claude])
+    clock.advance(29)
+    #expect(claudeOnly(await reader.read([.claude])) == .failed(.unavailable))
+    #expect(await server.calls[claudeHost] == 1)
+
+    // force skips backoff
+    _ = await reader.read([.claude], force: true)
+    #expect(await server.calls[claudeHost] == 2) // 2nd failure -> 60s backoff
+    clock.advance(59)
+    _ = await reader.read([.claude])
+    #expect(await server.calls[claudeHost] == 2)
+    clock.advance(2)
+    _ = await reader.read([.claude])
+    #expect(await server.calls[claudeHost] == 3) // 3rd failure -> 120s backoff
+
+    clock.advance(119)
+    _ = await reader.read([.claude])
+    #expect(await server.calls[claudeHost] == 3)
+    clock.advance(2)
+    _ = await reader.read([.claude])
+    #expect(await server.calls[claudeHost] == 4) // 4th failure -> 300s backoff
+
+    clock.advance(299)
+    _ = await reader.read([.claude])
+    #expect(await server.calls[claudeHost] == 4)
+    clock.advance(2)
+    let recovered = await reader.read([.claude])
+    #expect(await server.calls[claudeHost] == 5)
+    if case .limits = recovered.first?.reading {} else { Issue.record("expected recovery") }
 }
 
 @Test func lastGoodReadingsSurviveARelaunch() async throws {
@@ -366,5 +388,96 @@ private final class Asked: @unchecked Sendable { var names: [String] = [] }
     #expect(asked.names == ["Claude"]) // Codex's login was never read
     #expect(await server.calls[codexHost] == nil)
     #expect(await reader.read([]).isEmpty)
+}
+
+@Test func failedCheckKeepsOldTimestampAndNotesStale() async throws {
+    let server = Server(), clock = Clock()
+    await server.say(claudeHost, ok(claudeBody), status(429))
+    let reader = makeReader(server, clock, signedIn: [.claude])
+    let first = try #require(await reader.read([.claude]).first)
+    let takenAt = clock.date
+    #expect(first.at == takenAt)
+    #expect(first.note(for: Limit(label: "SESSION", used: 42.5, resetsAt: takenAt.addingTimeInterval(3600)), now: takenAt) == nil)
+
+    clock.advance(180) // 3 minutes later, check fails -> keeps old `at`
+    let second = try #require(await reader.read([.claude]).first)
+    #expect(second.at == takenAt)
+    #expect(second.note(for: Limit(label: "SESSION", used: 42.5, resetsAt: takenAt.addingTimeInterval(3600)), now: clock.date) == "updated 3m ago")
+    #expect(second.note(for: Limit(label: "SESSION", used: 42.5, resetsAt: clock.date.addingTimeInterval(-5)), now: clock.date) == "updating…")
+}
+
+@Test func nextResetPicksEarliestFutureReset() {
+    let now = Date(timeIntervalSince1970: 1_000_000)
+    let p = ProviderLimits(name: "Claude", reading: .limits([
+        Limit(label: "SESSION", used: 50, resetsAt: now.addingTimeInterval(-10)),
+        Limit(label: "WEEK", used: 20, resetsAt: now.addingTimeInterval(600)),
+    ]), at: now)
+    let p2 = ProviderLimits(name: "Codex", reading: .limits([
+        Limit(label: "SESSION", used: 10, resetsAt: now.addingTimeInterval(120)),
+    ]), at: now)
+    #expect([p, p2].nextReset(after: now) == now.addingTimeInterval(120))
+    #expect([p].nextReset(after: now.addingTimeInterval(700)) == nil)
+    #expect([p, p2].pollInterval(now: now) == 30)
+    let soon = ProviderLimits(name: "Codex", reading: .limits([Limit(label: "SESSION", used: 10, resetsAt: now.addingTimeInterval(5))]), at: now)
+    #expect([soon].pollInterval(now: now) == 5.5)
+
+    // cardNote prioritizes "updating…" over asOfText and stale age
+    let closedAndReset = ProviderLimits(
+        name: "Antigravity",
+        reading: .limits([Limit(label: "SESSION", used: 10, resetsAt: now.addingTimeInterval(-1))]),
+        at: now.addingTimeInterval(-300),
+        asOf: now.addingTimeInterval(-300)
+    )
+    #expect(closedAndReset.cardNote(now: now, includeStaleAge: true) == "updating…")
+    let staleOnly = ProviderLimits(
+        name: "Claude",
+        reading: .limits([Limit(label: "SESSION", used: 10, resetsAt: now.addingTimeInterval(600))]),
+        at: now.addingTimeInterval(-240)
+    )
+    #expect(staleOnly.cardNote(now: now, includeStaleAge: true) == "updated 4m ago")
+    #expect(staleOnly.cardNote(now: now, includeStaleAge: false) == nil)
+}
+
+@Test func forceSkipsMinGapAndPassedResetChecksImmediately() async {
+    let server = Server(), clock = Clock()
+    let resetSoon = clock.date.addingTimeInterval(5)
+    let body = Data(#"{"five_hour":{"utilization":25,"resets_at":"\#(ISO8601DateFormatter().string(from: resetSoon))"}}"#.utf8)
+    await server.say(claudeHost, ok(body), ok(body), ok(claudeBody))
+    let reader = makeReader(server, clock, signedIn: [.claude])
+
+    _ = await reader.read([.claude])
+    clock.advance(2)
+    _ = await reader.read([.claude])
+    #expect(await server.calls[claudeHost] == 1) // minGap holds
+
+    _ = await reader.read([.claude], force: true)
+    #expect(await server.calls[claudeHost] == 2) // force skips minGap
+
+    clock.advance(4) // now past resetSoon, still < 15s since last read
+    _ = await reader.read([.claude])
+    #expect(await server.calls[claudeHost] == 3) // passed reset skips minGap
+}
+
+@Test func codexLocalSessionRateLimitsUpdatesReaderWithoutNetwork() async throws {
+    let jsonl = Data(#"""
+    {"timestamp":"2026-12-06T01:00:00Z","type":"event_msg","payload":{"type":"agent_message","message":"hi"}}
+    {"timestamp":"2026-12-06T01:05:00.500Z","type":"event_msg","payload":{"type":"token_count","rate_limits":{"primary":{"used_percent":18.5,"window_minutes":300,"resets_at":1762000000},"secondary":{"used_percent":62,"window_minutes":10080,"resets_at":1762500000}}}}
+    {"timestamp":"2026-12-06T01:06:00Z","type":"event_msg","payload":{"type":"token_count","rate_limits":null}}
+    """#.utf8)
+    let parsed = try #require(LimitsProvider.codexSession(from: jsonl))
+    #expect(parsed.limits.map(\.label) == ["SESSION", "WEEK"])
+    #expect(parsed.limits.map(\.used) == [18.5, 62])
+    #expect(parsed.limits[0].resetsAt == Date(timeIntervalSince1970: 1_762_000_000))
+    #expect(parsed.at != nil)
+
+    let server = Server(), clock = Clock()
+    let reader = makeReader(server, clock, signedIn: [.codex])
+    let recorded = await reader.record(.codex, limits: parsed.limits, at: clock.date)
+    #expect(recorded.name == "Codex" && recorded.at == clock.date)
+    #expect(await server.calls[codexHost] == nil) // zero network calls
+
+    // Older passive reading does not overwrite a newer one
+    let older = await reader.record(.codex, limits: [Limit(label: "SESSION", used: 1, resetsAt: nil)], at: clock.date.addingTimeInterval(-60))
+    if case .limits(let l) = older.reading { #expect(l.map(\.used) == [18.5, 62]) } else { Issue.record("expected limits") }
 }
 

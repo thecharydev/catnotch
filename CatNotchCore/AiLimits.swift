@@ -41,16 +41,56 @@ public enum Reading: Equatable, Sendable {
 public struct ProviderLimits: Equatable, Sendable, Identifiable {
     public var name: String
     public var reading: Reading
+    /// When the reading was taken (used to mark stale readings after 2 minutes).
+    public var at: Date?
     /// Set only when the reading is a saved one that could not be checked now (Antigravity closed): when it was taken.
     public var asOf: Date?
     public var id: String { name }
 
-    public init(name: String, reading: Reading, asOf: Date? = nil) { self.name = name; self.reading = reading; self.asOf = asOf }
+    public init(name: String, reading: Reading, at: Date? = nil, asOf: Date? = nil) {
+        self.name = name; self.reading = reading; self.at = at; self.asOf = asOf
+    }
 
     /// "as of 2h ago" for a saved reading, nil for a fresh one.
     public func asOfText(now: Date) -> String? {
         guard let asOf else { return nil }
         return now.timeIntervalSince(asOf) < 60 ? "as of just now" : "as of \(ResetText.short(now, now: asOf)) ago" // the time since, read like a reset
+    }
+
+    /// Note for a stale window: "updating…" once `resetsAt` has passed, or "updated Xm ago" when older than 2 minutes.
+    public func note(for limit: Limit, now: Date) -> String? {
+        if let resetsAt = limit.resetsAt, resetsAt <= now { return "updating…" }
+        if let at, now.timeIntervalSince(at) > 120 { return "updated \(ResetText.short(now, now: at)) ago" }
+        return nil
+    }
+
+    /// Card-level note (for RingsCard / overlay): prioritizes "updating…" if any window passed reset, then `asOfText`, then stale age.
+    public func cardNote(now: Date, includeStaleAge: Bool) -> String? {
+        if case .limits(let limits) = reading, limits.contains(where: { ($0.resetsAt ?? .distantFuture) <= now }) {
+            return "updating…"
+        }
+        if let asOfText = asOfText(now: now) { return asOfText }
+        guard includeStaleAge, let at, now.timeIntervalSince(at) > 120 else { return nil }
+        return "updated \(ResetText.short(now, now: at)) ago"
+    }
+}
+
+public extension Array where Element == ProviderLimits {
+    /// Earliest future `resetsAt` across all limits, so polling can wake right when a window resets.
+    func nextReset(after now: Date) -> Date? {
+        flatMap { p -> [Limit] in
+            if case .limits(let limits) = p.reading { return limits }
+            return []
+        }
+        .compactMap(\.resetsAt)
+        .filter { $0 > now }
+        .min()
+    }
+
+    /// How long `poll()` should sleep: 30s or until the earliest `resetsAt` (at least 1s).
+    func pollInterval(now: Date) -> TimeInterval {
+        let resetWait = nextReset(after: now).map { Swift.max(1, $0.timeIntervalSince(now) + 0.5) } ?? 30
+        return Swift.min(30, resetWait)
     }
 }
 
@@ -168,7 +208,7 @@ public enum LimitsProvider: String, CaseIterable, Sendable {
             limits = ["primary_window", "secondary_window"].compactMap { key in
                 guard let window = rate?[key] as? [String: Any] else { return nil }
                 let seconds = (window["limit_window_seconds"] as? NSNumber)?.doubleValue ?? 0
-                return Limit(label: seconds <= 86_400 ? "SESSION" : seconds <= 7 * 86_400 ? "WEEK" : "MONTH",
+                return Limit(label: Self.codexWindowLabel(seconds: seconds),
                              used: percent(window["used_percent"]),
                              resetsAt: (window["reset_at"] as? NSNumber).map { Date(timeIntervalSince1970: $0.doubleValue) })
             }
@@ -176,6 +216,45 @@ public enum LimitsProvider: String, CaseIterable, Sendable {
             limits = Self.antigravityLimits(body)
         }
         return limits.isEmpty ? nil : limits
+    }
+
+    private static func codexWindowLabel(seconds: Double) -> String {
+        seconds <= 86_400 ? "SESSION" : seconds <= 7 * 86_400 ? "WEEK" : "MONTH"
+    }
+
+    /// Reads the tail (last 64 KB) of a Codex session JSONL file and parses its newest `rate_limits`.
+    public static func codexSession(atPath path: String) -> (limits: [Limit], at: Date?)? {
+        guard let handle = FileHandle(forReadingAtPath: path) else { return nil }
+        defer { try? handle.close() }
+        let size = (try? handle.seekToEnd()) ?? 0
+        let offset = size > 65_536 ? size - 65_536 : 0
+        try? handle.seek(toOffset: offset)
+        guard let data = try? handle.readToEnd(), !data.isEmpty else { return nil }
+        return codexSession(from: data)
+    }
+
+    /// Parses the newest `token_count` `rate_limits` event from a Codex session JSONL tail.
+    public static func codexSession(from data: Data) -> (limits: [Limit], at: Date?)? {
+        guard let text = String(data: data, encoding: .utf8) else { return nil }
+        for line in text.split(separator: "\n", omittingEmptySubsequences: true).reversed() {
+            guard line.contains("rate_limits"),
+                  let obj = (try? JSONSerialization.jsonObject(with: Data(line.utf8))) as? [String: Any],
+                  obj["type"] as? String == "event_msg",
+                  let payload = obj["payload"] as? [String: Any],
+                  payload["type"] as? String == "token_count",
+                  let rate = payload["rate_limits"] as? [String: Any] else { continue }
+            let limits = ["primary", "secondary"].compactMap { key -> Limit? in
+                guard let w = rate[key] as? [String: Any], let used = (w["used_percent"] as? NSNumber)?.doubleValue else { return nil }
+                let minutes = (w["window_minutes"] as? NSNumber)?.doubleValue
+                    ?? ((w["limit_window_seconds"] as? NSNumber)?.doubleValue ?? 0) / 60
+                let reset = (w["resets_at"] as? NSNumber).map { Date(timeIntervalSince1970: $0.doubleValue) }
+                    ?? (w["resets_at"] as? String).flatMap(date)
+                return Limit(label: codexWindowLabel(seconds: minutes * 60), used: min(100, max(0, used)), resetsAt: reset)
+            }
+            guard !limits.isEmpty else { continue }
+            return (limits, (obj["timestamp"] as? String).flatMap(date))
+        }
+        return nil
     }
 
     /// `{response?: {groups: [{displayName, buckets: [{bucketId, window?, remainingFraction | remaining.remainingFraction, resetTime}]}]}}`.
@@ -266,7 +345,7 @@ public actor LimitsReader {
     public typealias Send = @Sendable (URLRequest) async throws -> (Data, Int)
 
     static let minGap: TimeInterval = 15
-    static let backoff: TimeInterval = 5 * 60
+    static let backoffSteps: [TimeInterval] = [30, 60, 120, 300]
 
     private struct Entry: Codable { var at: Date; var limits: [Limit] }
 
@@ -276,6 +355,7 @@ public actor LimitsReader {
     private let cache: URL?
     private var lastGood: [String: Entry]
     private var blockedUntil: [String: Date] = [:]
+    private var failures: [String: Int] = [:]
 
     /// `credentials` is nil for a tool that is not signed in; `send` returns the body and the HTTP status.
     public init(cache: URL?, credentials: @escaping @Sendable (LimitsProvider) async -> Credentials?, send: @escaping Send, now: @escaping @Sendable () -> Date = { Date() }) {
@@ -296,28 +376,56 @@ public actor LimitsReader {
         return results.compactMap { $0 }
     }
 
+    /// Records a passive local reading (such as Codex session `rate_limits`) if it is newer than the saved one.
+    public func record(_ provider: LimitsProvider, limits: [Limit], at: Date? = nil) -> ProviderLimits {
+        let name = provider.name
+        let takenAt = at ?? now()
+        if let existing = lastGood[name], existing.at >= takenAt {
+            return ProviderLimits(name: name, reading: .limits(existing.limits), at: existing.at)
+        }
+        storeSuccess(name, limits: limits, at: takenAt)
+        return ProviderLimits(name: name, reading: .limits(limits), at: takenAt)
+    }
+
+    private func storeSuccess(_ name: String, limits: [Limit], at takenAt: Date) {
+        lastGood[name] = Entry(at: takenAt, limits: limits)
+        blockedUntil[name] = nil
+        failures[name] = nil
+        save()
+    }
+
     private func read(_ provider: LimitsProvider, force: Bool) async -> ProviderLimits? {
         let name = provider.name
         let previous = lastGood[name].map { Reading.limits($0.limits) }
-        func card(_ reading: Reading?) -> ProviderLimits? { reading.map { ProviderLimits(name: name, reading: $0) } }
-        if let entry = lastGood[name], now().timeIntervalSince(entry.at) < Self.minGap { return card(previous) }
-        if !force, let until = blockedUntil[name], until > now() { return card(previous ?? .failed(.unavailable)) }
+        func card(_ reading: Reading?, at: Date? = nil) -> ProviderLimits? { reading.map { ProviderLimits(name: name, reading: $0, at: at) } }
+        let current = now()
+        if !force, let entry = lastGood[name], current.timeIntervalSince(entry.at) < Self.minGap,
+           !entry.limits.contains(where: { ($0.resetsAt ?? .distantFuture) <= current }) {
+            return card(previous, at: entry.at)
+        }
+        if !force, let until = blockedUntil[name], until > current { return card(previous ?? .failed(.unavailable), at: lastGood[name]?.at) }
         guard let credentials = await credentials(provider) else {
             // Not signed in: no card. Antigravity closed is not signed out: its saved reading stays, with its age, until it opens.
             guard provider == .antigravity, let entry = lastGood[name] else { return nil }
-            return ProviderLimits(name: name, reading: .limits(entry.limits), asOf: entry.at)
+            return ProviderLimits(name: name, reading: .limits(entry.limits), at: entry.at, asOf: entry.at)
         }
 
         let reading = await fetch(provider, credentials)
         switch reading {
         case .limits(let limits):
-            lastGood[name] = Entry(at: now(), limits: limits)
-            blockedUntil[name] = nil
-            save()
-            return card(reading)
+            let takenAt = now()
+            storeSuccess(name, limits: limits, at: takenAt)
+            #if DEBUG
+            let summary = limits.map { "\($0.label):\(Int($0.used.rounded()))%" }.joined(separator: " ")
+            print("[AiLimits] \(name) fresh \(summary) at \(takenAt)")
+            #endif
+            return card(reading, at: takenAt)
         case .failed(.unavailable):
-            blockedUntil[name] = now().addingTimeInterval(Self.backoff)
-            return card(previous ?? reading)
+            let count = failures[name, default: 0]
+            failures[name] = count + 1
+            let delay = Self.backoffSteps[min(count, Self.backoffSteps.count - 1)]
+            blockedUntil[name] = now().addingTimeInterval(delay)
+            return card(previous ?? reading, at: lastGood[name]?.at)
         case .failed(.expired):
             return card(reading)
         }
