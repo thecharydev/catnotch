@@ -4,7 +4,7 @@ This file provides guidance to Codex (claude.ai/code) when working with code in 
 
 # CatNotch
 
-A notch style bar at the top of the screen (macOS only), a native Swift/SwiftUI app. Hover it and it opens into music, a focus timer, tasks, a file shelf, AI usage, a calendar and Codex prompts. Version is `MARKETING_VERSION` in the Xcode project; release details are in `README.md`.
+A notch style bar at the top of the screen (macOS only), a native Swift/SwiftUI app. Hover it and it opens into music, a focus timer, tasks, a file shelf, AI usage, a calendar, reminders and AI session prompts. Version is `MARKETING_VERSION` in the Xcode project; release details are in `README.md`.
 
 ## Run, build, test
 
@@ -34,12 +34,12 @@ Needs full Xcode. If `xcodebuild` complains about Command Line Tools, set `DEVEL
 
 ## Easy to miss
 
-- Codex hook server (`ClaudeHooks.swift`, `ClaudeSettingsFile.swift`): it listens on a local port and writes hook entries into the user's `~/.Codex/settings.json`. The entries must always match the live port, so they are re-synced on every launch. A stale port fails silently and no question reaches the notch. Do not launch the built app to try it unless you accept that it rewrites the real `~/.Codex/settings.json`.
-- A prompt is skipped when a terminal is in front (Codex's own prompt is already visible). VS Code is never skipped.
+- Claude hook server (`ClaudeHooks.swift`, `ClaudeSettingsFile.swift`): it listens on a local port and writes hook entries into the user's `~/.claude/settings.json` (plus `~/.codex/hooks.json` for Codex and Antigravity's `hooks.json`). The entries must always match the live port, so they are re-synced on every launch. A stale port fails silently and no question reaches the notch. Do not launch the built app to try it unless you accept that it rewrites the real `~/.claude/settings.json`.
+- A prompt is skipped when a terminal is in front (the agent's own prompt is already visible). VS Code is never skipped.
 - `build/` is output. Do not edit it.
 - CI runs `xcodebuild test` on a macOS arm64 runner. The app is Apple silicon only, macOS 14 or newer.
 - Release: push a tag equal to `MARKETING_VERSION` with no `v` prefix (`2.0.0`); `release-mac.yml` builds and publishes. The 2.0.0 Release is the Bridge release: it keeps the old `CatNotch-VERSION-universal-mac.zip` and `latest-mac.yml` names so installed 1.0.x apps can update to it. The app is ad hoc signed, not notarized. Keep the bundle ID `com.thecharydev.catnotch` unchanged or updates install as a second app.
-- Never touch the real `~/.Codex` in tests. Point `CLAUDE_CONFIG_DIR` at a temp folder.
+- Never touch the real `~/.claude` in tests. Point `CLAUDE_CONFIG_DIR` at a temp folder.
 - Git flow: there is one long lived branch, `main`. There is no `master` and no `dev`.
   - Every change goes on a short branch off `main` (like `fix/something`). Never commit or push straight to `main`.
   - To ship, raise a pull request from that branch into `main`, then delete the branch.

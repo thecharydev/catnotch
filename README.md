@@ -12,7 +12,7 @@
 
 [Install steps](#install).
 
-CatNotch sits at the top centre of your screen as a slim bar. Hover it, and it opens into your music, a focus timer with a small companion, your tasks, a shelf for files, your AI usage and the apps you use most. Move away, and it folds back out of your way.
+CatNotch sits at the top centre of your screen as a slim bar. Hover it, and it opens into your music, a focus timer with a small companion, your tasks, calendar, reminders, a shelf for files and screenshots, your AI usage, AI session prompts and your most-used apps. Move away, and it folds back out of your way.
 
 > **Beta.** CatNotch is in public testing. Things may break; [feedback](#feedback) is very welcome.
 
@@ -29,47 +29,40 @@ CatNotch sits at the top centre of your screen as a slim bar. Hover it, and it o
 ## Highlights
 
 ### A notch that is always useful, even closed
-- **Now playing**: album art and a live pulse while anything plays, from Spotify to a YouTube tab.
+- **Now playing**: album art and a live pulse while anything plays (and stays visible while paused for up to 30 minutes), from Spotify to a YouTube tab.
 - **Focus countdown**: a tiny ring and the time left while a session runs.
 - **Clock**: 12-hour time whenever nothing else needs the space.
-- **AI usage**: your Claude and Codex limits as two small rings, 5-hour inside and weekly outside.
-- **Privacy dots**: orange while any app uses the microphone, green for the camera, and the app's name for a moment when it starts.
-- **Just connected**: headphones, Wi-Fi and Bluetooth devices get a brief moment of their own when they connect, with the battery level for earbuds and mice that report one.
-- **Battery**: a moment when you plug in or unplug, a warning at 20% and 10%, and the charge kept in view while it is low.
+- **Headphones**: a brief indicator in the left wing when headphones connect.
 
-### Three views, one hover away
-- **Glance**: up to four cards: your companion, now playing with controls, your next tasks, and AI usage, plus a **Right now** card whenever an app is on your mic or camera or the battery has something to say; flip it over for CPU, GPU and memory usage as three rings.
-- **Desk**: a focus timer beside your whole task list.
-- **Shelf**: drop files anywhere on the notch to park them, with thumbnails; drag them back out one at a time, or all at once.
+### Six views, one hover away
+- **Home**: up to three tiles: your companion with a live clock (and connected Bluetooth device battery), now playing with controls and scrubber, and AI usage (Claude, Codex and Antigravity limits as rotating dotted orbs or Activity Rings), plus a next-event line when Calendar is allowed.
+- **Focus & tasks**: a focus timer beside your whole task list.
+- **Calendar**: a full month grid with Today & Tomorrow or selected-day events, inline tasks, and one-click **Join** for Zoom, Meet and Teams links. Birthdays get a cake icon and holidays or festivals from a read-only calendar get a flag, listed first under "Special days".
+- **Reminders**: read-only view of your Mac's Reminders app (Overdue, Today, Later).
+- **Files**: drop files anywhere on the notch to park them on the Shelf, with thumbnails; drag them back out, or use the **Screenshots** card (including clipboard captures) with multi-select, drag-out and Show All grid view.
+- **AI sessions**: lists live Claude Code, Codex and Antigravity sessions on your Mac with their activity, state glyph, window focus and archive controls.
 
 ### A companion with a job
-- **One mode at a time**: Timer, Reminder or Clock, each with its own look and body language.
-- **Focus timer**: 1 to 60 minutes, or any custom length down to the second.
-- **Reminders**: pick a time and an optional message; when it comes, the notch opens on its own with your companion ringing, and you can snooze it or let it go.
-- **It reacts**: watches what it is working on, celebrates a finished task, and sleeps at night.
+- **Ten characters**: Ghost (default), Catppuccin cat, Claude Code, six other bots, or your own photo.
+- **Live clock & day wave**: click the companion tile to unfold the day's daylight wave.
+- **Focus timer**: preset lengths from 1 to 60 minutes (`1, 2, 5, 10, 15, 20, 25, 30, 45, 60`).
+- **It reacts**: tracks your pointer, reacts to music, tasks and timer changes, and sleeps at night (23:00–06:00) when enabled in Settings.
 
-### Moments that come to you
-- **Screenshot catcher**: take a screenshot and the notch opens on it: drag it into any app, keep it on the Shelf, rename it, open it, or discard it.
-- **Focus complete**: when a session ends, the notch opens and your companion tells you.
+### AI agents on the notch (Claude Code, Codex & Antigravity)
+- **Permission & approval popups**: when Claude Code (in the terminal or VS Code), Codex, or Antigravity needs approval or asks a question, a slim strip peeks open at the top of the notch with the project, provider badge, command and native controls (**Allow** / **Always** / **Deny** or **Approve once** / **Decline**, plus **Ask in terminal** / **Answer in Codex** / **Answer in Antigravity**). Hovering a permission expands the command; hovering a Claude question opens a multi-option card with custom input.
+- **Safe by default**: takes keyboard focus only when you click the answer box, waits 60 seconds (30 seconds for Antigravity) while pausing on hover or typing, then hands the prompt back to the agent. If CatNotch is closed, the agent asks as usual.
+- **Setup**: **Settings → AI apps** (Claude, Antigravity and Codex). Turning prompts on or off asks first and shows which hook config file CatNotch will change (saving a backup for `~/.claude/settings.json` the first time). Each app also has its own usage toggle and completion sound, and **AI sessions** shows a brief `<title> finished` banner when a session ends its turn.
 
-### Claude Code, answered from the notch
-- **Permission popups**: when Claude Code (in the terminal or the VS Code extension) wants to run a command or edit a file, a slim strip appears at the top of the notch (or the notch opens to it) with the command, the project name, **Allow**, **Deny** and a terminal icon for **Ask in terminal**. Quick questions show tap answers; longer ones open a card.
-- **Questions**: when Claude asks you a question, read all of it on the notch, then tap an option or type your own answer.
-- **Claude tab**: lists every Claude Code session on your Mac, in the terminal or in VS Code, with a CLI or VS Code badge and whether it is working, idle or waiting for you. Sessions already open show up within about 20 seconds.
-- **Chat**: click a session in the Claude tab to read its conversation (your messages and Claude's replies, tool calls as short "Ran Bash" lines) and type a message to it. The reply appears on the notch. Sending is blocked while that session is busy in its own window, and the terminal or VS Code window that has it open won't update live. It needs the `claude` program on this Mac.
-- **Safe by default**: it takes keyboard focus only when you click the answer box, waits 60 seconds, then hands the question back to Claude's own prompt. If CatNotch is closed, Claude simply asks as usual.
-- **Setup**: Settings, General, **Claude Code on the notch**. It shows exactly what it will add to `~/.claude/settings.json`, saves a backup the first time, and only ever touches its own entries. If you turned it on in an older version, Settings offers **Update hooks**. Start a new Claude session after turning it on.
-
-### Your calendar on the notch
-- **Calendar view**: today and tomorrow from the calendars already in your Mac's Calendar app (Google, iCloud, Outlook), with each calendar's colour, the time, and a **Join** button for Zoom, Meet and Teams links. A line on Home shows what is next ("Standup in 25 min"). Birthdays get a cake icon and holidays or festivals from a calendar you cannot edit get a flag, and a day's pane lists them first under "Special days".
-- **Private**: it asks first (only when you click Allow), reads only, and keeps nothing. Switch single calendars off in Settings, Notch, Home cards.
+### Your calendar & reminders on the notch
+- **Private**: asks first (only when you click **Allow**), reads only via EventKit, and keeps nothing. Switch single calendars off in **Settings → Calendar**.
 
 ### Your apps, your way
-- **Apps bar**: Your most-used apps, or your favourites, one tap to open. Four in view, the rest a scroll away.
+- **Apps tray**: your top two most-used apps (via Spotlight), one tap to open beside the open notch.
 
 ### Looks that fit your desktop
-- **Two styles**: Default (a soft charcoal) and Glass (a smoked, live blur of whatever is behind it).
-- **Your layout**: put the tabs dock and the apps bar left, right or below the notch; hide the tabs you don't use.
+- **Three styles**: **Black** (solid hardware blend), **Transparent** (tinted), and **Glass** (smoked live blur of whatever is behind it), with three Catppuccin flavours (**Mocha**, **Macchiato**, **Frappé**), custom background, accent rim, opacity and optional ambient music glow.
+- **Your layout**: hide any Notch pages you don't use in **Settings → General → Notch pages**, and choose which displays show the notch.
+- **Keyboard navigation**: `Cmd+Option+.` toggles the notch, `Cmd+Option+,` opens Settings, Left/Right arrows switch pages, `Esc` closes the notch, and arrow keys navigate days in Calendar.
 - **Settings that read like System Settings**: one section at a time, every option explained in a line.
 
 ---
@@ -124,14 +117,13 @@ xcodebuild test -project CatNotch.xcodeproj -scheme CatNotch -destination 'platf
 
 ## Privacy
 
-Everything stays on your computer. Media, microphone and camera state, Wi-Fi, Bluetooth, screenshots and app usage are read from your system locally and never leave it. AI usage is read with the logins Claude Code and Codex already keep on your machine, and those tokens are sent only to their own providers (Anthropic and OpenAI).
+Everything stays on your computer. Media, Bluetooth, screenshots and app usage are read from your system locally and never leave it. AI usage is read with the logins Claude Code and Codex already keep on your machine (and locally from Antigravity on `127.0.0.1`), and those tokens are sent only to their own providers (Anthropic and OpenAI).
 
 ## Known limits (beta)
 
 - **Apple silicon and macOS 14 or newer only.** Intel Macs and macOS 13 stay on 1.0.x, which will not update to 2.0.
-- **AI usage** appears only if you use Claude Code or Codex on the same Mac.
-- The microphone and camera moments say "Microphone" or "Camera" but not which app, because macOS only tells us which device is running.
-- Recent files, most used apps and screenshot catching rely on Spotlight. If Spotlight indexing is switched off, they stay empty.
+- **AI usage** appears only if you use Claude Code, Codex or Antigravity on the same Mac.
+- Most-used apps rely on Spotlight (`mdls`). If Spotlight indexing is switched off, the apps tray stays empty.
 - Now playing uses a private Apple interface that Apple can change in a future macOS release.
 
 ## How it works
@@ -147,12 +139,6 @@ CatNotch is one native Swift app with no third-party packages.
 Design decisions are in [`docs/adr/`](docs/adr), per-feature build specs in [`docs/specs/`](docs/specs), and the vocabulary in [`GLOSSARY.md`](GLOSSARY.md).
 
 ## Roadmap
-
-What is open right now, taken from the issue tracker. None of it is a promise or a date.
-
-- [Keyboard navigation](https://github.com/thecharydev/catnotch/issues/35): open the notch, switch sections and use the calendar without the mouse.
-- [Now playing when paused](https://github.com/thecharydev/catnotch/issues/38): keep the song on the notch with a Play button.
-- [Claude Code on the notch](https://github.com/thecharydev/catnotch/issues/36): handle interrupted sessions and more session features.
 
 Ideas and votes are welcome in [issues](https://github.com/thecharydev/catnotch/issues). See also the [changelog](CHANGELOG.md).
 
