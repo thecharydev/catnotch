@@ -281,7 +281,6 @@ private struct ScreenshotsCard: View {
 
     private func header(_ items: [URL]) -> some View {
         HStack(spacing: 6) {
-            if expanded { CardIcon(symbol: "chevron.left", help: "Back to the shelf") { screenshots.showAll = false } }
             Text("SCREENSHOTS").font(.system(size: 10, weight: .semibold)).tracking(0.4).foregroundStyle(.white.opacity(0.5)).lineLimit(1)
             Spacer(minLength: 0)
             if !screenshots.blocked && !items.isEmpty {
@@ -292,7 +291,14 @@ private struct ScreenshotsCard: View {
                 CardIcon(symbol: "trash", help: selection.isEmpty ? "Remove all from the Notch" : "Remove \(selection.count) from the Notch") {
                     remove(selection.isEmpty ? items : items.filter(selection.contains))
                 }
-                if !expanded { CardIcon(symbol: "arrow.up.left.and.arrow.down.right", help: "Show all") { screenshots.showAll = true } }
+            }
+            if expanded || (!screenshots.blocked && !items.isEmpty) {
+                CardIcon(
+                    symbol: expanded ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right",
+                    help: expanded ? "Minimize" : "Show all"
+                ) {
+                    screenshots.showAll.toggle()
+                }
             }
         }
         .frame(height: 22)
