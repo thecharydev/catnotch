@@ -5,10 +5,13 @@ public struct ReleaseFile: Equatable, Sendable {
     public let url: String
     /// Base64 sha512, as in `latest-mac.yml`.
     public let sha512: String
+    /// Byte size from `latest-mac.yml`, used when the download response omits Content-Length.
+    public let size: Int64?
 
-    public init(url: String, sha512: String) {
+    public init(url: String, sha512: String, size: Int64? = nil) {
         self.url = url
         self.sha512 = sha512
+        self.size = size
     }
 }
 
@@ -22,13 +25,28 @@ public enum UpdateError: Error, Equatable, Sendable {
     case failed
 }
 
+/// How urgent a Release on offer is.
+public enum UpdateLevel: Equatable, Sendable {
+    case critical, bugFix, info
+
+    public var label: String {
+        switch self {
+        case .critical: "Critical"
+        case .bugFix: "Bug fix"
+        case .info: "Info"
+        }
+    }
+
+    public var canHide: Bool { self != .critical }
+}
+
 /// What Settings shows for the Update button.
 public enum UpdateState: Equatable, Sendable {
     case idle, checking, upToDate
     /// The check itself failed (offline, bad feed); nothing was installed.
     case checkFailed
     case available(version: String)
-    case downloading(percent: Int)
+    case downloading(percent: Int?)
     case installing
     /// The new app is already in place; the old one runs until the user restarts.
     case installed(version: String)
@@ -44,15 +62,21 @@ public enum UpdateFeed {
         var version: String?
         var files: [ReleaseFile] = []
         var url: String?
+        var sha512: String?
+        var size: Int64?
+        func flush() {
+            if let u = url, let s = sha512 { files.append(ReleaseFile(url: u, sha512: s, size: size)) }
+            (url, sha512, size) = (nil, nil, nil)
+        }
         for raw in text.split(whereSeparator: \.isNewline) {
             let line = raw.trimmingCharacters(in: .whitespaces)
-            if raw.hasPrefix("version:") { version = value(line, "version:") }
-            else if line.hasPrefix("- url:") { url = value(line, "- url:") }
-            else if raw.hasPrefix(" "), line.hasPrefix("sha512:"), let file = url {
-                files.append(ReleaseFile(url: file, sha512: value(line, "sha512:")))
-                url = nil
-            }
+            if raw.hasPrefix("version:") { flush(); version = value(line, "version:") }
+            else if line.hasPrefix("- url:") { flush(); url = value(line, "- url:") }
+            else if raw.hasPrefix(" "), line.hasPrefix("sha512:") { sha512 = value(line, "sha512:") }
+            else if raw.hasPrefix(" "), line.hasPrefix("size:") { size = Int64(value(line, "size:")) }
+            else if !raw.hasPrefix(" ") { flush() }
         }
+        flush()
         let zip = files.first { $0.url.hasSuffix("-arm64-mac.zip") } ?? files.first { $0.url.hasSuffix("-universal-mac.zip") }
         guard let version, !version.isEmpty, let zip else { throw UpdateError.feed }
         return (version, zip)
@@ -84,6 +108,12 @@ extension StoreData {
     public var seenVersion: String? {
         get { if case .string(let version)? = settings["seenVersion"] { version } else { nil } }
         set { settings["seenVersion"] = newValue.map(JSONValue.string) ?? .null }
+    }
+
+    /// A non-Critical release version the user hid from What's new and the Notch indicator (`dismissedUpdateVersion`).
+    public var dismissedUpdateVersion: String? {
+        get { if case .string(let version)? = settings["dismissedUpdateVersion"] { version } else { nil } }
+        set { settings["dismissedUpdateVersion"] = newValue.map(JSONValue.string) ?? .null }
     }
 }
 
@@ -130,6 +160,22 @@ public enum UpdateSchedule {
 
 /// The short titles of what changed, taken from a GitHub Release body.
 public enum ReleaseNotes {
+    /// Reads an optional `[critical]`, `[bug]`, or `[info]` marker from the release body,
+    /// falling back to `.bugFix` when any bullet starts with `fix`/`hotfix` and `.info` otherwise.
+    public static func level(from body: String) -> UpdateLevel {
+        let lower = body.lowercased()
+        if lower.contains("[critical]") { return .critical }
+        if lower.contains("[bug]") { return .bugFix }
+        if lower.contains("[info]") { return .info }
+        let hasFix = body.split(whereSeparator: \.isNewline).contains { raw in
+            let line = raw.trimmingCharacters(in: .whitespaces)
+            guard line.hasPrefix("* ") || line.hasPrefix("- ") else { return false }
+            let item = String(line.dropFirst(2)).lowercased()
+            return item.range(of: #"^(fix|hotfix)(\([^)]*\))?!?:"#, options: .regularExpression) != nil
+        }
+        return hasFix ? .bugFix : .info
+    }
+
     /// One title per bullet: the `by @x in <url>` tail and a `type(scope)!:` prefix are dropped, `chore` and
     /// `docs` lines are skipped (nothing the user would notice), and the first letter is capitalised.
     /// ponytail: made for GitHub's generated "What's Changed" list; a hand-written body only gives its bullets.
@@ -156,6 +202,12 @@ public enum WhatsNew {
     public static func shouldShow(seen: String?, running: String) -> Bool {
         guard let seen else { return false }
         return UpdateFeed.isNewer(running, than: seen)
+    }
+
+    /// True when the user hid this non-Critical version and no newer release has arrived.
+    public static func isHidden(version: String, level: UpdateLevel, dismissed: String?) -> Bool {
+        guard level.canHide, let dismissed else { return false }
+        return !UpdateFeed.isNewer(version, than: dismissed)
     }
 }
 
