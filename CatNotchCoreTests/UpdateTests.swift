@@ -185,6 +185,8 @@ private extension Process {
 
 @Test func theFrequencySetsHowLongToWait() {
     let last = Date(timeIntervalSince1970: 1_000_000)
+    #expect(!UpdateSchedule.isDue(lastCheck: last, now: last.addingTimeInterval(3599), frequency: .hourly))
+    #expect(UpdateSchedule.isDue(lastCheck: last, now: last.addingTimeInterval(3600), frequency: .hourly))
     #expect(!UpdateSchedule.isDue(lastCheck: last, now: last.addingTimeInterval(6 * 24 * 3600), frequency: .weekly))
     #expect(UpdateSchedule.isDue(lastCheck: last, now: last.addingTimeInterval(7 * 24 * 3600), frequency: .weekly))
     #expect(UpdateSchedule.isDue(lastCheck: last, now: last.addingTimeInterval(30 * 24 * 3600), frequency: .monthly))

@@ -89,7 +89,7 @@ extension StoreData {
 
 /// How often the app looks for a new version by itself (`updateFrequency`).
 public enum UpdateFrequency: String, CaseIterable, Sendable {
-    case daily, weekly, monthly, never
+    case hourly, daily, weekly, monthly, never
 
     /// Unset or unknown means daily, as before the setting existed.
     public init(setting: String?) { self = setting.flatMap(UpdateFrequency.init(rawValue:)) ?? .daily }
@@ -99,6 +99,7 @@ public enum UpdateFrequency: String, CaseIterable, Sendable {
     /// Seconds between automatic checks; nil for never.
     public var interval: TimeInterval? {
         switch self {
+        case .hourly: 3600
         case .daily: 24 * 3600
         case .weekly: 7 * 24 * 3600
         case .monthly: 30 * 24 * 3600
