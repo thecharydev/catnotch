@@ -181,7 +181,7 @@
   }
 
   function usageTileWidth() {
-    if (state.usageMode === 'rings') return 176;
+    if (state.usageMode === 'rings') return 208;
     // Orbs: 24px padding + 72px per orb (Claude 5h + Claude 7d = 168px)
     return 24 + 72 * 2;
   }

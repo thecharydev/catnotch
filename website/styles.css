@@ -965,7 +965,8 @@ a {
   display: flex;
   flex-direction: column;
   gap: 5px;
-  font-size: 10px;
+  font-size: 9.5px;
+  white-space: nowrap;
 }
 
 .rings-legend-row {
