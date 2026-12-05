@@ -41,7 +41,7 @@ Needs full Xcode. If `xcodebuild` complains about Command Line Tools, set `DEVEL
 - A prompt is skipped when a terminal is in front (Claude's own prompt is already visible). VS Code is never skipped.
 - `build/` is output. Do not edit it.
 - CI runs `xcodebuild test` on a macOS arm64 runner. The app is Apple silicon only, macOS 14 or newer.
-- Release: push a tag equal to `MARKETING_VERSION` with no `v` prefix (`2.0.0`); `release-mac.yml` builds and publishes. The 2.0.0 Release is the Bridge release: it keeps the old `CatNotch-VERSION-universal-mac.zip` and `latest-mac.yml` names so installed 1.0.x apps can update to it. The app is ad hoc signed, not notarized. Keep the bundle ID `com.thecharydev.catnotch` unchanged or updates install as a second app.
+- Release: push a tag equal to `MARKETING_VERSION` with no `v` prefix (`2.0.0`); `release-mac.yml` builds and publishes. Whenever releasing a new version, update the version string in `website/index.html` too (hero version pill and install step). The 2.0.0 Release is the Bridge release: it keeps the old `CatNotch-VERSION-universal-mac.zip` and `latest-mac.yml` names so installed 1.0.x apps can update to it. The app is ad hoc signed, not notarized. Keep the bundle ID `com.thecharydev.catnotch` unchanged or updates install as a second app.
 - Never touch the real `~/.claude` in tests. Point `CLAUDE_CONFIG_DIR` at a temp folder.
 - Git flow: there is one long lived branch, `main`. There is no `master` and no `dev`.
   - Every change goes on a short branch off `main` (like `fix/something`). Never commit or push straight to `main`.

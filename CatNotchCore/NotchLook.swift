@@ -59,7 +59,7 @@ public struct NotchTint: Equatable, Sendable {
     public init(fill: UInt32? = nil, rim: UInt32? = nil, opacity: Double = defaultOpacity) { (self.fill, self.rim, self.opacity) = (fill, rim, opacity) }
 }
 
-/// The places the open Notch can show. Only the switcher exists so far; each feature fills its page.
+/// The pages the open Notch can show.
 public enum NotchPage: String, CaseIterable, Sendable {
     case home, desk, calendar, reminders, files, claude
 

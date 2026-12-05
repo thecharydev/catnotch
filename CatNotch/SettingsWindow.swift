@@ -193,7 +193,7 @@ private struct SettingsView: View {
                 Button { NSWorkspace.shared.open(URL(string: "https://github.com/thecharydev/catnotch")!) } label: {
                     Label { Text("GitHub") } icon: { Image("GitHubMark").renderingMode(.template).resizable().scaledToFit().frame(width: 14, height: 14) }
                         .foregroundStyle(.secondary)
-                        .padding(.horizontal, 16).padding(.vertical, 10)
+                        .padding(.horizontal, 24).padding(.top, 12).padding(.bottom, 20)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .contentShape(Rectangle())
                 }
