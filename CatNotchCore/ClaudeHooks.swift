@@ -112,6 +112,8 @@ public final class ClaudeHooks {
     public var onAntigravityTurnEnd: (_ id: String) -> Void = { _ in }
     /// Called with the session id when a Codex turn ends (`Stop`), unless the window showing that session is in front.
     public var onCodexTurnEnd: (_ id: String) -> Void = { _ in }
+    /// Called on `Stop` for any provider (with optional transcript path for Codex), even when its window is in front.
+    public var onUsageTurnEnd: (_ provider: LimitsProvider, _ transcriptPath: String?) -> Void = { _, _ in }
     /// Codex sessions running a turn, and what each is doing now ("" while it thinks), from its hooks (spec 0052).
     public private(set) var codexWorking: [String: String] = [:]
     public var onCodexChange: () -> Void = {}
@@ -273,6 +275,7 @@ public final class ClaudeHooks {
         guard let json, route != "event" else {
             reply(connection, [:]) // reports never wait, and a body we cannot read gets Claude's own prompt
             if let json, Self.text(json["hook_event_name"], max: 40) == "PostToolUse" { dropAnswered(json) }
+            if let json, Self.text(json["hook_event_name"], max: 40) == "Stop" { onUsageTurnEnd(.claude, nil) }
             if let json, ClaudeSettingsFile.reporting.contains(Self.text(json["hook_event_name"], max: 40)), sessions.seen(json),
                !isTerminalInFront(sourceOf(transcript: Self.text(json["transcript_path"], max: 1000))) {
                 let id = Self.text(json["session_id"], max: 100)
@@ -460,6 +463,7 @@ public final class ClaudeHooks {
         let convId = Self.text(body["conversationId"], max: 100)
         if event == "Stop" {
             reply(connection, [:])
+            onUsageTurnEnd(.antigravity, nil)
             if !convId.isEmpty {
                 antigravityActivity[convId] = nil
                 onAntigravityChange()
@@ -536,8 +540,12 @@ public final class ClaudeHooks {
             codexWorking[id] = nil
             for item in waiting where item.view.app == .codex && item.view.sessionId == id { leave(item.view.id).map { reply($0.connection, $0.none) } }
             dropNotice { $0.view.sessionId == id }
-            let source = CodexSessions.source(transcript: Self.text(body["transcript_path"], max: 1000), home: codexFile.deletingLastPathComponent())
-            if body["hook_event_name"] as? String == "Stop", !isTerminalInFront(source) { onCodexTurnEnd(id) }
+            let transcript = Self.text(body["transcript_path"], max: 1000)
+            let source = CodexSessions.source(transcript: transcript, home: codexFile.deletingLastPathComponent())
+            if body["hook_event_name"] as? String == "Stop" {
+                onUsageTurnEnd(.codex, transcript.isEmpty ? nil : transcript)
+                if !isTerminalInFront(source) { onCodexTurnEnd(id) }
+            }
         default: return
         }
         onCodexChange()

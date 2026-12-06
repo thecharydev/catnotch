@@ -482,12 +482,14 @@ struct UsageTile: View {
             TimelineView(.periodic(from: .now, by: 15)) { clock in // nothing else redraws the tile as readings age
                 HStack(spacing: gap) {
                     ForEach(Array(providers.enumerated()), id: \.element.id) { index, provider in
+                        let cardNote = provider.cardNote(now: clock.date, includeStaleAge: usage.rings)
                         HStack(spacing: 0) {
                             switch provider.reading {
                             case .limits(let limits) where usage.rings:
                                 RingsCard(name: provider.name, limits: limits.map { var l = $0; l.group = l.group ?? provider.name; return l }, scale: scale)
+                                    .opacity(cardNote != nil ? 0.45 : 1)
                             case .limits(let limits):
-                                ForEach(limits, id: \.ringKey) { Gauge(name: $0.group ?? provider.name, limit: $0, note: nil, scale: scale) }
+                                ForEach(limits, id: \.ringKey) { Gauge(name: $0.group ?? provider.name, limit: $0, note: provider.note(for: $0, now: clock.date), scale: scale) }
                             case .failed(let error): RetryGauge(name: provider.name, error: error, usage: usage)
                             }
                         }
@@ -496,9 +498,9 @@ struct UsageTile: View {
                         .overlay(alignment: .topTrailing) { // every card reloads (the same check for both tools); a failed one has its own retry
                             if case .limits = provider.reading {
                                 HStack(spacing: 2) {
-                                    // A saved reading (Antigravity closed) says how old it is.
-                                    if let note = provider.asOfText(now: clock.date) {
-                                        Text(note).font(.system(size: 8, weight: .medium)).foregroundStyle(.white.opacity(0.45)).lineLimit(1)
+                                    // A saved or stale reading says how old it is.
+                                    if let cardNote {
+                                        Text(cardNote).font(.system(size: 8, weight: .medium)).foregroundStyle(.white.opacity(0.45)).lineLimit(1)
                                     }
                                     ReloadButton(usage: usage)
                                 }

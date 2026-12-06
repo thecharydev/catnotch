@@ -14,6 +14,8 @@ final class UsageModel {
     private let store: CatNotchStore
     private let reader: LimitsReader
     private(set) var refreshing = false
+    private var pendingForcedRefresh = false
+    private var homeOpen = false
 
     init(store: CatNotchStore) {
         self.store = store
@@ -59,21 +61,59 @@ final class UsageModel {
         }
     }
 
-    /// Checks now and every 30 s for as long as the view is showing (the caller's task is cancelled when it goes).
+    /// Checks now and every 30 s (waking early when the earliest `resetsAt` passes) for as long as Home is open.
     func poll() async {
+        homeOpen = true
+        defer { homeOpen = false }
         while !Task.isCancelled {
-            await refresh()
-            try? await Task.sleep(for: .seconds(30))
+            // Let an already-started refresh finish saving its Reading even if the Notch closes mid-flight.
+            let inFlight = Task { await refresh() }
+            await inFlight.value
+            let wait = readings?.pollInterval(now: Date()) ?? 30
+            try? await Task.sleep(for: .seconds(wait))
         }
     }
 
-    /// `force` (a retry) skips the reader's back-off.
+    /// `force` (a reload) skips the reader's gap and back-off; if a check is in flight, one forced refresh runs right after.
     func refresh(force: Bool = false) async {
-        guard available, !refreshing else { return }
-        guard data.aiConsent == true else { return }
+        guard available, data.aiConsent == true else { return }
+        if refreshing {
+            if force { pendingForcedRefresh = true }
+            return
+        }
         refreshing = true
-        defer { refreshing = false }
         readings = await reader.read(data.usageProviders, force: force)
+        refreshing = false
+        if pendingForcedRefresh {
+            pendingForcedRefresh = false
+            await refresh(force: true)
+        }
+    }
+
+    /// Called when an AI turn ends (`Stop` hook). Reads local Codex `rate_limits` at zero network cost, and refreshes
+    /// that single provider if Home is currently open.
+    func handleTurnEnd(_ provider: LimitsProvider, transcriptPath: String?) {
+        guard available, data.aiConsent == true, data.showsUsage(provider) else { return }
+        Task {
+            if provider == .codex, let transcriptPath,
+               let parsed = await Task.detached(operation: { LimitsProvider.codexSession(atPath: transcriptPath) }).value {
+                let updated = await reader.record(.codex, limits: parsed.limits, at: parsed.at)
+                merge(updated)
+            }
+            guard homeOpen, !refreshing else { return }
+            refreshing = true
+            defer { refreshing = false }
+            if let updated = await reader.read([provider]).first {
+                merge(updated)
+            }
+        }
+    }
+
+    private func merge(_ updated: ProviderLimits) {
+        var next = readings ?? []
+        if let i = next.firstIndex(where: { $0.name == updated.name }) { next[i] = updated }
+        else { next.append(updated) }
+        readings = next
     }
 
     /// True until the user has answered the question on the view; nothing is read before then.
@@ -103,21 +143,36 @@ final class UsageModel {
         }
     }
 
-    /// A running Antigravity server (the app's or the IDE's): its token from `ps`, and the first of its listening ports
-    /// whose quota answer reads. Nothing running is not signed in (no card).
-    // ponytail: ps + lsof + probes every check; remember the pid's port and method if this ever shows up as slow.
+    private actor AntigravityCache {
+        var cached: Credentials?
+        func get() -> Credentials? { cached }
+        func set(_ value: Credentials?) { cached = value }
+    }
+    private static let antigravityCache = AntigravityCache()
+
+    /// A running Antigravity server (the app's or the IDE's): probes the cached port first, falling back to `ps` + `lsof`.
     nonisolated private static func antigravity() async -> Credentials? {
+        func probe(_ creds: Credentials) async -> Bool {
+            guard let port = creds.port else { return false }
+            let req = LimitsProvider.antigravityRequest(port: port, token: creds.token, method: "RetrieveUserQuotaSummary")
+            guard let (body, response) = try? await session.data(for: req),
+                  (response as? HTTPURLResponse)?.statusCode == 200,
+                  LimitsProvider.antigravity.parse(body) != nil else { return false }
+            return true
+        }
+        if let cached = await antigravityCache.get(), await probe(cached) { return cached }
         let list = await SystemModel.run("/bin/ps", ["-E", "-ww", "-ax", "-o", "pid=,command="])
         for server in Credentials.antigravityServers(inProcessList: list) {
             let lsof = await SystemModel.run("/usr/sbin/lsof", ["-nP", "-iTCP", "-sTCP:LISTEN", "-a", "-p", "\(server.pid)"])
             for port in Credentials.listeningPorts(inLsof: lsof) {
-                let probe = LimitsProvider.antigravityRequest(port: port, token: server.token, method: "RetrieveUserQuotaSummary")
-                if let (body, response) = try? await session.data(for: probe), (response as? HTTPURLResponse)?.statusCode == 200,
-                   LimitsProvider.antigravity.parse(body) != nil {
-                    return Credentials(token: server.token, port: port)
+                let creds = Credentials(token: server.token, port: port)
+                if await probe(creds) {
+                    await antigravityCache.set(creds)
+                    return creds
                 }
             }
         }
+        await antigravityCache.set(nil)
         return nil
     }
 
