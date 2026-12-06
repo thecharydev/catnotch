@@ -219,32 +219,97 @@ private struct SettingsView: View {
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { _ in
             opensAtLogin = SMAppService.mainApp.status == .enabled // changed in System Settings meanwhile
         }
+        .onReceive(NotificationCenter.default.publisher(for: .openSettings)) { note in
+            if (note.object as? String) == "general" { section = .general }
+        }
     }
 
-    /// What changed in the version on offer, or (once) in the one just restarted into. Titles only; the rest is on GitHub.
-    @ViewBuilder private var whatsNewSection: some View {
-        if let page = update.whatsNew, update.hasUpdate || page.justUpdated {
-            Section(page.justUpdated ? "What's new in CatNotch \(page.version)" : "CatNotch \(page.version) is out") {
-                if page.titles.isEmpty {
-                    Text("The release notes are on GitHub.").foregroundStyle(.secondary)
-                }
-                ForEach(Array(page.titles.prefix(8).enumerated()), id: \.offset) { _, title in
-                    Label(title, systemImage: "circle.fill").labelStyle(BulletLabel())
-                }
-                HStack {
-                    if case .available(let version) = update.state { Button("Update to \(version)") { Task { await update.install() } } }
-                    else if update.state == .failed, update.hasUpdate { Button("Try again") { Task { await update.install() } } }
-                    Button("View on GitHub") {
-                        let releases = UpdateModel.releases
-                        NSWorkspace.shared.open(URL(string: page.titles.isEmpty ? releases : "\(releases)/tag/\(page.version)")!)
+    /// Combined Update section: version/status/progress row, frequency picker, and inline What's new details.
+    @ViewBuilder private var updateSection: some View {
+        Section("Update") {
+            LabeledContent("CatNotch \(update.version)") {
+                if update.isProgressVisible {
+                    updateProgressView
+                } else {
+                    HStack {
+                        Text(updateStatus).foregroundStyle(.secondary)
+                        if update.isInstalled {
+                            Button("Restart now") { update.restart() }.buttonStyle(.borderedProminent)
+                        } else if case .available(let version) = update.state {
+                            Button("Update to \(version)") { Task { await update.install() } }.buttonStyle(.borderedProminent)
+                        } else if update.state == .failed {
+                            Button("Try again") { Task { await update.install() } }
+                        } else {
+                            Button("Check for updates") { Task { await update.check() } }.disabled(update.busy)
+                        }
                     }
                 }
+            }
+            Picker("Check automatically", selection: Binding(get: { updateFrequency }, set: { choice in updateFrequency = choice; store.update { $0.updateFrequency = choice } })) {
+                ForEach(UpdateFrequency.allCases, id: \.self) { Text($0.label).tag($0) }
+            }
+            if let page = update.whatsNew, update.showWhatsNewCard {
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(spacing: 8) {
+                        Text(whatsNewTitle(for: page)).font(.headline)
+                        if !page.justUpdated {
+                            levelBadge(page.level)
+                        }
+                        Spacer()
+                        if !page.justUpdated, page.level.canHide, !update.busy, !update.isInstalled {
+                            Button("Hide") { update.hide() }
+                        }
+                    }
+                    if page.titles.isEmpty {
+                        Text("The release notes are on GitHub.").foregroundStyle(.secondary)
+                    } else {
+                        ForEach(Array(page.titles.prefix(8).enumerated()), id: \.offset) { _, title in
+                            Label(title, systemImage: "circle.fill").labelStyle(BulletLabel())
+                        }
+                    }
+                    HStack {
+                        if update.isInstalled {
+                            Button("Restart now") { update.restart() }.buttonStyle(.borderedProminent)
+                        } else if case .available(let version) = update.state {
+                            Button("Update to \(version)") { Task { await update.install() } }.buttonStyle(.borderedProminent)
+                        } else if update.state == .failed, update.hasUpdate {
+                            Text("Update failed").foregroundStyle(.red)
+                            Button("Try again") { Task { await update.install() } }
+                        }
+                        Button("View on GitHub") {
+                            let releases = UpdateModel.releases
+                            NSWorkspace.shared.open(URL(string: page.titles.isEmpty ? releases : "\(releases)/tag/\(page.version)")!)
+                        }
+                    }
+                    .padding(.top, 2)
+                }
+                .padding(.vertical, 4)
             }
         }
     }
 
+    private func whatsNewTitle(for page: WhatsNewPage) -> String {
+        if page.justUpdated { return "What's new in CatNotch \(page.version)" }
+        if update.isInstalled { return "CatNotch \(page.version) is ready" }
+        return "CatNotch \(page.version) is out"
+    }
+
+    private func levelBadge(_ level: UpdateLevel) -> some View {
+        let tint: Color = switch level {
+        case .critical: .red
+        case .bugFix: .orange
+        case .info: .blue
+        }
+        return Text(level.label)
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(tint)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 2)
+            .background(tint.opacity(0.14), in: Capsule())
+    }
+
     @ViewBuilder private var generalSection: some View {
-        whatsNewSection
+        updateSection
         Section("General") {
             Toggle("Open at login", isOn: Binding(get: { opensAtLogin }, set: { setLogin($0) }))
             Picker("Show the Notch on", selection: Binding(get: { shown }, set: { choice in selection = choice; store.update { $0.displaySelection = choice } })) {
@@ -265,7 +330,6 @@ private struct SettingsView: View {
             sectionToggle("AI sessions", $showClaude) { $0.showClaude = $1 }
         }
         closedSection
-        updateSection
         Section { Button("Quit CatNotch") { NSApp.terminate(nil) } }
     }
 
@@ -435,26 +499,29 @@ private struct SettingsView: View {
         }
     }
 
-
-    @ViewBuilder private var updateSection: some View {
-        Section("Update") {
-            LabeledContent("CatNotch \(update.version)") {
-                HStack {
-                    Text(updateStatus).foregroundStyle(.secondary)
-                    if update.isInstalled {
-                        Button("Restart now") { update.restart() }
-                    } else if case .available(let version) = update.state {
-                        Button("Update to \(version)") { Task { await update.install() } }
-                    } else if update.state == .failed {
-                        Button("Try again") { Task { await update.install() } }
-                    } else {
-                        Button("Check for updates") { Task { await update.check() } }.disabled(update.busy)
-                    }
+    @ViewBuilder private var updateProgressView: some View {
+        if case .downloading(let percent) = update.state {
+            if let percent {
+                HStack(spacing: 8) {
+                    ProgressView(value: Double(percent), total: 100)
+                        .progressViewStyle(.linear)
+                        .frame(width: 140)
+                    Text("Downloading \(percent)%")
+                        .monospacedDigit()
+                        .foregroundStyle(.secondary)
                 }
+            } else {
+                indeterminateProgress("Downloading…")
             }
-            Picker("Check automatically", selection: Binding(get: { updateFrequency }, set: { choice in updateFrequency = choice; store.update { $0.updateFrequency = choice } })) {
-                ForEach(UpdateFrequency.allCases, id: \.self) { Text($0.label).tag($0) }
-            }
+        } else if update.state == .installing {
+            indeterminateProgress("Installing…")
+        }
+    }
+
+    private func indeterminateProgress(_ label: String) -> some View {
+        HStack(spacing: 8) {
+            ProgressView().controlSize(.small)
+            Text(label).foregroundStyle(.secondary)
         }
     }
 
@@ -464,7 +531,7 @@ private struct SettingsView: View {
         case .checking: "Checking…"
         case .upToDate: "Up to date"
         case .available: "A new version is out"
-        case .downloading(let percent): "Downloading \(percent)%"
+        case .downloading(let percent): percent.map { "Downloading \($0)%" } ?? "Downloading…"
         case .installing: "Installing…"
         case .installed(let version): "\(version) installed. Restart to use it"
         case .unwritable: "Move CatNotch to Applications to update it"

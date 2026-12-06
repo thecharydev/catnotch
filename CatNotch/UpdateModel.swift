@@ -27,9 +27,38 @@ final class UpdateModel {
         }
     }
 
+    var isProgressVisible: Bool {
+        switch state {
+        case .downloading, .installing: true
+        default: false
+        }
+    }
+
     var isInstalled: Bool { if case .installed = state { true } else { false } }
-    /// A newer version is known and not installed yet: the Notch shows a dot.
+    /// A newer version is known and not installed yet.
     var hasUpdate: Bool { zip != nil && !isInstalled }
+
+    /// True when the user hid this non-Critical version and has not started installing it.
+    var isHidden: Bool {
+        guard let page = whatsNew, !page.justUpdated, !busy, !isInstalled, state != .failed else { return false }
+        return WhatsNew.isHidden(version: page.version, level: page.level, dismissed: store.data.dismissedUpdateVersion)
+    }
+
+    /// Whether the top What's new / update card should appear in Settings.
+    var showWhatsNewCard: Bool {
+        guard let page = whatsNew else { return false }
+        if page.justUpdated { return true }
+        return (hasUpdate || isInstalled) && !isHidden
+    }
+
+    /// Whether the Notch shows the update arrow indicator.
+    var showNotchIndicator: Bool { (hasUpdate || isInstalled) && !isHidden }
+
+    /// Hide a non-Critical update from What's new and the Notch until a newer release arrives.
+    func hide() {
+        guard let page = whatsNew, page.level.canHide else { return }
+        store.update { $0.dismissedUpdateVersion = page.version }
+    }
 
     /// `quiet` is the automatic check: a failure changes nothing on screen and is tried again later.
     func check(quiet: Bool = false) async {
@@ -42,7 +71,8 @@ final class UpdateModel {
             store.update { $0.lastUpdateCheck = Date() }
             guard UpdateFeed.isNewer(release.version, than: current) else { zip = nil; return state = .upToDate }
             (next, zip) = (release.version, release.zip)
-            whatsNew = WhatsNewPage(version: release.version, titles: await notes(for: release.version), justUpdated: false)
+            let info = await notes(for: release.version)
+            whatsNew = WhatsNewPage(version: release.version, titles: info.titles, level: info.level, justUpdated: false)
             state = .available(version: release.version)
         } catch {
             state = quiet ? before : .checkFailed
@@ -68,20 +98,21 @@ final class UpdateModel {
         let show = WhatsNew.shouldShow(seen: store.data.seenVersion, running: current)
         if show || store.data.seenVersion == nil { store.update { $0.seenVersion = current } }
         guard show else { return false }
-        let page = WhatsNewPage(version: current, titles: await notes(for: current), justUpdated: true)
+        let info = await notes(for: current)
+        let page = WhatsNewPage(version: current, titles: info.titles, level: info.level, justUpdated: true)
         if whatsNew == nil { whatsNew = page } // an update found meanwhile is the newer news
         return true
     }
 
-    /// The release's short note titles from its GitHub Release; none when they cannot be had (the page then
-    /// still offers the update and a link to GitHub).
-    private func notes(for version: String) async -> [String] {
+    /// The release's short note titles and level from its GitHub Release; empty/info when unavailable.
+    private func notes(for version: String) async -> (titles: [String], level: UpdateLevel) {
         struct Release: Decodable { let body: String? }
         guard let url = URL(string: "https://api.github.com/repos/thecharydev/catnotch/releases/tags/\(version)"),
               let (data, response) = try? await URLSession.shared.data(for: URLRequest(url: url, timeoutInterval: 10)),
               (response as? HTTPURLResponse)?.statusCode == 200,
-              let release = try? JSONDecoder().decode(Release.self, from: data) else { return [] }
-        return ReleaseNotes.titles(from: release.body ?? "")
+              let release = try? JSONDecoder().decode(Release.self, from: data),
+              let body = release.body else { return ([], .info) }
+        return (ReleaseNotes.titles(from: body), ReleaseNotes.level(from: body))
     }
 
     /// Download, check and swap in, then wait for `restart()`. Only ever called from the Update button.
@@ -102,12 +133,12 @@ final class UpdateModel {
             NSWorkspace.shared.open(URL(string: "\(Self.releases)/latest")!)
             return state = .unwritable
         }
-        state = .downloading(percent: 0)
+        state = .downloading(percent: nil)
         do {
             guard let url = URL(string: "\(Self.releases)/download/\(next)/\(zip.url)") else { throw UpdateError.feed }
             let file = FileManager.default.temporaryDirectory.appending(path: "CatNotch-update-\(UUID().uuidString).zip")
             defer { try? FileManager.default.removeItem(at: file) }
-            try await download(url, to: file)
+            try await download(url, to: file, expectedSize: zip.size)
             state = .installing
             // Hashing and unzipping a large file blocks, so not on the main actor, or "Installing…" never paints.
             let installed = installed
@@ -118,11 +149,19 @@ final class UpdateModel {
         }
     }
 
-    private func download(_ url: URL, to file: URL) async throws {
-        let progress = DownloadProgress { [weak self] percent in Task { @MainActor in if case .downloading = self?.state { self?.state = .downloading(percent: percent) } } }
-        let (temp, response) = try await URLSession.shared.download(from: url, delegate: progress)
-        guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw UpdateError.failed }
-        try FileManager.default.moveItem(at: temp, to: file)
+    private func download(_ url: URL, to file: URL, expectedSize: Int64?) async throws {
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+            let delegate = DownloadDelegate(to: file, expectedSize: expectedSize) { [weak self] percent in
+                Task { @MainActor in
+                    if case .downloading = self?.state { self?.state = .downloading(percent: percent) }
+                }
+            } completion: { result in
+                continuation.resume(with: result)
+            }
+            let session = URLSession(configuration: .default, delegate: delegate, delegateQueue: nil)
+            delegate.session = session
+            session.downloadTask(with: url).resume()
+        }
     }
 
     /// A detached `open` starts the new app once this process has exited (opening earlier would only focus it).
@@ -139,22 +178,58 @@ final class UpdateModel {
 struct WhatsNewPage {
     let version: String
     let titles: [String]
+    let level: UpdateLevel
     /// True for the one shown after a restart into the version; false for an update still on offer.
     let justUpdated: Bool
 }
 
-/// Reports whole percents as a download arrives.
-private final class DownloadProgress: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {
-    private let report: @Sendable (Int) -> Void
-    private var shown = -1
+/// Streams a release zip to `destination` and reports whole percents (or `nil` when total size is unknown).
+private final class DownloadDelegate: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {
+    private let destination: URL
+    private let expectedSize: Int64?
+    private let report: @Sendable (Int?) -> Void
+    private var completion: ((Result<Void, Error>) -> Void)?
+    private var shown: Int? = -1
+    private var moveError: Error?
+    var session: URLSession?
 
-    init(report: @escaping @Sendable (Int) -> Void) { self.report = report }
-
-    func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didWriteData _: Int64, totalBytesWritten done: Int64, totalBytesExpectedToWrite total: Int64) {
-        guard total > 0, case let percent = Int(done * 100 / total), percent != shown else { return }
-        shown = percent
-        report(percent)
+    init(to destination: URL, expectedSize: Int64?, report: @escaping @Sendable (Int?) -> Void, completion: @escaping (Result<Void, Error>) -> Void) {
+        self.destination = destination
+        self.expectedSize = expectedSize
+        self.report = report
+        self.completion = completion
     }
 
-    func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {}
+    func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didWriteData _: Int64, totalBytesWritten done: Int64, totalBytesExpectedToWrite total: Int64) {
+        let knownTotal = total > 0 ? total : (expectedSize ?? 0)
+        let next: Int? = knownTotal > 0 ? min(100, max(1, Int(done * 100 / knownTotal))) : nil
+        guard next != shown else { return }
+        shown = next
+        report(next)
+    }
+
+    func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {
+        guard (downloadTask.response as? HTTPURLResponse)?.statusCode == 200 else {
+            moveError = UpdateError.failed
+            return
+        }
+        do {
+            try? FileManager.default.removeItem(at: destination)
+            try FileManager.default.moveItem(at: location, to: destination)
+        } catch {
+            moveError = error
+        }
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+        let finish = completion
+        completion = nil
+        self.session = nil
+        session.finishTasksAndInvalidate()
+        if let error = error ?? moveError {
+            finish?(.failure(error))
+        } else {
+            finish?(.success(()))
+        }
+    }
 }

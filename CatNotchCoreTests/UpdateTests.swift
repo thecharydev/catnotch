@@ -19,7 +19,7 @@ releaseDate: '2026-11-08T00:00:00.000Z'
 @Test func feedPicksTheArm64ZipOverTheBridgeName() throws {
     let release = try UpdateFeed.parse(feed)
     #expect(release.version == "2.0.1")
-    #expect(release.zip == ReleaseFile(url: "CatNotch-2.0.1-arm64-mac.zip", sha512: "YXJt"))
+    #expect(release.zip == ReleaseFile(url: "CatNotch-2.0.1-arm64-mac.zip", sha512: "YXJt", size: 90))
 }
 
 @Test func feedFallsBackToTheUniversalZipOfTheBridgeRelease() throws {
@@ -267,4 +267,36 @@ private let generatedBody = """
     let again = folders.launch()
     #expect(again.data.lastUpdateCheck == when)
     #expect(again.data.seenVersion == "2.0.7")
+}
+
+// MARK: - Update levels and hiding
+
+@Test func releaseNotesLevelUsesExplicitMarkerFirst() {
+    #expect(ReleaseNotes.level(from: "[critical]\n* feat: something") == .critical)
+    #expect(ReleaseNotes.level(from: "## What's Changed\n[BUG]\n* feat: something") == .bugFix)
+    #expect(ReleaseNotes.level(from: "[Info]\n* fix: something") == .info)
+}
+
+@Test func releaseNotesLevelFallsBackToFixOrInfo() {
+    #expect(ReleaseNotes.level(from: "* fix: crash on launch\n* feat: new icon") == .bugFix)
+    #expect(ReleaseNotes.level(from: "* hotfix(auth): token") == .bugFix)
+    #expect(ReleaseNotes.level(from: "* feat: new icon\n* chore: release") == .info)
+    #expect(ReleaseNotes.level(from: "") == .info)
+}
+
+@Test func dismissedUpdateVersionSurvivesARelaunch() throws {
+    let folders = try Folders()
+    let first = folders.launch()
+    #expect(first.data.dismissedUpdateVersion == nil)
+    first.update { $0.dismissedUpdateVersion = "2.0.8" }
+    let again = folders.launch()
+    #expect(again.data.dismissedUpdateVersion == "2.0.8")
+}
+
+@Test func whatsNewIsHiddenOnlyForNonCriticalDismissedVersions() {
+    #expect(WhatsNew.isHidden(version: "2.0.8", level: .info, dismissed: "2.0.8"))
+    #expect(WhatsNew.isHidden(version: "2.0.8", level: .bugFix, dismissed: "2.0.8"))
+    #expect(!WhatsNew.isHidden(version: "2.0.9", level: .info, dismissed: "2.0.8"))
+    #expect(!WhatsNew.isHidden(version: "2.0.8", level: .critical, dismissed: "2.0.8"))
+    #expect(!WhatsNew.isHidden(version: "2.0.8", level: .info, dismissed: nil))
 }

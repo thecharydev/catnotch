@@ -544,8 +544,9 @@ private struct ViewSwitcher: View {
     let style: NotchStyle
     let flavor: Flavor
     @Binding var locked: Bool
-    /// A newer version is known: a small dot on the gear, which opens Settings where the notes are.
-    var updateAvailable = false
+    /// A newer version is known or installed: an up-arrow button next to the gear opens Settings.
+    var updateIndicator = false
+    var updateInstalled = false
     var onLock: () -> Void
     @Namespace private var highlight
 
@@ -581,19 +582,28 @@ private struct ViewSwitcher: View {
             .help(locked ? "Unlock" : "Keep open")
             .accessibilityLabel(locked ? "Unlock" : "Keep open")
             .accessibilityAddTraits(locked ? .isSelected : [])
+            if updateIndicator {
+                Button { NotificationCenter.default.post(name: .openSettings, object: "general") } label: {
+                    Image(systemName: "arrow.up.circle.fill")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(updateInstalled ? .green : .orange)
+                        .frame(width: 24, height: 24)
+                        .contentShape(Circle())
+                }
+                .buttonStyle(.lively)
+                .help(updateInstalled ? "Update installed — restart to use it" : "Update available")
+                .accessibilityLabel(updateInstalled ? "Update installed, restart to use it" : "Update available")
+            }
             Button { NotificationCenter.default.post(name: .openSettings, object: nil) } label: {
                 Image(systemName: "gearshape")
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(.white.opacity(0.6))
                     .frame(width: 24, height: 24)
                     .contentShape(Circle())
-                    .overlay(alignment: .topTrailing) {
-                        if updateAvailable { Circle().fill(.orange).frame(width: 6, height: 6).offset(x: -3, y: 3) }
-                    }
             }
             .buttonStyle(.lively)
-            .help(updateAvailable ? "Settings (an update is available)" : "Settings")
-            .accessibilityLabel(updateAvailable ? "Settings, update available" : "Settings")
+            .help("Settings")
+            .accessibilityLabel("Settings")
             // Quit sits at the dock's end, like the Electron version's power button.
             Button { NSApp.terminate(nil) } label: {
                 Image(systemName: "power")
@@ -806,7 +816,7 @@ struct NotchView: View {
             // just its content; hovering brings it back, and the lock with it.
             if model.isOpen && !stripOnly && (!model.locked || model.pointerInside) {
                 ViewSwitcher(page: Bindable(model).page, pages: NotchPage.shown(calendar: agenda.showCalendar, off: model.pagesOff), style: model.style, flavor: model.flavor,
-                             locked: Bindable(model).locked, updateAvailable: update.hasUpdate, onLock: { model.onLock?() })
+                             locked: Bindable(model).locked, updateIndicator: update.showNotchIndicator, updateInstalled: update.isInstalled, onLock: { model.onLock?() })
                     .transition(chromeTransition(delay: 0.04, anchor: .top, offset: CGSize(width: 0, height: -10)))
             }
         }
