@@ -17,10 +17,9 @@ final class NowPlayingModel {
 
     var isPlaying: Bool { current?.isPlaying ?? false }
     /// A track is loaded and, if paused, not for so long that it is stale (spec 0036). The card and the closed art follow this.
-    var hasTrack: Bool { current != nil && !expired }
-    private var expired = false
-    private var pauseTimer: Task<Void, Never>?
-    private static let pauseTimeout: Duration = .seconds(30 * 60)
+    var hasTrack: Bool { current != nil }
+    private var tracker = NowPlayingTracker()
+    private var expiryTimer: Task<Void, Never>?
 
     private var stream = NowPlayingStream()
     private var process: Process?
@@ -51,8 +50,9 @@ final class NowPlayingModel {
     func seek(to seconds: TimeInterval) {
         guard let command = adapter("seek", String(Int(max(0, seconds) * 1_000_000))) else { return }
         try? command.run()
-        current?.elapsed = seconds
-        current?.timestamp = Date()
+        let now = Date()
+        tracker.seek(to: seconds, at: now)
+        sync(at: now)
     }
 
     func stop() {
@@ -102,17 +102,28 @@ final class NowPlayingModel {
     }
 
     private func publish() {
-        let next = stream.current
-        if next?.title != current?.title { pauseTimer?.cancel(); pauseTimer = nil; expired = false } // a new track starts its own wait
+        let now = Date()
+        tracker.update(with: stream.current, at: now)
+        sync(at: now)
+    }
+
+    private func sync(at now: Date) {
+        let next = tracker.current(at: now)
         if next != current { current = next }
-        if next == nil || next?.isPlaying == true { pauseTimer?.cancel(); pauseTimer = nil; expired = false }
-        else if pauseTimer == nil { // paused: gone after the timeout, unless it plays again first
-            pauseTimer = Task { [weak self] in
-                try? await Task.sleep(for: Self.pauseTimeout)
-                guard !Task.isCancelled else { return }
-                self?.expired = true
+
+        expiryTimer?.cancel()
+        expiryTimer = nil
+        if let deadline = tracker.nextDeadline {
+            let wait = max(0, deadline.timeIntervalSince(now))
+            expiryTimer = Task { [weak self] in
+                try? await Task.sleep(for: .seconds(wait))
+                guard !Task.isCancelled, let self else { return }
+                let now = Date()
+                _ = self.tracker.tick(at: now)
+                self.sync(at: now)
             }
         }
+
         let source = next?.artwork
         guard source != artSource else { return }
         artSource = source
