@@ -410,7 +410,9 @@ public actor LimitsReader {
             return ProviderLimits(name: name, reading: .limits(entry.limits), at: entry.at, asOf: entry.at)
         }
 
-        let reading = await fetch(provider, credentials)
+        guard let reading = await fetch(provider, credentials) else {
+            return card(previous, at: lastGood[name]?.at)
+        }
         switch reading {
         case .limits(let limits):
             let takenAt = now()
@@ -431,12 +433,16 @@ public actor LimitsReader {
         }
     }
 
-    private func fetch(_ provider: LimitsProvider, _ credentials: Credentials) async -> Reading {
+    private func fetch(_ provider: LimitsProvider, _ credentials: Credentials) async -> Reading? {
         do {
             let (data, status) = try await send(provider.request(credentials))
             if status == 401 || status == 403 { return .failed(.expired) }
             guard (200..<300).contains(status), let limits = provider.parse(data) else { return .failed(.unavailable) }
             return .limits(limits)
+        } catch is CancellationError {
+            return nil
+        } catch let error as URLError where error.code == .cancelled {
+            return nil
         } catch {
             return .failed(.unavailable)
         }

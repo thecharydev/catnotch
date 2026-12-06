@@ -66,7 +66,9 @@ final class UsageModel {
         homeOpen = true
         defer { homeOpen = false }
         while !Task.isCancelled {
-            await refresh()
+            // Let an already-started refresh finish saving its Reading even if the Notch closes mid-flight.
+            let inFlight = Task { await refresh() }
+            await inFlight.value
             let wait = readings?.pollInterval(now: Date()) ?? 30
             try? await Task.sleep(for: .seconds(wait))
         }

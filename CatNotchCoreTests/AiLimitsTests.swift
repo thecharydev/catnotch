@@ -481,3 +481,39 @@ private final class Asked: @unchecked Sendable { var names: [String] = [] }
     if case .limits(let l) = older.reading { #expect(l.map(\.used) == [18.5, 62]) } else { Issue.record("expected limits") }
 }
 
+@Test(arguments: [true, false])
+func cancelledFetchDoesNotBackOffAndKeepsPreviousReading(isUrlCancelled: Bool) async throws {
+    let server = Server(), clock = Clock()
+    await server.say(claudeHost, ok(claudeBody))
+    let cancelError: any Error = isUrlCancelled ? URLError(.cancelled) : CancellationError()
+    final class Flag: @unchecked Sendable { var on = true }
+    let cancelFlag = Flag()
+    let reader = LimitsReader(
+        cache: nil,
+        credentials: { $0 == .claude ? Credentials(token: "t") : nil },
+        send: { req in
+            if cancelFlag.on { throw cancelError }
+            return try await server.handle(req)
+        },
+        now: { clock.date }
+    )
+
+    // 1. Cancelled with no previous reading -> no card, and NO backoff
+    let initial = await reader.read([.claude])
+    #expect(initial.isEmpty)
+    cancelFlag.on = false
+    // Immediate next read succeeds (no 30s backoff)
+    let first = try #require(await reader.read([.claude]).first)
+    if case .limits = first.reading {} else { Issue.record("expected limits after cancellation") }
+
+    // 2. Cancelled with a previous reading -> keeps previous reading, and NO backoff
+    clock.advance(20)
+    cancelFlag.on = true
+    let onCancel = try #require(await reader.read([.claude]).first)
+    #expect(onCancel.reading == first.reading)
+    cancelFlag.on = false
+    clock.advance(1)
+    _ = await reader.read([.claude])
+    #expect(await server.calls[claudeHost] == 2) // 1st real call + 2nd real call (not blocked)
+}
+
