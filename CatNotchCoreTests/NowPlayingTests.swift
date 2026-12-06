@@ -98,6 +98,76 @@ private let track = #"{"bundleIdentifier":"com.spotify.client","title":"Song","a
     #expect(TrackTime.text(-4) == "00:00")
 }
 
+@Test func autoplayGapKeepsTrackVisible() {
+    var stream = NowPlayingStream()
+    var tracker = NowPlayingTracker()
+    let t0 = Date(timeIntervalSince1970: 1_762_000_000)
+
+    stream.feed(line(track))
+    tracker.update(with: stream.current, at: t0)
+    #expect(tracker.current(at: t0)?.title == "Song")
+
+    // Between autoplay songs, MediaRemote briefly reports no track (title: null).
+    stream.feed(line(#"{"title":null}"#, diff: true))
+    tracker.update(with: stream.current, at: t0.addingTimeInterval(0.2))
+    #expect(tracker.current(at: t0.addingTimeInterval(0.2))?.title == "Song")
+    #expect(tracker.current(at: t0.addingTimeInterval(1.0))?.title == "Song")
+
+    // Next autoplay song arrives within the grace period.
+    stream.feed(line(#"{"bundleIdentifier":"com.spotify.client","title":"Next Song","artist":"Band","playing":true}"#))
+    tracker.update(with: stream.current, at: t0.addingTimeInterval(1.1))
+    #expect(tracker.current(at: t0.addingTimeInterval(1.1))?.title == "Next Song")
+    #expect(tracker.nextDeadline == nil)
+}
+
+@Test func trackHidesAfterGraceWhenStopped() {
+    var tracker = NowPlayingTracker()
+    var stream = NowPlayingStream()
+    let t0 = Date(timeIntervalSince1970: 1_762_000_000)
+
+    stream.feed(line(track))
+    tracker.update(with: stream.current, at: t0)
+
+    // Player stops or quits: no track arrives before the grace period ends.
+    let stopAt = t0.addingTimeInterval(1)
+    tracker.update(with: nil, at: stopAt)
+    #expect(tracker.current(at: stopAt.addingTimeInterval(NowPlayingTracker.hideGrace - 0.1))?.title == "Song")
+    #expect(tracker.nextDeadline == stopAt.addingTimeInterval(NowPlayingTracker.hideGrace))
+    let expiredEarly = tracker.tick(at: stopAt.addingTimeInterval(NowPlayingTracker.hideGrace - 0.1))
+    #expect(!expiredEarly)
+
+    // Repeated nil updates do not extend the grace period.
+    tracker.update(with: nil, at: stopAt.addingTimeInterval(1.0))
+    #expect(tracker.nextDeadline == stopAt.addingTimeInterval(NowPlayingTracker.hideGrace))
+
+    // Once grace elapses, the track is dropped.
+    let expiredAt = stopAt.addingTimeInterval(NowPlayingTracker.hideGrace)
+    #expect(tracker.current(at: expiredAt) == nil)
+    let expiredOnTime = tracker.tick(at: expiredAt)
+    #expect(expiredOnTime)
+    #expect(tracker.nextDeadline == nil)
+}
+
+@Test func pausedTrackExpiresAfterThirtyMinutesButHidesOnQuit() {
+    var stream = NowPlayingStream()
+    var tracker = NowPlayingTracker()
+    let t0 = Date(timeIntervalSince1970: 1_762_000_000)
+
+    stream.feed(line(track))
+    stream.feed(line(#"{"playing":false}"#, diff: true))
+    tracker.update(with: stream.current, at: t0)
+    #expect(tracker.current(at: t0.addingTimeInterval(NowPlayingTracker.pauseTimeout - 1))?.title == "Song")
+    #expect(tracker.current(at: t0.addingTimeInterval(NowPlayingTracker.pauseTimeout)) == nil)
+
+    // Quitting while paused uses the short hide grace, not the 30-minute pause timeout.
+    let quitAt = t0.addingTimeInterval(10)
+    tracker.update(with: nil, at: quitAt)
+    #expect(tracker.nextDeadline == quitAt.addingTimeInterval(NowPlayingTracker.hideGrace))
+    let expiredOnQuit = tracker.tick(at: quitAt.addingTimeInterval(NowPlayingTracker.hideGrace))
+    #expect(expiredOnQuit)
+    #expect(tracker.current(at: quitAt.addingTimeInterval(NowPlayingTracker.hideGrace)) == nil)
+}
+
 @Test func fractionIsHowFarThrough() {
     var s = NowPlayingStream()
     s.feed(line(track)) // 10 s of 200 s at the timestamp

@@ -83,6 +83,70 @@ public struct NowPlayingStream {
     }
 }
 
+/// Tracks what Now Playing shows on the Notch, bridging brief empty gaps between autoplay songs
+/// and expiring tracks that stay paused too long (spec 0036).
+/// It has no clock of its own: every call is given `now`, so it is tested without waiting.
+public struct NowPlayingTracker: Equatable, Sendable {
+    public static let pauseTimeout: TimeInterval = 30 * 60
+    public static let hideGrace: TimeInterval = 2
+
+    private var track: NowPlaying?
+    private var pausedAt: Date?
+    private var missingSince: Date?
+
+    public init() {}
+
+    /// The track to show at `now`, or nil if nothing is playing or a timeout has elapsed.
+    public func current(at now: Date) -> NowPlaying? {
+        guard let track else { return nil }
+        if let missingSince, now.timeIntervalSince(missingSince) >= Self.hideGrace { return nil }
+        if let pausedAt, now.timeIntervalSince(pausedAt) >= Self.pauseTimeout { return nil }
+        return track
+    }
+
+    /// When the current track will expire next (either from a nil gap or a long pause), if ever.
+    public var nextDeadline: Date? {
+        guard track != nil else { return nil }
+        let dates = [
+            missingSince?.addingTimeInterval(Self.hideGrace),
+            pausedAt?.addingTimeInterval(Self.pauseTimeout)
+        ].compactMap { $0 }
+        return dates.min()
+    }
+
+    /// Updates from the latest `NowPlayingStream.current` at `now`.
+    public mutating func update(with next: NowPlaying?, at now: Date) {
+        if let next {
+            missingSince = nil
+            if next.isPlaying {
+                pausedAt = nil
+            } else if next.title != track?.title || pausedAt == nil {
+                pausedAt = now
+            }
+            track = next
+        } else if track != nil {
+            if missingSince == nil { missingSince = now }
+            _ = tick(at: now)
+        }
+    }
+
+    /// Updates the displayed track's position after a manual seek.
+    public mutating func seek(to seconds: TimeInterval, at now: Date) {
+        track?.elapsed = seconds
+        track?.timestamp = now
+    }
+
+    /// Drops the track if a grace or pause deadline has passed at `now`. Returns true if it expired.
+    @discardableResult
+    public mutating func tick(at now: Date) -> Bool {
+        guard track != nil, current(at: now) == nil else { return false }
+        track = nil
+        pausedAt = nil
+        missingSince = nil
+        return true
+    }
+}
+
 /// The colour of a piece of album art, for tinting the card.
 public enum DominantColor {
     /// The average of the pixels weighted by how colourful they are, so a grey border does not win.
