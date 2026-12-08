@@ -72,6 +72,14 @@ _Avoid_: instance, Claude row, project (for the name), thread, conversation (for
 The card in the Files view that lists the user's screenshots, newest first: those in the folder macOS saves them to, and Clipboard captures.
 _Avoid_: screenshot list, screenshot row
 
+**Shelf**:
+The dashed drop well in the Files view that holds files the user dropped onto the Notch (or kept from the Screenshots card).
+_Avoid_: files card, drop zone, file list
+
+**Remove (from the Shelf)**:
+Take a file off the Shelf. The user's file on disk stays where it is, untouched.
+_Avoid_: delete, trash, clear (for a single or selected set)
+
 **Clipboard capture**:
 A screenshot the user saved to the clipboard instead of a file, kept by CatNotch as its own copy so it shows on the Screenshots card like any other.
 _Avoid_: clipboard screenshot, pasted image

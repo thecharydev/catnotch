@@ -14,6 +14,8 @@ struct ShelfEntry: Identifiable {
 @MainActor @Observable
 final class ShelfModel {
     private(set) var entries: [ShelfEntry] = []
+    /// Show All: the Files page gives the whole Notch to the shelf, as a grid.
+    var showAll = false
     private let store: CatNotchStore
 
     init(store: CatNotchStore) {
@@ -28,6 +30,7 @@ final class ShelfModel {
 
     func add(_ urls: [URL]) { store.addToShelf(urls) }
     func remove(_ entry: ShelfEntry) { store.removeFromShelf(path: entry.ref.path) }
+    func remove(_ entries: [ShelfEntry]) { store.removeFromShelf(paths: entries.map(\.id)) }
     func clear() { store.clearShelf() }
 
     /// Follows files that moved since the shelf was last looked at. Cheap, so the Files view calls it each time it shows.

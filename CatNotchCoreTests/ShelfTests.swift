@@ -61,6 +61,15 @@ private struct Disk {
     #expect(data.shelf.map(\.path) == [b.path])
 }
 
+@Test func removeFromShelfPathsTakesAllMatchingItems() throws {
+    let disk = try Disk()
+    let a = try disk.file("a.txt"), b = try disk.file("b.txt"), c = try disk.file("c.txt")
+    var data = StoreData()
+    data.addToShelf([a, b, c])
+    data.removeFromShelf(paths: [a.path, c.path])
+    #expect(data.shelf.map(\.path) == [b.path])
+}
+
 @Test func clearShelfEmptiesIt() throws {
     let disk = try Disk()
     var data = StoreData()
