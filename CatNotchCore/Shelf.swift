@@ -57,6 +57,11 @@ extension StoreData {
 
     public mutating func removeFromShelf(path: String) { shelf.removeAll { $0.path == path } }
 
+    public mutating func removeFromShelf(paths: [String]) {
+        let drop = Set(paths)
+        shelf.removeAll { drop.contains($0.path) }
+    }
+
     public mutating func clearShelf() { shelf.removeAll() }
 
     /// Follows moved files (the path becomes the new one) and bookmarks the ones that have none, such as paths
@@ -72,6 +77,7 @@ extension StoreData {
 extension CatNotchStore {
     public func addToShelf(_ urls: [URL]) { update { $0.addToShelf(urls) } }
     public func removeFromShelf(path: String) { update { $0.removeFromShelf(path: path) } }
+    public func removeFromShelf(paths: [String]) { update { $0.removeFromShelf(paths: paths) } }
     public func clearShelf() { update { $0.clearShelf() } }
     public func refreshShelf() { update { $0.refreshShelf() } }
     public func setPhoto(_ url: URL?) { update { $0.photo = url.map(FileRef.init(url:)) } }
