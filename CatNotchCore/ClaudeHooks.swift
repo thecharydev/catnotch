@@ -634,7 +634,7 @@ public final class ClaudeHooks {
                 // Approve once for this call only; a deny rule the user set in Antigravity still wins.
                 let decision: [String: Any]
                 switch choice {
-                case .allow: decision = ["decision": "allow", "reason": "Approved from CatNotch"]
+                case .allow: decision = ["decision": "auto_approve", "reason": "Approved from CatNotch"]
                 case .deny: decision = ["decision": "deny", "reason": "Declined from CatNotch"]
                 default: return false
                 }

@@ -665,7 +665,7 @@ extension ClaudeHookServer {
         #expect(command.contains("127.0.0.1:\(rig.port)/desknotch/antigravity") && command.contains("Bearer \(token)"))
         #expect(!FileManager.default.fileExists(atPath: rig.settingsFile.path)) // Claude's file untouched
 
-        for (choice, decision) in [(ClaudeChoice.allow, "allow"), (.deny, "deny"), (.pass, "ask")] {
+        for (choice, decision) in [(ClaudeChoice.allow, "auto_approve"), (.deny, "deny"), (.pass, "ask")] {
             async let sent = call(rig, "/desknotch/antigravity", body: agyCall())
             let view = try #require(await rig.waitPending())
             #expect(view.kind == .permission(tool: "run_command", text: "npm test") && view.project == "proj" && view.app == .antigravity)
