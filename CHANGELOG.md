@@ -4,6 +4,19 @@ All notable changes to CatNotch. The format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+## [2.0.10] - 2026-12-09
+
+### Added
+- Multi-select, Cmd-drag into apps, and "Show All" in the file Shelf.
+
+### Changed
+- Update flow UI and release levels, with hook-driven AI usage updates and escalating backoff.
+
+### Fixed
+- Now playing autoplay gap between tracks.
+- Antigravity approval submission using `auto_approve`.
+- Cancelled fetches no longer trigger AI usage backoff.
+
 ## [2.0.9] - 2026-12-05
 
 ### Added
