@@ -1,6 +1,6 @@
 # AGENTS.md
 
-This file provides guidance to Codex (claude.ai/code) when working with code in this repository.
+This file provides guidance to AI coding agents (Claude Code, Codex, Antigravity) when working with code in this repository.
 
 # CatNotch
 
@@ -15,6 +15,9 @@ Needs full Xcode. If `xcodebuild` complains about Command Line Tools, set `DEVEL
 - Test: `xcodebuild test -project CatNotch.xcodeproj -scheme CatNotch -destination 'platform=macOS'` (Swift Testing). One test: `-only-testing:'CatNotchCoreTests/name()'` (the parentheses matter).
 - `scripts/release-native.sh TAG`: stage a Release in `build/release/` (the dry run). `scripts/release-native.check.sh` self-checks it without Xcode.
 - There is no lint script.
+- After every completed task that builds cleanly, rebuild and relaunch CatNotch so the user sees the change:
+  `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer xcodebuild -project CatNotch.xcodeproj -scheme CatNotch -configuration Debug -derivedDataPath build/dd build && (pkill -x CatNotch; open build/dd/Build/Products/Debug/CatNotch.app)`
+  This is a standing request from the user, so it overrides the "do not launch" caution below (the launch re-syncs `~/.claude/settings.json` hooks).
 
 ## Layout
 
@@ -38,13 +41,13 @@ Needs full Xcode. If `xcodebuild` complains about Command Line Tools, set `DEVEL
 - A prompt is skipped when a terminal is in front (the agent's own prompt is already visible). VS Code is never skipped.
 - `build/` is output. Do not edit it.
 - CI runs `xcodebuild test` on a macOS arm64 runner. The app is Apple silicon only, macOS 14 or newer.
-- Release: push a tag equal to `MARKETING_VERSION` with no `v` prefix (`2.0.0`); `release-mac.yml` builds and publishes. The 2.0.0 Release is the Bridge release: it keeps the old `CatNotch-VERSION-universal-mac.zip` and `latest-mac.yml` names so installed 1.0.x apps can update to it. The app is ad hoc signed, not notarized. Keep the bundle ID `com.thecharydev.catnotch` unchanged or updates install as a second app.
+- Release: push a tag equal to `MARKETING_VERSION` with no `v` prefix (`2.0.0`); `release-mac.yml` builds and publishes. Whenever releasing a new version, update the version string in `website/index.html` too (hero version pill and install step). The 2.0.0 Release is the Bridge release: it keeps the old `CatNotch-VERSION-universal-mac.zip` and `latest-mac.yml` names so installed 1.0.x apps can update to it. The app is ad hoc signed, not notarized. Keep the bundle ID `com.thecharydev.catnotch` unchanged or updates install as a second app.
+- Changelog: do not mention website (`website/`) changes in `CHANGELOG.md`.
 - Never touch the real `~/.claude` in tests. Point `CLAUDE_CONFIG_DIR` at a temp folder.
 - Git flow: there is one long lived branch, `main`. There is no `master` and no `dev`.
   - Every change goes on a short branch off `main` (like `fix/something`). Never commit or push straight to `main`.
-  - To ship, raise a pull request from that branch into `main`, then delete the branch.
-  - Always confirm before each step: show the commit message and wait for a yes before `git commit`; wait for a yes before `git push`; wait for a yes before `gh pr create`. Approval for one step does not cover the next.
-  - Do not run `git commit`, `git push` or `gh pr create` unless asked for that exact action (`.agents/rules/no_git_push.md`).
+  - To ship, raise a pull request from that branch into `main`, then delete the branch. Write the PR body with the `pr` skill.
+  - Always confirm before each step using an interactive question/approval tool (`ask_question`, `AskUserQuestion`, or `request_user_input`) so the prompt reaches CatNotch and can be answered from the notch—do not just stop in plain text chat. Show the commit message and ask before `git commit`; ask before `git push`; ask before `gh pr create`. Approval for one step does not cover the next (`.agents/rules/no_git_push.md`).
 
 ## Testing rules
 
