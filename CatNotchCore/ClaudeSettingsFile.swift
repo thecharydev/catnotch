@@ -82,8 +82,13 @@ public enum ClaudeSettingsFile {
     /// Adds our entries (for the live port), or with `add` false removes them. Every other key stays as it was.
     /// Throws `invalid` for a file that is not a JSON object: nothing is written then.
     static func edit(_ file: URL, add: Bool, port: Int, token: String) throws {
+        let file = try settingsTarget(file)
         var text = ""
-        if let data = try? Data(contentsOf: file) { text = String(decoding: data, as: UTF8.self) } else if !add { return } // nothing to remove from no file
+        do {
+            text = String(decoding: try Data(contentsOf: file), as: UTF8.self)
+        } catch let error as CocoaError where error.code == .fileReadNoSuchFile {
+            if !add { return }
+        }
         var root: [String: Any] = [:]
         if !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             guard let object = (try? JSONSerialization.jsonObject(with: Data(text.utf8))) as? [String: Any] else { throw Failure.invalid }
@@ -123,6 +128,27 @@ public enum ClaudeSettingsFile {
             try out.write(to: file, options: .atomic)
         } catch {
             throw Failure.write
+        }
+    }
+
+    /// Resolve the final link explicitly: resolvingSymlinksInPath leaves dangling links unchanged.
+    private static func settingsTarget(_ path: URL) throws -> URL {
+        var file = path
+        var visited: Set<String> = []
+        while true {
+            file = file.deletingLastPathComponent().resolvingSymlinksInPath()
+                .appendingPathComponent(file.lastPathComponent).standardizedFileURL
+            guard visited.insert(file.path).inserted else { throw CocoaError(.fileReadUnknown) }
+            let attributes: [FileAttributeKey: Any]
+            do {
+                attributes = try FileManager.default.attributesOfItem(atPath: file.path)
+            } catch let error as CocoaError where error.code == .fileReadNoSuchFile {
+                return file
+            }
+            guard attributes[.type] as? FileAttributeType == .typeSymbolicLink else { return file }
+            let destination = try FileManager.default.destinationOfSymbolicLink(atPath: file.path)
+            file = destination.hasPrefix("/") ? URL(fileURLWithPath: destination)
+                : file.deletingLastPathComponent().appendingPathComponent(destination)
         }
     }
 }
