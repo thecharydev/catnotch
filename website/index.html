@@ -3,31 +3,33 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <script async src="https://www.googletagmanager.com/gtm.js?id=GTM-W3TSQR2L"></script>
   <script>
     window.dataLayer = window.dataLayer || [];
-    function gtag(){dataLayer.push(arguments);}
-    gtag('js', new Date());
+    window.dataLayer.push({ 'gtm.start': new Date().getTime(), event: 'gtm.js' });
   </script>
+  <script async src="https://www.googletagmanager.com/gtm.js?id=GTM-W3TSQR2L"></script>
   <title>CatNotch — The notch workspace for macOS</title>
-  <meta name="description" content="CatNotch turns your MacBook notch into a quiet workspace: now playing, focus timer with an animated companion, tasks, file shelf, calendar, reminders, and Claude Code / Codex / Antigravity prompts." />
-  <meta name="keywords" content="CatNotch, macOS notch app, MacBook notch workspace, dynamic island macOS, focus timer notch, Claude Code notch, file shelf macOS" />
+  <meta name="description" content="Turn your MacBook notch into a quiet workspace: music, focus timer with an animated companion, tasks, file shelf, calendar, and AI session prompts." />
   <meta name="author" content="Chary" />
   <meta name="robots" content="index, follow" />
   <meta name="theme-color" content="#11111B" />
   <link rel="canonical" href="https://catnotch.pages.dev/" />
 
   <meta property="og:site_name" content="CatNotch" />
+  <meta property="og:locale" content="en_US" />
   <meta property="og:title" content="CatNotch — The notch workspace for macOS" />
   <meta property="og:description" content="Hover your MacBook notch to open music, a focus timer, tasks, a file shelf, AI usage, calendar, and Claude Code / Codex / Antigravity prompts." />
   <meta property="og:type" content="website" />
   <meta property="og:url" content="https://catnotch.pages.dev/" />
-  <meta property="og:image" content="https://catnotch.pages.dev/assets/notch-glance.png" />
+  <meta property="og:image" content="https://catnotch.pages.dev/assets/og-image.png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="CatNotch — The MacBook notch workspace showing Glance view with companion, now playing, and AI usage orbs" />
 
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="CatNotch — The notch workspace for macOS" />
   <meta name="twitter:description" content="Turn your MacBook notch into a quiet workspace for music, focus, tasks, files, calendar, and AI session prompts." />
-  <meta name="twitter:image" content="https://catnotch.pages.dev/assets/notch-glance.png" />
+  <meta name="twitter:image" content="https://catnotch.pages.dev/assets/og-image.png" />
 
   <script type="application/ld+json">
   {
@@ -47,10 +49,18 @@
     "url": "https://catnotch.pages.dev/",
     "downloadUrl": "https://github.com/thecharydev/catnotch/releases/latest/download/CatNotch.dmg",
     "operatingSystem": "macOS 14+",
+    "processorRequirements": "Apple silicon",
     "applicationCategory": "UtilitiesApplication",
     "softwareVersion": "2.0.10",
     "license": "https://opensource.org/licenses/MIT",
     "screenshot": "https://catnotch.pages.dev/assets/notch-glance.png",
+    "featureList": [
+      "Now playing controls and live notch pulse",
+      "Focus timer with animated companion",
+      "Tasks, calendar, and reminders",
+      "Drag-and-drop file shelf and screenshot catcher",
+      "Claude Code, Codex, and Antigravity AI session prompts and usage"
+    ],
     "author": {
       "@type": "Person",
       "name": "Chary",
@@ -73,7 +83,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="styles.css?v=4" />
 </head>
 <body>
   <!-- Simulated macOS Menu Bar + Native-Fidelity CatNotch -->
@@ -86,7 +96,8 @@
       <nav class="top-nav" aria-label="Primary">
         <a href="#views">Views</a>
         <a href="#features">Features</a>
-        <a href="#claude">AI Prompts</a>
+        <a href="ai-notch.html">AI Notch</a>
+        <a href="compare.html">Compare</a>
         <a href="#install">Install</a>
       </nav>
     </div>
@@ -144,7 +155,7 @@
                 <span class="wing-clock-time" id="wingClockTime">10:43</span>
                 <span class="wing-clock-meridiem" id="wingClockMeridiem">AM</span>
               </div>
-              <div class="wing-art is-playing" id="wingArt" aria-hidden="true"></div>
+              <div class="wing-art" id="wingArt" style="background-image: url('assets/art-billa.jpg')" aria-hidden="true"></div>
             </div>
           </div>
 
@@ -196,14 +207,14 @@
 
                     <!-- Tile 2: Now Playing -->
                     <div class="home-tile tile-music" id="tileMusic">
-                      <div class="album-art" id="albumArt" aria-hidden="true"></div>
+                      <div class="album-art has-artwork" id="albumArt" style="background-image: url('assets/art-billa.jpg')" aria-hidden="true"></div>
                       <div class="music-details">
                         <div class="music-header">
                           <div class="music-track-meta">
                             <div class="music-title" id="musicTitle">My Name Is Billa</div>
-                            <div class="music-artist" id="musicArtist">Soundtrack</div>
+                            <div class="music-artist" id="musicArtist">Mani Sharma</div>
                           </div>
-                          <div class="music-eq" id="musicEq" aria-hidden="true">
+                          <div class="music-eq is-paused" id="musicEq" aria-hidden="true">
                             <span></span><span></span><span></span><span></span>
                           </div>
                         </div>
@@ -211,23 +222,23 @@
                           <button type="button" class="media-btn" id="prevTrackBtn" aria-label="Previous track">
                             <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M11 18V6l-8.5 6 8.5 6zm.5-6l8.5 6V6l-8.5 6z"/></svg>
                           </button>
-                          <button type="button" class="media-btn media-play" id="playPauseBtn" aria-label="Pause">
+                          <button type="button" class="media-btn media-play" id="playPauseBtn" aria-label="Play">
                             <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" id="playPauseIcon">
-                              <path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/>
+                              <path d="M8 5v14l11-7z"/>
                             </svg>
                           </button>
                           <button type="button" class="media-btn" id="nextTrackBtn" aria-label="Next track">
                             <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M4 18l8.5-6L4 6v12zm9-12v12l8.5-6L13 6z"/></svg>
                           </button>
                         </div>
-                        <div class="music-scrubber" id="musicScrubber" role="slider" tabindex="0" aria-label="Track progress" aria-valuemin="0" aria-valuemax="211" aria-valuenow="76">
+                        <div class="music-scrubber" id="musicScrubber" role="slider" tabindex="0" aria-label="Track progress" aria-valuemin="0" aria-valuemax="30" aria-valuenow="0">
                           <div class="scrubber-track">
-                            <div class="scrubber-fill" id="scrubberFill" style="width: 36%"></div>
-                            <div class="scrubber-thumb" id="scrubberThumb" style="left: 36%"></div>
+                            <div class="scrubber-fill" id="scrubberFill" style="width: 0%"></div>
+                            <div class="scrubber-thumb" id="scrubberThumb" style="left: 0%"></div>
                           </div>
                           <div class="scrubber-times">
-                            <span id="elapsedTime">1:16</span>
-                            <span id="remainingTime">-2:15</span>
+                            <span id="elapsedTime">0:00</span>
+                            <span id="remainingTime">-0:30</span>
                           </div>
                         </div>
                       </div>
@@ -300,26 +311,32 @@
               <section class="notch-page" data-page="files" role="tabpanel" aria-label="Files">
                 <div class="files-layout" id="filesLayout">
                   <div class="shelf-well" id="shelfWell" aria-label="File shelf dropzone">
-                    <div class="shelf-items" id="shelfItems"></div>
-                    <div class="shelf-clear-col" id="shelfClearCol">
-                      <button type="button" class="shelf-trash-btn" id="shelfClearBtn" title="Clear all" aria-label="Clear the shelf">
-                        <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/></svg>
-                      </button>
-                      <span class="shelf-count" id="shelfCount">4</span>
+                    <div class="ss-header" id="shelfHeader">
+                      <span class="ss-title"></span>
+                      <span class="ss-sel-count" id="shelfSelCount" hidden>0</span>
+                      <div class="ss-actions">
+                        <button type="button" class="ss-icon-btn" id="shelfSelectAllBtn" title="Select all" aria-label="Select all shelf files">
+                          <svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><polyline points="9 12 11 14 15 10"/></svg>
+                        </button>
+                        <button type="button" class="ss-icon-btn" id="shelfRemoveBtn" title="Remove all from the Notch" aria-label="Remove shelf files">
+                          <svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg>
+                        </button>
+                        <button type="button" class="ss-icon-btn" id="shelfExpandBtn" title="Show all" aria-label="Show all shelf files">
+                          <svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
+                        </button>
+                      </div>
                     </div>
+                    <div class="shelf-items" id="shelfItems"></div>
                   </div>
                   <div class="screenshots-card" id="screenshotsCard">
                     <div class="ss-header">
-                      <button type="button" class="ss-icon-btn" id="ssBackBtn" title="Back to the shelf" aria-label="Back to the shelf" hidden>
-                        <svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2.4"><polyline points="15 18 9 12 15 6"/></svg>
-                      </button>
                       <span class="ss-title">SCREENSHOTS</span>
                       <span class="ss-sel-count" id="ssSelCount" hidden>0</span>
                       <div class="ss-actions">
                         <button type="button" class="ss-icon-btn" id="ssSelectAllBtn" title="Select all" aria-label="Select all screenshots">
                           <svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><polyline points="9 12 11 14 15 10"/></svg>
                         </button>
-                        <button type="button" class="ss-icon-btn" id="ssRemoveBtn" title="Remove selected or all" aria-label="Remove screenshots">
+                        <button type="button" class="ss-icon-btn" id="ssRemoveBtn" title="Remove all from the Notch" aria-label="Remove screenshots">
                           <svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg>
                         </button>
                         <button type="button" class="ss-icon-btn" id="ssExpandBtn" title="Show all" aria-label="Show all screenshots">
@@ -397,7 +414,7 @@
       <div class="container hero-inner">
         <div class="hero-copy">
           <p class="version-pill">v2.0.10 · macOS 14+ · Apple silicon · MIT</p>
-          <h1>The notch for macOS.</h1>
+          <h1>The MacBook notch workspace.</h1>
           <p class="lead">
             CatNotch sits at the top centre of your screen as a slim bar. Hover it to open your music, a focus timer with an animated companion, tasks, a shelf for files, AI usage, calendar, reminders, and AI session prompts. Move away, and it folds back out of your way.
           </p>
@@ -423,9 +440,9 @@
 
           <figure class="showcase-frame">
             <div class="showcase-img-wrap">
-              <img src="assets/notch-glance.png" alt="CatNotch Glance view showing the companion, now playing controls, and AI usage orbs" class="showcase-img is-active" data-view-img="glance" />
-              <img src="assets/notch-desk.png" alt="CatNotch Desk view showing the focus timer beside the task list" class="showcase-img" data-view-img="desk" />
-              <img src="assets/notch-shelf.png" alt="CatNotch Shelf view showing dropped files and screenshot catcher" class="showcase-img" data-view-img="shelf" />
+              <img src="assets/notch-glance.png" alt="CatNotch Glance view showing the companion, now playing controls, and AI usage orbs" width="1620" height="444" fetchpriority="high" class="showcase-img is-active" data-view-img="glance" />
+              <img src="assets/notch-desk.png" alt="CatNotch Desk view showing the focus timer beside the task list" width="1508" height="444" loading="lazy" class="showcase-img" data-view-img="desk" />
+              <img src="assets/notch-shelf.png" alt="CatNotch Shelf view showing dropped files and screenshot catcher" width="1348" height="444" loading="lazy" class="showcase-img" data-view-img="shelf" />
             </div>
             <figcaption class="showcase-caption" id="showcaseCaption">
               <strong>Glance:</strong> Your companion with live clock and day wave, now playing with scrubber, and Claude/Codex/Antigravity usage orbs or rings.
@@ -518,7 +535,7 @@
             <li><strong>Safe 60s timeout:</strong> Hovering or typing pauses the countdown; otherwise it returns control cleanly to your agent.</li>
             <li><strong>Live AI Sessions tab:</strong> Track working, compacting, waiting, done, and idle sessions across Claude Code, Codex, and Antigravity.</li>
           </ul>
-          <div class="sim-note">Simulated locally in your browser — no real terminal commands or AI requests are executed.</div>
+          <div class="sim-note">Simulated locally in your browser — no real terminal commands or AI requests are executed. <a href="ai-notch.html">Read the full AI Notch guide →</a></div>
         </div>
 
         <div class="claude-demo-panel" aria-label="Interactive AI permission and Peek mode demonstration">
@@ -605,19 +622,61 @@
         </div>
       </div>
     </section>
+
+    <!-- FAQ -->
+    <section class="section section-alt" id="faq">
+      <div class="container">
+        <div class="section-head">
+          <h2>Frequently asked questions</h2>
+          <p>Quick answers about CatNotch (Cat Notch) on MacBook, external displays, AI coding agents, and open-source licensing.</p>
+        </div>
+
+        <div class="faq-list">
+          <article class="faq-item">
+            <h3>What is CatNotch?</h3>
+            <p>CatNotch (often searched as Cat Notch) is a free, open-source Dynamic Island style workspace for the macOS notch. It turns the area around your MacBook camera notch into a quiet bar for music, a focus timer, tasks, a file shelf, calendar, reminders, and AI coding prompts.</p>
+          </article>
+
+          <article class="faq-item">
+            <h3>Does CatNotch work on Macs without a notch?</h3>
+            <p>Yes. On a MacBook Pro or MacBook Air with a hardware notch, CatNotch wraps the physical cutout. On external monitors or older Macs without a notch, it displays a slim floating pill at the top center of the screen.</p>
+          </article>
+
+          <article class="faq-item">
+            <h3>How does Claude Notch / AI Prompts work?</h3>
+            <p>CatNotch listens on a local hook port for Claude Code, Codex, and Antigravity. When an agent asks a question or needs command approval, the notch peeks open so you can approve or reply without switching windows. <a href="ai-notch.html">See how AI Notch works</a>.</p>
+          </article>
+
+          <article class="faq-item">
+            <h3>How is CatNotch different from Boring Notch, NotchNook, or Alcove?</h3>
+            <p>CatNotch is 100% free under the MIT license, built in pure native Swift/SwiftUI with zero third-party packages, and is the only Mac notch workspace with built-in Claude Code, Codex, and Antigravity session prompts and usage orbs. <a href="compare.html">View the full comparison</a>.</p>
+          </article>
+
+          <article class="faq-item">
+            <h3>Is CatNotch free and open source?</h3>
+            <p>Yes. CatNotch is completely free with no subscription, license key, or telemetry, and its full Swift source code is published on GitHub under the MIT license.</p>
+          </article>
+
+          <article class="faq-item">
+            <h3>Why does macOS say "CatNotch" Not Opened?</h3>
+            <p>Because the app is ad-hoc signed without a paid Apple Developer ID, Gatekeeper shows a first-open prompt. Click <strong>Done</strong>, then use <strong>System Settings → Privacy and Security → Open Anyway</strong> or run <code>xattr -cr /Applications/CatNotch.app</code> once.</p>
+          </article>
+        </div>
+      </div>
+    </section>
   </main>
 
   <footer class="site-footer">
     <div class="container footer-inner">
       <div class="footer-credits">
         <p>Built on <a href="https://github.com/yashsrivasta7a/deskNotch" target="_blank" rel="noopener">DeskNotch</a> by Yash Srivastava · Developed by <a href="https://github.com/thecharydev" target="_blank" rel="noopener">Chary</a></p>
-        <p>Themes use the <a href="https://github.com/catppuccin/catppuccin" target="_blank" rel="noopener">Catppuccin</a> palette (MIT)</p>
+        <p>Themes use the <a href="https://github.com/catppuccin/catppuccin" target="_blank" rel="noopener">Catppuccin</a> palette (MIT) · <a href="ai-notch.html">Claude &amp; AI Notch</a> · <a href="compare.html">Compare Mac Notch Apps</a></p>
       </div>
       <p class="footer-meta">MIT License · <code>com.thecharydev.catnotch</code></p>
     </div>
   </footer>
 
-  <script src="notch-sim.js" defer></script>
-  <script src="app.js" defer></script>
+  <script src="notch-sim.js?v=4" defer></script>
+  <script src="app.js?v=4" defer></script>
 </body>
 </html>
