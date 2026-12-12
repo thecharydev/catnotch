@@ -118,7 +118,9 @@ final class NotchController {
 
     /// Arrows and Esc for whichever Notch has the keyboard. Anything with Command or Control is not ours.
     private func keyDown(code: Int, flags: NSEvent.ModifierFlags) -> Bool {
-        guard let panel = panels.values.first(where: \.isKey), flags.isDisjoint(with: [.command, .control]) else { return false }
+        guard let panel = panels.values.first(where: \.isKey) else { return false }
+        let allowCommandEscape = code == kVK_Escape && panel.isDraggingHomeTile && !flags.contains(.control)
+        guard flags.isDisjoint(with: [.command, .control]) || allowCommandEscape else { return false }
         let key: NotchKey
         switch code {
         case kVK_LeftArrow: key = .left
@@ -145,6 +147,7 @@ final class NotchController {
         for id in targets {
             if let panel = panels[id] { panel.reposition() } else { let panel = NotchPanel(displayID: id, data: store.data, focus: focus, tasks: tasks, nowPlaying: nowPlaying, agenda: agenda, shelf: shelf, screenshots: screenshots, system: system, usage: usage, claude: claude, update: update)
                 panel.onKeysChanged = { [weak self] in self?.syncHoverKeys() }
+                panel.onHomeOrderChanged = { [weak self] order in self?.store.update { $0.homeOrder = order } }
                 panels[id] = panel
             }
         }

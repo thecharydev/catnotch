@@ -57,6 +57,7 @@ final class NotchPanel {
     private var resizedAt = Date.distantPast
     /// Told when whether this Notch wants the bare arrow keys may have changed (see `wantsHoverKeys`).
     var onKeysChanged: () -> Void = {}
+    var onHomeOrderChanged: (([HomeTile]) -> Void)?
 
     init(displayID: UInt32, data: StoreData, focus: FocusModel, tasks: TaskModel, nowPlaying: NowPlayingModel, agenda: AgendaModel, shelf: ShelfModel, screenshots: ScreenshotModel, system: SystemModel, usage: UsageModel, claude: ClaudeModel, update: UpdateModel) {
         self.displayID = displayID
@@ -76,6 +77,7 @@ final class NotchPanel {
         view.onPointer = { [weak self] in self?.update() }
         model.resized = { [weak self] in self?.resized() }
         model.onLock = { [weak self] in self?.update() }
+        model.onHomeOrderChanged = { [weak self] order in self?.onHomeOrderChanged?(order) }
         panel.contentView = view
         apply(data)
         reposition()
@@ -174,6 +176,7 @@ final class NotchPanel {
         if model.showAvatar != data.showAvatar { model.showAvatar = data.showAvatar }
         if model.showMusic != data.showMusic { model.showMusic = data.showMusic }
         if model.showBluetooth != data.showBluetooth { model.showBluetooth = data.showBluetooth }
+        if model.homeOrder != data.homeOrder { model.homeOrder = data.homeOrder }
         if model.pagesOff != data.pagesOff {
             model.pagesOff = data.pagesOff
             if data.pagesOff.contains(model.page) { model.page = .home } // the page it was on is gone
@@ -189,24 +192,30 @@ final class NotchPanel {
         var inside = model.hover.isOpen(cursor: cursor, in: screen.frame, wasOpen: model.isOpen, dragging: fileDrag)
         let near = inside
         if model.isOpen {
-            // Past the reach it lets go by intent, as Electron does: heading away closes it, a pointer that stops there closes it
-            // after a beat, and heading back (or a page resizing under a still pointer) keeps it.
-            let settling = Date().timeIntervalSince(resizedAt) < LeaveIntent.settle
-            switch leave.step(distance: model.hover.distance(from: cursor, in: screen.frame), settling: settling) {
-            case .stay: leaveTimer?.cancel(); inside = true
-            case .close: leaveTimer?.cancel()
-            case .keep: inside = true
-            case .wait:
-                inside = true
+            // An active Home tile drag keeps the Notch open until mouse-up.
+            if model.draggingHomeTile != nil {
                 leaveTimer?.cancel()
-                leaveTimer = Task { [weak self] in
-                    try? await Task.sleep(for: .seconds(LeaveIntent.still))
-                    guard !Task.isCancelled, let self else { return }
-                    leaveExpired = true
-                    update()
+                inside = true
+            } else {
+                // Past the reach it lets go by intent, as Electron does: heading away closes it, a pointer that stops there closes it
+                // after a beat, and heading back (or a page resizing under a still pointer) keeps it.
+                let settling = Date().timeIntervalSince(resizedAt) < LeaveIntent.settle
+                switch leave.step(distance: model.hover.distance(from: cursor, in: screen.frame), settling: settling) {
+                case .stay: leaveTimer?.cancel(); inside = true
+                case .close: leaveTimer?.cancel()
+                case .keep: inside = true
+                case .wait:
+                    inside = true
+                    leaveTimer?.cancel()
+                    leaveTimer = Task { [weak self] in
+                        try? await Task.sleep(for: .seconds(LeaveIntent.still))
+                        guard !Task.isCancelled, let self else { return }
+                        leaveExpired = true
+                        update()
+                    }
                 }
+                if leaveExpired && !near { inside = false }
             }
-            if leaveExpired && !near { inside = false }
         } else {
             leave.reset()
             leaveTimer?.cancel()
@@ -242,6 +251,7 @@ final class NotchPanel {
     /// Open by hover, without the keyboard: the keys are still the app in front's, so the controller takes the bare
     /// arrows as hot keys for as long as this holds. Once the panel is key (a click, the shortcut) the key monitor has them.
     var wantsHoverKeys: Bool { model.isOpen && !model.peek && !panel.isKeyWindow }
+    var isDraggingHomeTile: Bool { model.draggingHomeTile != nil }
     func holds(_ point: CGPoint) -> Bool { screen?.frame.contains(point) ?? false }
     /// A field is being typed in: the keys are the field's, except Esc.
     private var typing: Bool { panel.firstResponder is NSText }
@@ -276,6 +286,10 @@ final class NotchPanel {
     /// Routes a key to what it means on the current page. False means it is not ours and goes on to its owner.
     func handle(key: NotchKey, option: Bool) -> Bool {
         guard model.isOpen, !model.peek else { return false }
+        if key == .escape, model.draggingHomeTile != nil, let cancel = model.cancelHomeTileDrag {
+            cancel()
+            return true
+        }
         if typing && key != .escape { return false }
         switch NotchKeys.action(for: key, option: option, page: model.page, daySelected: model.calendarDay != nil) {
         case nil: return false

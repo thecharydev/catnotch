@@ -38,6 +38,8 @@
 		B00000000000000000000066 /* Shelf.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000066 /* Shelf.swift */; };
 		B00000000000000000000022 /* NotchSize.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000022 /* NotchSize.swift */; };
 		B000000000000000000000F1 /* NotchLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = A000000000000000000000F1 /* NotchLayout.swift */; };
+		B00000000000000000000240 /* HomeTiles.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000240 /* HomeTiles.swift */; };
+		B00000000000000000000241 /* HomeTilesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000241 /* HomeTilesTests.swift */; };
 		B00000000000000000000023 /* ForegroundState.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000023 /* ForegroundState.swift */; };
 		B00000000000000000000024 /* DisplaySelectionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000024 /* DisplaySelectionTests.swift */; };
 		B00000000000000000000051 /* NotchLookTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000051 /* NotchLookTests.swift */; };
@@ -126,6 +128,8 @@
 		A00000000000000000000062 /* Agenda.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Agenda.swift; sourceTree = "<group>"; };
 		A00000000000000000000022 /* NotchSize.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotchSize.swift; sourceTree = "<group>"; };
 		A000000000000000000000F1 /* NotchLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotchLayout.swift; sourceTree = "<group>"; };
+		A00000000000000000000240 /* HomeTiles.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeTiles.swift; sourceTree = "<group>"; };
+		A00000000000000000000241 /* HomeTilesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeTilesTests.swift; sourceTree = "<group>"; };
 		A00000000000000000000023 /* ForegroundState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ForegroundState.swift; sourceTree = "<group>"; };
 		A00000000000000000000024 /* DisplaySelectionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DisplaySelectionTests.swift; sourceTree = "<group>"; };
 		A00000000000000000000051 /* NotchLookTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotchLookTests.swift; sourceTree = "<group>"; };
@@ -275,6 +279,7 @@
 				A00000000000000000000066 /* Shelf.swift */,
 				A00000000000000000000022 /* NotchSize.swift */,
 				A000000000000000000000F1 /* NotchLayout.swift */,
+				A00000000000000000000240 /* HomeTiles.swift */,
 				A00000000000000000000021 /* DisplaySelection.swift */,
 				A00000000000000000000002 /* CatNotchCore.swift */,
 				A00000000000000000000008 /* NotchHover.swift */,
@@ -303,6 +308,7 @@
 				A00000000000000000000068 /* ShelfTests.swift */,
 				A00000000000000000000025 /* NotchSizeTests.swift */,
 				A000000000000000000000F2 /* NotchLayoutTests.swift */,
+				A00000000000000000000241 /* HomeTilesTests.swift */,
 				A00000000000000000000024 /* DisplaySelectionTests.swift */,
 				A00000000000000000000003 /* CatNotchCoreTests.swift */,
 				A00000000000000000000009 /* NotchHoverTests.swift */,
@@ -498,6 +504,7 @@
 				B00000000000000000000066 /* Shelf.swift in Sources */,
 				B00000000000000000000022 /* NotchSize.swift in Sources */,
 				B000000000000000000000F1 /* NotchLayout.swift in Sources */,
+				B00000000000000000000240 /* HomeTiles.swift in Sources */,
 				B00000000000000000000021 /* DisplaySelection.swift in Sources */,
 				B00000000000000000000002 /* CatNotchCore.swift in Sources */,
 				B00000000000000000000007 /* NotchHover.swift in Sources */,
@@ -526,6 +533,7 @@
 				B00000000000000000000068 /* ShelfTests.swift in Sources */,
 				B00000000000000000000025 /* NotchSizeTests.swift in Sources */,
 				B000000000000000000000F2 /* NotchLayoutTests.swift in Sources */,
+				B00000000000000000000241 /* HomeTilesTests.swift in Sources */,
 				B00000000000000000000024 /* DisplaySelectionTests.swift in Sources */,
 				B00000000000000000000003 /* CatNotchCoreTests.swift in Sources */,
 				B00000000000000000000008 /* NotchHoverTests.swift in Sources */,
