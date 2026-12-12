@@ -234,6 +234,109 @@ extension ClaudeHookServer {
         #expect(!FileManager.default.fileExists(atPath: rig.settingsFile.path + ".deskNotch.bak"))
     }
 
+    @Test(arguments: [true, false])
+    func unreadableSettingsAreNotReplaced(add: Bool) throws {
+        let rig = try Rig()
+        defer { rig.finish() }
+        let original = Data(#"{"model":"keep-this"}"#.utf8)
+        try original.write(to: rig.settingsFile)
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: rig.settingsFile.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: rig.settingsFile.path) }
+
+        #expect(throws: (any Error).self) {
+            try ClaudeSettingsFile.edit(rig.settingsFile, add: add, port: 12345, token: token)
+        }
+
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: rig.settingsFile.path)
+        #expect(try Data(contentsOf: rig.settingsFile) == original)
+        #expect(!FileManager.default.fileExists(atPath: rig.settingsFile.path + ".deskNotch.bak"))
+    }
+
+    @Test(arguments: [true, false])
+    func settingsSymlinkSurvivesAddingAndRemovingHooks(relative: Bool) throws {
+        let rig = try Rig()
+        defer { rig.finish() }
+        let target = rig.root.appendingPathComponent("dotfiles/claude.json")
+        try FileManager.default.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let original = try JSONSerialization.data(withJSONObject: foreign)
+        try original.write(to: target)
+        let destination = relative ? "../dotfiles/claude.json" : target.path
+        try FileManager.default.createSymbolicLink(atPath: rig.settingsFile.path, withDestinationPath: destination)
+
+        try ClaudeSettingsFile.edit(rig.settingsFile, add: true, port: 12345, token: token)
+        #expect(try FileManager.default.destinationOfSymbolicLink(atPath: rig.settingsFile.path) == destination)
+        #expect(!ours(rig.read()).isEmpty)
+        #expect(try Data(contentsOf: URL(fileURLWithPath: target.path + ".deskNotch.bak")) == original)
+
+        try ClaudeSettingsFile.edit(rig.settingsFile, add: false, port: 12345, token: token)
+        #expect(try FileManager.default.destinationOfSymbolicLink(atPath: rig.settingsFile.path) == destination)
+        #expect(same(rig.read(), foreign))
+    }
+
+    @Test func danglingSettingsSymlinkCreatesItsTarget() throws {
+        let rig = try Rig()
+        defer { rig.finish() }
+        let destination = "../dotfiles/new/settings.json"
+        let target = rig.root.appendingPathComponent("dotfiles/new/settings.json")
+        try FileManager.default.createSymbolicLink(atPath: rig.settingsFile.path, withDestinationPath: destination)
+
+        try ClaudeSettingsFile.edit(rig.settingsFile, add: false, port: 12345, token: token)
+        #expect(try FileManager.default.destinationOfSymbolicLink(atPath: rig.settingsFile.path) == destination)
+        #expect(!FileManager.default.fileExists(atPath: target.path))
+
+        try ClaudeSettingsFile.edit(rig.settingsFile, add: true, port: 12345, token: token)
+        #expect(try FileManager.default.destinationOfSymbolicLink(atPath: rig.settingsFile.path) == destination)
+        #expect(FileManager.default.fileExists(atPath: target.path))
+        #expect(!ours(rig.read()).isEmpty)
+    }
+
+    @Test func settingsSymlinkChainWritesOnlyTheFinalTarget() throws {
+        let rig = try Rig()
+        defer { rig.finish() }
+        let target = rig.root.appendingPathComponent("dotfiles/claude.json")
+        let intermediate = rig.root.appendingPathComponent("aliases/claude.json")
+        for directory in [target.deletingLastPathComponent(), intermediate.deletingLastPathComponent()] {
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        }
+        try JSONSerialization.data(withJSONObject: foreign).write(to: target)
+        try FileManager.default.createSymbolicLink(atPath: intermediate.path, withDestinationPath: "../dotfiles/claude.json")
+        try FileManager.default.createSymbolicLink(atPath: rig.settingsFile.path, withDestinationPath: "../aliases/claude.json")
+
+        try ClaudeSettingsFile.edit(rig.settingsFile, add: true, port: 12345, token: token)
+        #expect(try FileManager.default.destinationOfSymbolicLink(atPath: rig.settingsFile.path) == "../aliases/claude.json")
+        #expect(try FileManager.default.destinationOfSymbolicLink(atPath: intermediate.path) == "../dotfiles/claude.json")
+        #expect(!ours(rig.read()).isEmpty)
+    }
+
+    @Test func relativeSettingsLinkUsesTheRealParentDirectory() throws {
+        let rig = try Rig()
+        defer { rig.finish() }
+        let directory = rig.root.appendingPathComponent("actual/config")
+        let target = rig.root.appendingPathComponent("actual/dotfiles/claude.json")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try JSONSerialization.data(withJSONObject: foreign).write(to: target)
+        try FileManager.default.removeItem(at: rig.claudeDir)
+        try FileManager.default.createSymbolicLink(atPath: rig.claudeDir.path, withDestinationPath: directory.path)
+        try FileManager.default.createSymbolicLink(atPath: rig.settingsFile.path, withDestinationPath: "../dotfiles/claude.json")
+
+        try ClaudeSettingsFile.edit(rig.settingsFile, add: true, port: 12345, token: token)
+        #expect(try FileManager.default.destinationOfSymbolicLink(atPath: rig.settingsFile.path) == "../dotfiles/claude.json")
+        #expect(!ours(rig.read()).isEmpty)
+        #expect(try FileManager.default.destinationOfSymbolicLink(atPath: rig.claudeDir.path) == directory.path)
+    }
+
+    @Test func settingsSymlinkLoopIsNotReplaced() throws {
+        let rig = try Rig()
+        defer { rig.finish() }
+        try FileManager.default.createSymbolicLink(atPath: rig.settingsFile.path, withDestinationPath: "settings.json")
+
+        #expect(throws: (any Error).self) {
+            try ClaudeSettingsFile.edit(rig.settingsFile, add: true, port: 12345, token: token)
+        }
+        #expect(try FileManager.default.destinationOfSymbolicLink(atPath: rig.settingsFile.path) == "settings.json")
+    }
+
     @Test func theFirstBackupIsWrittenOnceAndNeverOverwritten() async throws {
         let rig = try Rig()
         defer { rig.finish() }
