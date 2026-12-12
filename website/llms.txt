@@ -1,0 +1,28 @@
+# CatNotch
+
+> CatNotch (Cat Notch) is a free, open-source (MIT) native Swift/SwiftUI macOS utility that turns your MacBook notch into a quiet Dynamic Island workspace for music, a focus timer with an animated companion, tasks, a file shelf, AI usage, calendar, reminders, and Claude Code / Codex / Antigravity session prompts.
+
+## Features
+
+- **Now Playing**: Album art, playback controls, scrubber, and ambient glow in the notch bar.
+- **Focus Timer & Tasks**: Countdown ring in the closed bar plus a Desk view with tasks and an animated companion (Ghost, Catppuccin cat, Claude Code, Cat, Blob).
+- **File Shelf & Screenshot Catcher**: Drag-and-drop shelf with recent screenshots and clipboard captures.
+- **Calendar & Reminders**: Month grid, Today & Tomorrow events, one-click meeting Join, and read-only Reminders.
+- **AI Usage & Session Prompts**: Rotating usage orbs/rings and Peek-mode approval/question strips for Claude Code, Codex, and Antigravity.
+- **Three Appearance Modes**: Black, Transparent (Catppuccin Mocha), and Glass.
+
+## System Requirements
+
+- macOS 14 (Sonoma) or newer
+- Apple silicon (M-series Macs; older 1.0.x Intel builds are available on GitHub Releases)
+- License: MIT
+
+## Links
+
+- [Home & Interactive Notch Demo](https://catnotch.pages.dev/): Product overview, live browser notch simulator, FAQ, and install guide.
+- [Claude Notch & AI Prompts](https://catnotch.pages.dev/ai-notch.html): Guide to Claude Code, Codex, and Antigravity prompts and usage orbs in the notch.
+- [Compare Mac Notch Apps](https://catnotch.pages.dev/compare.html): Feature comparison against Boring Notch, NotchNook, and Alcove.
+- [Download Latest Release (CatNotch.dmg)](https://github.com/thecharydev/catnotch/releases/latest/download/CatNotch.dmg): Direct macOS Apple silicon disk image download.
+- [GitHub Repository](https://github.com/thecharydev/catnotch): Source code, issue tracker, changelog, and privacy details.
+- [Changelog](https://github.com/thecharydev/catnotch/blob/main/CHANGELOG.md): Release history and version notes.
+- [Privacy Policy](https://github.com/thecharydev/catnotch/blob/main/PRIVACY.md): Local-first data handling details.

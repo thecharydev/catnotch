@@ -330,26 +330,32 @@
   const TRACKS = [
     {
       title: 'My Name Is Billa',
-      artist: 'Soundtrack',
-      duration: 211,
-      elapsed: 76,
+      artist: 'Mani Sharma',
+      duration: 30,
+      elapsed: 0,
       tint: '#cba6f7',
+      artwork: 'assets/art-billa.jpg',
+      audio: 'assets/audio-billa.mp3',
       gradient: 'linear-gradient(135deg, #cba6f7 0%, #f5c2e7 45%, #313244 100%)'
     },
     {
-      title: 'Midnight Mocha',
-      artist: 'Catppuccin Lo-Fi',
-      duration: 184,
-      elapsed: 42,
+      title: 'Midnight City',
+      artist: 'M83',
+      duration: 30,
+      elapsed: 0,
       tint: '#89b4fa',
+      artwork: 'assets/art-midnight-city.jpg',
+      audio: 'assets/audio-midnight-city.mp3',
       gradient: 'linear-gradient(135deg, #89b4fa 0%, #74c7ec 50%, #1e1e2e 100%)'
     },
     {
-      title: 'Quiet Workspace',
-      artist: 'Focus Sessions',
-      duration: 245,
-      elapsed: 118,
+      title: 'Cornfield Chase',
+      artist: 'Hans Zimmer',
+      duration: 30,
+      elapsed: 0,
       tint: '#a6e3a1',
+      artwork: 'assets/art-cornfield-chase.jpg',
+      audio: 'assets/audio-cornfield-chase.mp3',
       gradient: 'linear-gradient(135deg, #a6e3a1 0%, #94e2d5 50%, #181825 100%)'
     }
   ];

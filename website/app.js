@@ -38,7 +38,7 @@
     usageMode: 'orbs', // 'orbs' | 'rings'
     hoveredRingKey: null,
     trackIndex: 0,
-    isPlaying: true,
+    isPlaying: false,
     trackElapsed: TRACKS[0].elapsed,
     focus: {
       phase: 'idle', // 'idle' | 'running' | 'paused'
@@ -57,6 +57,8 @@
     selectedDate: null,
     events: Sim.buildInitialEvents(),
     shelf: Sim.INITIAL_SHELF.map((f) => ({ ...f })),
+    selectedShelf: new Set(),
+    showAllShelf: false,
     screenshots: Sim.INITIAL_SCREENSHOTS.map((s) => ({ ...s })),
     selectedShots: new Set(),
     showAllShots: false,
@@ -147,12 +149,13 @@
     // Files
     filesLayout: document.getElementById('filesLayout'),
     shelfWell: document.getElementById('shelfWell'),
+    shelfHeader: document.getElementById('shelfHeader'),
+    shelfSelCount: document.getElementById('shelfSelCount'),
+    shelfSelectAllBtn: document.getElementById('shelfSelectAllBtn'),
+    shelfRemoveBtn: document.getElementById('shelfRemoveBtn'),
+    shelfExpandBtn: document.getElementById('shelfExpandBtn'),
     shelfItems: document.getElementById('shelfItems'),
-    shelfClearCol: document.getElementById('shelfClearCol'),
-    shelfClearBtn: document.getElementById('shelfClearBtn'),
-    shelfCount: document.getElementById('shelfCount'),
     screenshotsCard: document.getElementById('screenshotsCard'),
-    ssBackBtn: document.getElementById('ssBackBtn'),
     ssSelCount: document.getElementById('ssSelCount'),
     ssSelectAllBtn: document.getElementById('ssSelectAllBtn'),
     ssRemoveBtn: document.getElementById('ssRemoveBtn'),
@@ -234,7 +237,7 @@
           break;
         case 'files':
           contentW = LAYOUT.filesWidth - 2 * LAYOUT.side;
-          contentH = state.showAllShots ? LAYOUT.screenshotsHeight : LAYOUT.tile;
+          contentH = (state.showAllShots || state.showAllShelf) ? LAYOUT.screenshotsHeight : LAYOUT.tile;
           break;
         case 'claude': {
           const rows = Math.max(1, Math.min(state.aiSessions.length, LAYOUT.claudeRowsMax));
@@ -641,9 +644,16 @@
 
     if (el.musicTitle) el.musicTitle.textContent = track.title;
     if (el.musicArtist) el.musicArtist.textContent = track.artist;
-    if (el.albumArt) el.albumArt.style.background = track.gradient;
+    if (el.albumArt) {
+      el.albumArt.style.backgroundImage = track.artwork ? `url('${track.artwork}')` : track.gradient;
+      el.albumArt.style.backgroundSize = 'cover';
+      el.albumArt.style.backgroundPosition = 'center';
+      el.albumArt.classList.toggle('has-artwork', Boolean(track.artwork));
+    }
     if (el.wingArt) {
-      el.wingArt.style.background = track.gradient;
+      el.wingArt.style.backgroundImage = track.artwork ? `url('${track.artwork}')` : track.gradient;
+      el.wingArt.style.backgroundSize = 'cover';
+      el.wingArt.style.backgroundPosition = 'center';
       el.wingArt.classList.toggle('is-playing', state.isPlaying);
     }
     if (el.musicEq) el.musicEq.classList.toggle('is-paused', !state.isPlaying);
@@ -664,15 +674,76 @@
     applyStageState();
   }
 
-  el.playPauseBtn?.addEventListener('click', () => {
+  // Audio player for real track playback
+  const audio = new Audio();
+  audio.preload = 'metadata';
+  let loadedTrackIndex = -1;
+
+  function syncAudioSource(resetTime = false) {
+    const track = TRACKS[state.trackIndex];
+    if (!track.audio) return;
+    if (loadedTrackIndex !== state.trackIndex) {
+      audio.src = track.audio;
+      loadedTrackIndex = state.trackIndex;
+    }
+    if (resetTime) {
+      audio.currentTime = 0;
+    }
+  }
+
+  function togglePlayback() {
     state.isPlaying = !state.isPlaying;
+    syncAudioSource(false);
+    if (state.isPlaying) {
+      audio.play().catch(() => {
+        state.isPlaying = false;
+        renderMusic();
+      });
+    } else {
+      audio.pause();
+    }
+    renderMusic();
+  }
+
+  audio.addEventListener('loadedmetadata', () => {
+    if (Number.isFinite(audio.duration) && audio.duration > 0) {
+      TRACKS[state.trackIndex].duration = Math.round(audio.duration);
+      renderMusic();
+    }
+  });
+
+  audio.addEventListener('timeupdate', () => {
+    if (!scrubbing && Number.isFinite(audio.currentTime)) {
+      state.trackElapsed = audio.currentTime;
+      renderMusic();
+    }
+  });
+
+  audio.addEventListener('ended', () => {
+    state.trackIndex = (state.trackIndex + 1) % TRACKS.length;
+    state.trackElapsed = 0;
+    syncAudioSource(true);
+    if (state.isPlaying) {
+      audio.play().catch(() => {
+        state.isPlaying = false;
+        renderMusic();
+      });
+    }
     renderMusic();
   });
+
+  el.playPauseBtn?.addEventListener('click', togglePlayback);
 
   el.prevTrackBtn?.addEventListener('click', () => {
     state.trackIndex = (state.trackIndex - 1 + TRACKS.length) % TRACKS.length;
     state.trackElapsed = 0;
-    state.isPlaying = true;
+    syncAudioSource(true);
+    if (state.isPlaying) {
+      audio.play().catch(() => {
+        state.isPlaying = false;
+        renderMusic();
+      });
+    }
     heroCompanionSim.burst();
     renderMusic();
   });
@@ -680,7 +751,13 @@
   el.nextTrackBtn?.addEventListener('click', () => {
     state.trackIndex = (state.trackIndex + 1) % TRACKS.length;
     state.trackElapsed = 0;
-    state.isPlaying = true;
+    syncAudioSource(true);
+    if (state.isPlaying) {
+      audio.play().catch(() => {
+        state.isPlaying = false;
+        renderMusic();
+      });
+    }
     heroCompanionSim.burst();
     renderMusic();
   });
@@ -694,6 +771,10 @@
     const r = trackEl.getBoundingClientRect();
     const frac = Math.min(1, Math.max(0, (clientX - r.left) / r.width));
     state.trackElapsed = frac * TRACKS[state.trackIndex].duration;
+    syncAudioSource(false);
+    if (audio.readyState >= 1) {
+      audio.currentTime = state.trackElapsed;
+    }
     renderMusic();
   }
 
@@ -1069,40 +1150,76 @@
   // =========================================================
   // FILES (SHELF + SCREENSHOTS + LOCAL DRAG & DROP)
   // =========================================================
+  const EXPAND_SVG = '<svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>';
+  const MINIMIZE_SVG = '<svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2"><polyline points="4 14 10 14 10 20"/><polyline points="20 10 14 10 14 4"/><line x1="14" y1="10" x2="21" y2="3"/><line x1="3" y1="21" x2="10" y2="14"/></svg>';
+
   function renderFiles() {
     if (!el.shelfItems || !el.screenshotsList) return;
+
+    const showShelfHeader = state.showAllShelf || state.shelf.length > 0;
+    if (el.shelfHeader) el.shelfHeader.hidden = !showShelfHeader;
+    if (el.shelfSelCount) {
+      el.shelfSelCount.hidden = state.selectedShelf.size === 0;
+      el.shelfSelCount.textContent = String(state.selectedShelf.size);
+    }
+    if (el.shelfSelectAllBtn) el.shelfSelectAllBtn.hidden = state.shelf.length === 0;
+    if (el.shelfRemoveBtn) {
+      el.shelfRemoveBtn.hidden = state.shelf.length === 0;
+      const removeTip = state.selectedShelf.size === 0 ? 'Remove all from the Notch' : `Remove ${state.selectedShelf.size} from the Notch`;
+      el.shelfRemoveBtn.title = removeTip;
+      el.shelfRemoveBtn.setAttribute('aria-label', removeTip);
+    }
+    if (el.shelfExpandBtn) {
+      el.shelfExpandBtn.innerHTML = state.showAllShelf ? MINIMIZE_SVG : EXPAND_SVG;
+      const expandTip = state.showAllShelf ? 'Minimize' : 'Show all';
+      el.shelfExpandBtn.title = expandTip;
+      el.shelfExpandBtn.setAttribute('aria-label', expandTip);
+    }
 
     if (state.shelf.length === 0) {
       el.shelfItems.innerHTML = '<div class="shelf-empty">Drop files here</div>';
     } else {
       el.shelfItems.innerHTML = state.shelf.map((f) => `
-        <div class="file-tile" data-shelf-id="${f.id}">
+        <div class="file-tile ${state.selectedShelf.has(f.id) ? 'is-selected' : ''}" data-shelf-id="${f.id}">
           <div class="file-thumb" style="${f.thumbUrl ? `background-image:url(${f.thumbUrl})` : `background:${f.gradient}`}">${f.thumbUrl ? '' : f.ext}</div>
           <button type="button" class="file-remove-x" aria-label="Remove ${escapeHtml(f.name)}">✕</button>
           <span class="file-name">${escapeHtml(f.name)}</span>
         </div>
       `).join('');
 
-      el.shelfItems.querySelectorAll('.file-remove-x').forEach((btn) => {
-        btn.addEventListener('click', (e) => {
+      el.shelfItems.querySelectorAll('.file-tile').forEach((tile) => {
+        const id = tile.dataset.shelfId;
+        tile.addEventListener('click', () => {
+          if (state.selectedShelf.has(id)) state.selectedShelf.delete(id);
+          else state.selectedShelf.add(id);
+          renderFiles();
+        });
+        tile.querySelector('.file-remove-x')?.addEventListener('click', (e) => {
           e.stopPropagation();
-          const id = btn.closest('.file-tile').dataset.shelfId;
           state.shelf = state.shelf.filter((x) => x.id !== id);
+          state.selectedShelf.delete(id);
           renderFiles();
         });
       });
     }
 
-    if (el.shelfClearCol) el.shelfClearCol.style.display = state.shelf.length > 1 ? 'flex' : 'none';
-    if (el.shelfCount) el.shelfCount.textContent = String(state.shelf.length);
-
     // Screenshots
-    el.filesLayout?.classList.toggle('is-show-all', state.showAllShots);
-    if (el.ssBackBtn) el.ssBackBtn.hidden = !state.showAllShots;
-    if (el.ssExpandBtn) el.ssExpandBtn.hidden = state.showAllShots;
+    el.filesLayout?.classList.toggle('is-show-all-shots', state.showAllShots);
+    el.filesLayout?.classList.toggle('is-show-all-shelf', state.showAllShelf);
+    if (el.ssExpandBtn) {
+      el.ssExpandBtn.innerHTML = state.showAllShots ? MINIMIZE_SVG : EXPAND_SVG;
+      const expandTip = state.showAllShots ? 'Minimize' : 'Show all';
+      el.ssExpandBtn.title = expandTip;
+      el.ssExpandBtn.setAttribute('aria-label', expandTip);
+    }
     if (el.ssSelCount) {
       el.ssSelCount.hidden = state.selectedShots.size === 0;
       el.ssSelCount.textContent = String(state.selectedShots.size);
+    }
+    if (el.ssRemoveBtn) {
+      const removeTip = state.selectedShots.size === 0 ? 'Remove all from the Notch' : `Remove ${state.selectedShots.size} from the Notch`;
+      el.ssRemoveBtn.title = removeTip;
+      el.ssRemoveBtn.setAttribute('aria-label', removeTip);
     }
 
     if (state.screenshots.length === 0) {
@@ -1133,19 +1250,32 @@
     }
   }
 
-  el.shelfClearBtn?.addEventListener('click', () => {
-    state.shelf = [];
+  el.shelfSelectAllBtn?.addEventListener('click', () => {
+    if (state.selectedShelf.size === state.shelf.length) state.selectedShelf.clear();
+    else state.shelf.forEach((f) => state.selectedShelf.add(f.id));
     renderFiles();
   });
 
-  el.ssBackBtn?.addEventListener('click', () => {
-    state.showAllShots = false;
+  el.shelfRemoveBtn?.addEventListener('click', () => {
+    if (state.selectedShelf.size > 0) {
+      state.shelf = state.shelf.filter((f) => !state.selectedShelf.has(f.id));
+      state.selectedShelf.clear();
+    } else {
+      state.shelf = [];
+    }
+    renderFiles();
+  });
+
+  el.shelfExpandBtn?.addEventListener('click', () => {
+    state.showAllShelf = !state.showAllShelf;
+    if (state.showAllShelf) state.showAllShots = false;
     renderFiles();
     applyStageState();
   });
 
   el.ssExpandBtn?.addEventListener('click', () => {
-    state.showAllShots = true;
+    state.showAllShots = !state.showAllShots;
+    if (state.showAllShots) state.showAllShelf = false;
     renderFiles();
     applyStageState();
   });
@@ -1468,8 +1598,7 @@
     btn.addEventListener('click', () => {
       const act = btn.dataset.bentoAction;
       if (act === 'toggle-music') {
-        state.isPlaying = !state.isPlaying;
-        renderMusic();
+        togglePlayback();
       } else if (act === 'toggle-focus') {
         state.focus.phase = state.focus.phase === 'running' ? 'paused' : 'running';
         renderFocus();
@@ -1591,12 +1720,14 @@
   setInterval(() => {
     if (state.isPlaying && !scrubbing) {
       const track = TRACKS[state.trackIndex];
-      state.trackElapsed += 1;
-      if (state.trackElapsed >= track.duration) {
-        state.trackIndex = (state.trackIndex + 1) % TRACKS.length;
-        state.trackElapsed = 0;
+      if (!track.audio) {
+        state.trackElapsed += 1;
+        if (state.trackElapsed >= track.duration) {
+          state.trackIndex = (state.trackIndex + 1) % TRACKS.length;
+          state.trackElapsed = 0;
+        }
+        renderMusic();
       }
-      renderMusic();
     }
 
     if (state.focus.phase === 'running') {
