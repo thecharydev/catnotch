@@ -5,6 +5,23 @@ public enum Transport: Int, Sendable {
     case play = 0, pause = 1, playPause = 2, next = 4, previous = 5
 }
 
+/// Stops an adapter crash loop while allowing recovery after a healthy run.
+public struct NowPlayingRestartPolicy: Equatable, Sendable {
+    public static let healthyUptime: Duration = .seconds(60)
+    public static let maximumConsecutiveExits = 3
+
+    private var consecutiveExits = 0
+
+    public init() {}
+
+    /// Whether to restart after this run exits. Uptime comes from a monotonic clock.
+    public mutating func shouldRestart(after uptime: Duration) -> Bool {
+        if uptime >= Self.healthyUptime { consecutiveExits = 0 }
+        consecutiveExits += 1
+        return consecutiveExits < Self.maximumConsecutiveExits
+    }
+}
+
 /// What is playing, as the mediaremote-adapter reports it.
 public struct NowPlaying: Equatable, Sendable {
     public var sourceAppId: String

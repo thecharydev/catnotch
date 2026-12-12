@@ -23,7 +23,9 @@ final class NowPlayingModel {
 
     private var stream = NowPlayingStream()
     private var process: Process?
-    private var crashes = 0
+    private var restartPolicy = NowPlayingRestartPolicy()
+    private let clock = ContinuousClock()
+    private var startedAt: ContinuousClock.Instant?
     private var stopped = false
     private var artSource: Data?
 
@@ -31,7 +33,6 @@ final class NowPlayingModel {
     private static let dir = Bundle.main.resourceURL?.appendingPathComponent("mediaremote")
     private static let script = dir?.appendingPathComponent("mediaremote-adapter.pl")
     private static let framework = dir?.appendingPathComponent("MediaRemoteAdapter.framework")
-    private static let maxCrashes = 3
 
     init() {
         // Lives as long as the app; the adapter must not outlive it.
@@ -77,6 +78,7 @@ final class NowPlayingModel {
         p.standardOutput = pipe
         guard (try? p.run()) != nil else { return }
         process = p
+        startedAt = clock.now
         Task {
             // The lines end when the adapter exits, whether it crashed or was stopped.
             do { for try await line in pipe.fileHandleForReading.bytes.lines { feed(line) } } catch {}
@@ -89,8 +91,9 @@ final class NowPlayingModel {
         process = nil
         stream.reset()
         publish()
-        crashes += 1
-        guard !stopped, crashes <= Self.maxCrashes else { return }
+        let uptime = startedAt.map { $0.duration(to: clock.now) } ?? .zero
+        startedAt = nil
+        guard !stopped, restartPolicy.shouldRestart(after: uptime) else { return }
         Task {
             try? await Task.sleep(for: .seconds(1))
             start()

@@ -177,3 +177,47 @@ private let track = #"{"bundleIdentifier":"com.spotify.client","title":"Song","a
     s.feed(line(#"{"durationMicros":null}"#, diff: true))
     #expect(s.current?.fraction(at: at) == 0) // unknown length
 }
+
+@Test func rapidAdapterExitsStopOnTheThirdExit() {
+    var policy = NowPlayingRestartPolicy()
+    let restart1 = policy.shouldRestart(after: .seconds(1))
+    #expect(restart1)
+    let restart2 = policy.shouldRestart(after: .seconds(1))
+    #expect(restart2)
+    let restart3 = policy.shouldRestart(after: .seconds(1))
+    #expect(!restart3)
+    let restart4 = policy.shouldRestart(after: .seconds(1))
+    #expect(!restart4)
+}
+
+@Test func healthyAdapterRunsDoNotExhaustRestarts() {
+    var policy = NowPlayingRestartPolicy()
+    for _ in 0..<10 {
+        let restart = policy.shouldRestart(after: .seconds(86_400))
+        #expect(restart)
+    }
+}
+
+@Test func healthyAdapterRunResetsPriorFailures() {
+    var policy = NowPlayingRestartPolicy()
+    let firstFailure = policy.shouldRestart(after: .seconds(1))
+    #expect(firstFailure)
+    let secondFailure = policy.shouldRestart(after: .seconds(1))
+    #expect(secondFailure)
+    let healthyRun = policy.shouldRestart(after: .seconds(60))
+    #expect(healthyRun)
+    let nextFailure = policy.shouldRestart(after: .seconds(1))
+    #expect(nextFailure)
+    let thirdFailure = policy.shouldRestart(after: .seconds(1))
+    #expect(!thirdFailure)
+}
+
+@Test func adapterRunBelowHealthyThresholdDoesNotResetFailures() {
+    var policy = NowPlayingRestartPolicy()
+    let firstFailure = policy.shouldRestart(after: .zero)
+    #expect(firstFailure)
+    let secondFailure = policy.shouldRestart(after: .seconds(59) + .milliseconds(999))
+    #expect(secondFailure)
+    let thirdFailure = policy.shouldRestart(after: .seconds(59) + .milliseconds(999))
+    #expect(!thirdFailure)
+}
