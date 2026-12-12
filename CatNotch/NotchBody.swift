@@ -37,6 +37,10 @@ final class NotchModel {
     var showAvatar = true
     var showMusic = true
     var showBluetooth = true
+    var homeOrder = HomeTile.defaultOrder
+    var draggingHomeTile: HomeTile?
+    var cancelHomeTileDrag: (() -> Void)?
+    var onHomeOrderChanged: (([HomeTile]) -> Void)?
     /// How wide each side of the closed Notch is on a hardware notch; follows what the closed Notch shows.
     var wing = NotchSize.wing
     var closedCompanion = true
@@ -493,6 +497,212 @@ private struct NowPlayingCard: View {
     }
 }
 
+/// The Home row of reorderable tiles (`Companion`, `Now Playing`, `AI Usage`), or the fallback clock when all three are hidden.
+private struct HomeTilesRow: View {
+    var model: NotchModel
+    var focus: FocusModel
+    var tasks: TaskModel
+    var nowPlaying: NowPlayingModel
+    var system: SystemModel
+    var usage: UsageModel
+    var nextEvent: AgendaEvent?
+
+    @State private var commandHeld = NSEvent.modifierFlags.contains(.command)
+    @State private var hoveredTile: HomeTile?
+    @State private var draggingTile: HomeTile?
+    @State private var dragOffset: CGFloat = 0
+    @State private var dragStartMinX: CGFloat = 0
+    @State private var preDragOrder: [HomeTile]?
+    @State private var dragCancelled = false
+    @State private var monitors: [Any] = []
+
+    private static let rowSpace = "homeRow"
+    private static let swapSpring = Animation.spring(response: 0.25, dampingFraction: 0.82)
+
+    static func visibleSet(model: NotchModel, nowPlaying: NowPlayingModel, usage: UsageModel) -> Set<HomeTile> {
+        var set = Set<HomeTile>()
+        if model.showAvatar { set.insert(.companion) }
+        if model.showMusic && nowPlaying.hasTrack { set.insert(.music) }
+        if usage.available { set.insert(.usage) }
+        return set
+    }
+
+    static func tileWidth(_ tile: HomeTile, model: NotchModel, usage: UsageModel) -> CGFloat {
+        switch tile {
+        case .companion: model.dayOpen ? NotchLayout.companionDayWidth : NotchLayout.companionWidth
+        case .music: NotchLayout.musicWidth
+        case .usage: UsageTile.width(usage)
+        }
+    }
+
+    private var visibleSet: Set<HomeTile> {
+        Self.visibleSet(model: model, nowPlaying: nowPlaying, usage: usage)
+    }
+
+    private func tileWidth(_ tile: HomeTile) -> CGFloat {
+        Self.tileWidth(tile, model: model, usage: usage)
+    }
+
+    @ViewBuilder
+    private func tileView(_ tile: HomeTile) -> some View {
+        switch tile {
+        case .companion: CompanionTile(model: model, focus: focus, tasks: tasks, nowPlaying: nowPlaying, system: system)
+        case .music: NowPlayingCard(nowPlaying: nowPlaying) // playing or paused; gone when stopped or stale
+        case .usage: UsageTile(usage: usage, room: .infinity) // the Notch is as wide as its tiles
+        }
+    }
+
+    private func dragGesture(for tile: HomeTile) -> some Gesture {
+        DragGesture(minimumDistance: 4, coordinateSpace: .named(Self.rowSpace))
+            .onChanged { value in
+                guard !dragCancelled else { return }
+                let visible = visibleSet
+                let currentVisible = HomeTileOrder.visible(in: model.homeOrder, visible: visible)
+                let currentTiles: [(tile: HomeTile, width: CGFloat)] = currentVisible.map { ($0, tileWidth($0)) }
+                guard let currentIndex = currentVisible.firstIndex(of: tile) else { return }
+
+                if draggingTile == nil {
+                    guard NSEvent.modifierFlags.contains(.command) else { return }
+                    draggingTile = tile
+                    model.draggingHomeTile = tile
+                    preDragOrder = model.homeOrder
+                    dragStartMinX = HomeTileDrag.baseMinX(tiles: currentTiles, index: currentIndex, gap: NotchLayout.gap)
+                }
+                guard draggingTile == tile else { return }
+                let step = HomeTileDrag.step(
+                    tiles: currentTiles,
+                    dragging: tile,
+                    startMinX: dragStartMinX,
+                    translation: value.translation.width,
+                    gap: NotchLayout.gap
+                )
+                if step.targetIndex != currentIndex {
+                    withAnimation(Self.swapSpring) {
+                        model.homeOrder = HomeTileOrder.move(model.homeOrder, tile: tile, toVisibleIndex: step.targetIndex, visible: visible)
+                        dragOffset = step.offset
+                    }
+                } else {
+                    dragOffset = step.offset
+                }
+            }
+            .onEnded { _ in
+                if dragCancelled {
+                    dragCancelled = false
+                    return
+                }
+                guard draggingTile == tile else { return }
+                finishDrag(restore: nil)
+            }
+    }
+
+    private func cancelDrag() {
+        guard draggingTile != nil else { return }
+        dragCancelled = true
+        finishDrag(restore: preDragOrder)
+    }
+
+    private func syncDragCursor(visibleCount: Int) {
+        if draggingTile != nil {
+            HandCursor.setDrag(.closed)
+        } else if commandHeld, hoveredTile != nil, visibleCount > 1 {
+            HandCursor.setDrag(.open)
+        } else {
+            HandCursor.setDrag(.none)
+        }
+    }
+
+    private func finishDrag(restore: [HomeTile]?) {
+        let finalOrder = model.homeOrder
+        let previousOrder = preDragOrder
+        withAnimation(Self.swapSpring) {
+            if let restore { model.homeOrder = restore }
+            draggingTile = nil
+            dragOffset = 0
+        }
+        model.draggingHomeTile = nil
+        preDragOrder = nil
+        syncDragCursor(visibleCount: visibleSet.count)
+        if restore == nil, let previousOrder, finalOrder != previousOrder {
+            model.onHomeOrderChanged?(finalOrder)
+        }
+        model.onLock?()
+    }
+
+    var body: some View {
+        let visible = HomeTileOrder.visible(in: model.homeOrder, visible: visibleSet)
+        let canReorder = visible.count > 1
+        VStack(spacing: 10) {
+            HStack(spacing: NotchLayout.gap) {
+                if visible.isEmpty {
+                    TimeTile()
+                } else {
+                    ForEach(visible, id: \.self) { tile in
+                        let isDragging = draggingTile == tile
+                        let isReadyToDrag = canReorder && commandHeld && hoveredTile == tile && draggingTile == nil
+                        tileView(tile)
+                            .overlay {
+                                if isReadyToDrag || isDragging {
+                                    let card = RoundedRectangle(cornerRadius: 18, style: .continuous)
+                                    card.fill(.white.opacity(isDragging ? 0.04 : 0.06))
+                                        .overlay(card.strokeBorder(.white.opacity(isDragging ? 0.45 : 0.38), lineWidth: 1.5))
+                                        .allowsHitTesting(false)
+                                }
+                            }
+                            .scaleEffect(isDragging ? 1.03 : isReadyToDrag ? 1.012 : 1)
+                            .shadow(color: .black.opacity(isDragging ? 0.35 : 0), radius: 10, y: 4)
+                            .offset(x: isDragging ? dragOffset : 0)
+                            .zIndex(isDragging ? 1 : 0)
+                            .animation(.easeOut(duration: 0.14), value: isReadyToDrag)
+                            .animation(Self.swapSpring, value: isDragging)
+                            .onHover { inside in
+                                if inside {
+                                    hoveredTile = tile
+                                } else if hoveredTile == tile {
+                                    hoveredTile = nil
+                                }
+                                syncDragCursor(visibleCount: visible.count)
+                            }
+                            .highPriorityGesture(
+                                dragGesture(for: tile),
+                                isEnabled: (commandHeld || isDragging) && canReorder
+                            )
+                    }
+                }
+            }
+            .coordinateSpace(name: Self.rowSpace)
+            if let nextEvent { NextEventLine(event: nextEvent) }
+        }
+        .onChange(of: commandHeld) { _, _ in syncDragCursor(visibleCount: visibleSet.count) }
+        .onChange(of: draggingTile) { _, _ in syncDragCursor(visibleCount: visibleSet.count) }
+        .onChange(of: visible.count) { _, count in syncDragCursor(visibleCount: count) }
+        .onAppear {
+            commandHeld = NSEvent.modifierFlags.contains(.command)
+            model.cancelHomeTileDrag = cancelDrag
+            let updateFlags: (NSEvent) -> Void = { event in
+                commandHeld = event.modifierFlags.contains(.command)
+            }
+            let handleEscape: (NSEvent) -> Void = { event in
+                if event.keyCode == 53, draggingTile != nil { cancelDrag() }
+            }
+            monitors = [
+                NSEvent.addGlobalMonitorForEvents(matching: .flagsChanged, handler: updateFlags),
+                NSEvent.addLocalMonitorForEvents(matching: .flagsChanged) { event in updateFlags(event); return event },
+                NSEvent.addGlobalMonitorForEvents(matching: .keyDown, handler: handleEscape),
+            ].compactMap { $0 }
+        }
+        .onDisappear {
+            monitors.forEach(NSEvent.removeMonitor)
+            monitors = []
+            hoveredTile = nil
+            HandCursor.setDrag(.none)
+            model.cancelHomeTileDrag = nil
+            if model.draggingHomeTile != nil {
+                finishDrag(restore: preDragOrder)
+            }
+        }
+    }
+}
+
 /// The most used apps, in a column hanging from the screen's edge beside the open Notch (the Electron version's apps tray).
 private struct AppsTray: View {
     var system: SystemModel
@@ -644,14 +854,21 @@ struct NotchView: View {
         return Agenda.nextToday(Agenda.visible(agenda.events, hidden: agenda.hidden).filter { $0.kind == .event }, now: Date())
     }
 
+    private var homeVisibleSet: Set<HomeTile> {
+        HomeTilesRow.visibleSet(model: model, nowPlaying: nowPlaying, usage: usage)
+    }
+
+    private func homeTileWidth(_ tile: HomeTile) -> CGFloat {
+        HomeTilesRow.tileWidth(tile, model: model, usage: usage)
+    }
+
     /// What the open Notch holds on the current page, sized as the Electron Notch sizes it.
     private func pageContent() -> CGSize {
         switch model.page {
         case .home:
-            var tiles: [CGFloat] = model.showAvatar ? [model.dayOpen ? NotchLayout.companionDayWidth : NotchLayout.companionWidth] : []
-            if model.showMusic && nowPlaying.hasTrack { tiles.append(NotchLayout.musicWidth) }
-            if usage.available { tiles.append(UsageTile.width(usage)) }
-            if tiles.isEmpty { tiles.append(NotchLayout.timeWidth) } // the time is the last resort, when nothing else shows
+            let visible = homeVisibleSet
+            let widths: [CGFloat] = HomeTileOrder.visible(in: model.homeOrder, visible: visible).map(homeTileWidth)
+            let tiles = widths.isEmpty ? [NotchLayout.timeWidth] : widths // the time is the last resort, when nothing else shows
             return NotchLayout.homeContent(tiles: tiles, nextEvent: nextEvent != nil)
         case .desk: return NotchLayout.deskContent
         case .calendar: return agenda.showCalendar ? NotchLayout.calendarContent(weeks: Agenda.weeks(model.calendarMonth)) : NotchLayout.filesContent
@@ -725,15 +942,10 @@ struct NotchView: View {
                         }
                         .frame(width: NotchLayout.deskContent.width, height: NotchLayout.deskContent.height, alignment: .top)
                     } else if model.page == .home {
-                        VStack(spacing: 10) {
-                            HStack(spacing: NotchLayout.gap) {
-                                if model.showAvatar { CompanionTile(model: model, focus: focus, tasks: tasks, nowPlaying: nowPlaying, system: system) }
-                                if model.showMusic && nowPlaying.hasTrack { NowPlayingCard(nowPlaying: nowPlaying) } // playing or paused; gone when stopped or stale
-                                if usage.available { UsageTile(usage: usage, room: .infinity) } // the Notch is as wide as its tiles
-                                if !model.showAvatar && !(model.showMusic && nowPlaying.hasTrack) && !usage.available { TimeTile() }
-                            }
-                            if let nextEvent { NextEventLine(event: nextEvent) }
-                        }
+                        HomeTilesRow(
+                            model: model, focus: focus, tasks: tasks, nowPlaying: nowPlaying,
+                            system: system, usage: usage, nextEvent: nextEvent
+                        )
                         .task(id: usage.available) { if usage.available { await usage.poll() } } // looks again every 30 s while Home is open
                     } else if model.page == .calendar && agenda.showCalendar {
                         CalendarPage(agenda: agenda, tasks: tasks, month: Bindable(model).calendarMonth, selected: Bindable(model).calendarDay)

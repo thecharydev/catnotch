@@ -47,7 +47,7 @@ Needs full Xcode. If `xcodebuild` complains about Command Line Tools, set `DEVEL
 - Git flow: there is one long lived branch, `main`. There is no `master` and no `dev`.
   - Every change goes on a short branch off `main` (like `fix/something`). Never commit or push straight to `main`.
   - To ship, raise a pull request from that branch into `main`, then delete the branch. Write the PR body with the `pr` skill.
-  - Always confirm before each step using an interactive question/approval tool (`ask_question`, `AskUserQuestion`, or `request_user_input`) so the prompt reaches CatNotch and can be answered from the notch—do not just stop in plain text chat. Show the commit message and ask before `git commit`; ask before `git push`; ask before `gh pr create`. Approval for one step does not cover the next (`.agents/rules/no_git_push.md`).
+  - Confirm each step separately (`git commit`, `git push`, `gh pr create`); approval for one step does not cover the next (`.agents/rules/no_git_push.md`). When the user explicitly asks to commit, push, or open a PR, skip `ask_question` / `AskUserQuestion` / `request_user_input` and run the command directly so the command approval is the single prompt; only use an interactive question tool when proposing a step the user hasn't asked for yet.
 
 ## Testing rules
 

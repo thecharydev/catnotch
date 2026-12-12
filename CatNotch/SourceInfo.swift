@@ -11,11 +11,26 @@ extension View {
 /// mouse move of a panel that is not key, so the hosting view re-asserts `cursor` on every move (`TrackedHostingView`).
 @MainActor
 enum HandCursor {
+    enum Drag { case none, open, closed }
+
     private(set) static var count = 0
-    static var cursor: NSCursor { count > 0 ? .pointingHand : .arrow }
+    private(set) static var drag = Drag.none
+
+    static var cursor: NSCursor {
+        switch drag {
+        case .closed: .closedHand
+        case .open: .openHand
+        case .none: count > 0 ? .pointingHand : .arrow
+        }
+    }
 
     static func enter() { count += 1; cursor.set() }
     static func leave() { count = max(0, count - 1); cursor.set() }
+    static func setDrag(_ next: Drag) {
+        guard drag != next else { return }
+        drag = next
+        cursor.set()
+    }
 }
 
 /// Counts the pointer in on enter and out on leave, and out on removal too: a view that goes away under the pointer

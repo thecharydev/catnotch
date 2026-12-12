@@ -12,6 +12,10 @@ _Avoid_: cross-platform, Windows support, Intel support
 The bar at the top of the screen, closed by default and opened by hovering it.
 _Avoid_: island, pill, bar (alone)
 
+**Home tile**:
+One of the reorderable tiles shown in the Home row of the open Notch (`Companion`, `Now Playing`, or `AI Usage`).
+_Avoid_: Home card, widget
+
 **Companion**:
 The small creature on the Notch that looks around, sleeps at night and reacts to the timer, tasks and music.
 _Avoid_: avatar, mascot, pet, bot
