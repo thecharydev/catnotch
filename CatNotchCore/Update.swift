@@ -36,8 +36,6 @@ public enum UpdateLevel: Equatable, Sendable {
         case .info: "Info"
         }
     }
-
-    public var canHide: Bool { self != .critical }
 }
 
 /// What Settings shows for the Update button.
@@ -109,12 +107,6 @@ extension StoreData {
         get { if case .string(let version)? = settings["seenVersion"] { version } else { nil } }
         set { settings["seenVersion"] = newValue.map(JSONValue.string) ?? .null }
     }
-
-    /// A non-Critical release version the user hid from What's new and the Notch indicator (`dismissedUpdateVersion`).
-    public var dismissedUpdateVersion: String? {
-        get { if case .string(let version)? = settings["dismissedUpdateVersion"] { version } else { nil } }
-        set { settings["dismissedUpdateVersion"] = newValue.map(JSONValue.string) ?? .null }
-    }
 }
 
 /// How often the app looks for a new version by itself (`updateFrequency`).
@@ -155,6 +147,18 @@ public enum UpdateSchedule {
         guard let lastCheck else { return true }
         let age = now.timeIntervalSince(lastCheck)
         return age < 0 || age >= interval
+    }
+
+    /// Human-readable "Last checked: ..." label for Settings.
+    public static func lastCheckedText(_ date: Date?, locale: Locale = .current, calendar: Calendar = .current) -> String {
+        guard let date else { return "Last checked: Never" }
+        let formatter = DateFormatter()
+        formatter.locale = locale
+        formatter.calendar = calendar
+        formatter.dateStyle = .medium
+        formatter.timeStyle = .short
+        formatter.doesRelativeDateFormatting = true
+        return "Last checked: \(formatter.string(from: date))"
     }
 }
 
@@ -202,12 +206,6 @@ public enum WhatsNew {
     public static func shouldShow(seen: String?, running: String) -> Bool {
         guard let seen else { return false }
         return UpdateFeed.isNewer(running, than: seen)
-    }
-
-    /// True when the user hid this non-Critical version and no newer release has arrived.
-    public static func isHidden(version: String, level: UpdateLevel, dismissed: String?) -> Bool {
-        guard level.canHide, let dismissed else { return false }
-        return !UpdateFeed.isNewer(version, than: dismissed)
     }
 }
 

@@ -248,17 +248,23 @@ private struct SettingsView: View {
             Picker("Check automatically", selection: Binding(get: { updateFrequency }, set: { choice in updateFrequency = choice; store.update { $0.updateFrequency = choice } })) {
                 ForEach(UpdateFrequency.allCases, id: \.self) { Text($0.label).tag($0) }
             }
+            Text(UpdateSchedule.lastCheckedText(update.lastChecked))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            if let page = update.whatsNew, update.canToggleWhatsNew {
+                HStack(spacing: 8) {
+                    Text("CatNotch \(page.version)").font(.subheadline.weight(.medium))
+                    levelBadge(page.level)
+                    Spacer()
+                    Button(update.isWhatsNewExpanded ? "Hide" : "What's new") {
+                        update.toggleWhatsNew()
+                    }
+                }
+            }
             if let page = update.whatsNew, update.showWhatsNewCard {
                 VStack(alignment: .leading, spacing: 8) {
-                    HStack(spacing: 8) {
-                        Text(whatsNewTitle(for: page)).font(.headline)
-                        if !page.justUpdated {
-                            levelBadge(page.level)
-                        }
-                        Spacer()
-                        if !page.justUpdated, page.level.canHide, !update.busy, !update.isInstalled {
-                            Button("Hide") { update.hide() }
-                        }
+                    if page.justUpdated {
+                        Text("What's new in CatNotch \(page.version)").font(.headline)
                     }
                     if page.titles.isEmpty {
                         Text("The release notes are on GitHub.").foregroundStyle(.secondary)
@@ -267,31 +273,15 @@ private struct SettingsView: View {
                             Label(title, systemImage: "circle.fill").labelStyle(BulletLabel())
                         }
                     }
-                    HStack {
-                        if update.isInstalled {
-                            Button("Restart now") { update.restart() }.buttonStyle(.borderedProminent)
-                        } else if case .available(let version) = update.state {
-                            Button("Update to \(version)") { Task { await update.install() } }.buttonStyle(.borderedProminent)
-                        } else if update.state == .failed, update.hasUpdate {
-                            Text("Update failed").foregroundStyle(.red)
-                            Button("Try again") { Task { await update.install() } }
-                        }
-                        Button("View on GitHub") {
-                            let releases = UpdateModel.releases
-                            NSWorkspace.shared.open(URL(string: page.titles.isEmpty ? releases : "\(releases)/tag/\(page.version)")!)
-                        }
+                    Button("View on GitHub") {
+                        let releases = UpdateModel.releases
+                        NSWorkspace.shared.open(URL(string: page.titles.isEmpty ? releases : "\(releases)/tag/\(page.version)")!)
                     }
                     .padding(.top, 2)
                 }
                 .padding(.vertical, 4)
             }
         }
-    }
-
-    private func whatsNewTitle(for page: WhatsNewPage) -> String {
-        if page.justUpdated { return "What's new in CatNotch \(page.version)" }
-        if update.isInstalled { return "CatNotch \(page.version) is ready" }
-        return "CatNotch \(page.version) is out"
     }
 
     private func levelBadge(_ level: UpdateLevel) -> some View {
