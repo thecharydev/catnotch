@@ -57,16 +57,12 @@ Replacing the installed CatNotch with a newer Release when the user asks for it 
 _Avoid_: auto-update, upgrade
 
 **What's new**:
-The short list of what changed in a Release, shown in Settings: for the version on offer, and once more after the user restarts into it. Titles only; the full notes are on the Release's GitHub page.
+The short list of what changed in a Release, shown in Settings: on demand via the What's new button for the version on offer, and once automatically after the user restarts into it. Titles only; the full notes are on the Release's GitHub page.
 _Avoid_: changelog, release notes (for the list in the app), update notes
 
 **Update level**:
-How urgent a Release on offer is: **Critical** (a must-have fix that cannot be hidden), **Bug fix** (stability or bug fixes), or **Info** (new features or improvements).
+How urgent a Release on offer is: **Critical** (a must-have fix), **Bug fix** (stability or bug fixes), or **Info** (new features or improvements).
 _Avoid_: severity, priority, log level
-
-**Hidden update**:
-A non-Critical Release that the user chose to hide from What's new and the Notch indicator until a newer Release arrives. It remains available to install from Settings.
-_Avoid_: skipped update, ignored version
 
 **Bridge release**:
 The first native Release (2.0.0), published under the old Electron update file names so installed 1.0.x apps can still find and install it.

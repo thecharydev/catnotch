@@ -284,19 +284,10 @@ private let generatedBody = """
     #expect(ReleaseNotes.level(from: "") == .info)
 }
 
-@Test func dismissedUpdateVersionSurvivesARelaunch() throws {
-    let folders = try Folders()
-    let first = folders.launch()
-    #expect(first.data.dismissedUpdateVersion == nil)
-    first.update { $0.dismissedUpdateVersion = "2.0.8" }
-    let again = folders.launch()
-    #expect(again.data.dismissedUpdateVersion == "2.0.8")
-}
-
-@Test func whatsNewIsHiddenOnlyForNonCriticalDismissedVersions() {
-    #expect(WhatsNew.isHidden(version: "2.0.8", level: .info, dismissed: "2.0.8"))
-    #expect(WhatsNew.isHidden(version: "2.0.8", level: .bugFix, dismissed: "2.0.8"))
-    #expect(!WhatsNew.isHidden(version: "2.0.9", level: .info, dismissed: "2.0.8"))
-    #expect(!WhatsNew.isHidden(version: "2.0.8", level: .critical, dismissed: "2.0.8"))
-    #expect(!WhatsNew.isHidden(version: "2.0.8", level: .info, dismissed: nil))
+@Test func lastCheckedTextFormatsNilAndTimestamp() {
+    #expect(UpdateSchedule.lastCheckedText(nil) == "Last checked: Never")
+    let date = Date(timeIntervalSince1970: 1_700_000_000)
+    let text = UpdateSchedule.lastCheckedText(date, locale: Locale(identifier: "en_US_POSIX"), calendar: Calendar(identifier: .gregorian))
+    #expect(text.hasPrefix("Last checked: "))
+    #expect(text != "Last checked: Never")
 }

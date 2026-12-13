@@ -9,11 +9,16 @@ final class UpdateModel {
     private(set) var state = UpdateState.idle
     /// What Settings tells about the release: the one on offer, or the one just restarted into (shown once).
     private(set) var whatsNew: WhatsNewPage?
+    private(set) var lastChecked: Date?
+    var isWhatsNewExpanded = false
     private var zip: ReleaseFile?
     private var next = ""
     private let store: CatNotchStore
 
-    init(store: CatNotchStore) { self.store = store }
+    init(store: CatNotchStore) {
+        self.store = store
+        self.lastChecked = store.data.lastUpdateCheck
+    }
 
     static let releases = "https://github.com/thecharydev/catnotch/releases"
     private let current = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
@@ -38,26 +43,25 @@ final class UpdateModel {
     /// A newer version is known and not installed yet.
     var hasUpdate: Bool { zip != nil && !isInstalled }
 
-    /// True when the user hid this non-Critical version and has not started installing it.
-    var isHidden: Bool {
-        guard let page = whatsNew, !page.justUpdated, !busy, !isInstalled, state != .failed else { return false }
-        return WhatsNew.isHidden(version: page.version, level: page.level, dismissed: store.data.dismissedUpdateVersion)
+    /// Whether an update on offer has a What's new toggle in Settings.
+    var canToggleWhatsNew: Bool {
+        guard let page = whatsNew, !page.justUpdated else { return false }
+        return hasUpdate || isInstalled
     }
 
-    /// Whether the top What's new / update card should appear in Settings.
+    /// Whether the inline What's new card should appear in Settings.
     var showWhatsNewCard: Bool {
         guard let page = whatsNew else { return false }
         if page.justUpdated { return true }
-        return (hasUpdate || isInstalled) && !isHidden
+        return (hasUpdate || isInstalled) && isWhatsNewExpanded
     }
 
     /// Whether the Notch shows the update arrow indicator.
-    var showNotchIndicator: Bool { (hasUpdate || isInstalled) && !isHidden }
+    var showNotchIndicator: Bool { hasUpdate || isInstalled }
 
-    /// Hide a non-Critical update from What's new and the Notch until a newer release arrives.
-    func hide() {
-        guard let page = whatsNew, page.level.canHide else { return }
-        store.update { $0.dismissedUpdateVersion = page.version }
+    /// Toggle visibility of the release notes for an offered update in Settings.
+    func toggleWhatsNew() {
+        isWhatsNewExpanded.toggle()
     }
 
     /// `quiet` is the automatic check: a failure changes nothing on screen and is tried again later.
@@ -68,11 +72,14 @@ final class UpdateModel {
         do {
             let (data, _) = try await URLSession.shared.data(from: URL(string: "\(Self.releases)/latest/download/latest-mac.yml")!)
             let release = try UpdateFeed.parse(String(decoding: data, as: UTF8.self))
-            store.update { $0.lastUpdateCheck = Date() }
+            let checkedAt = Date()
+            store.update { $0.lastUpdateCheck = checkedAt }
+            lastChecked = checkedAt
             guard UpdateFeed.isNewer(release.version, than: current) else { zip = nil; return state = .upToDate }
             (next, zip) = (release.version, release.zip)
             let info = await notes(for: release.version)
             whatsNew = WhatsNewPage(version: release.version, titles: info.titles, level: info.level, justUpdated: false)
+            isWhatsNewExpanded = false
             state = .available(version: release.version)
         } catch {
             state = quiet ? before : .checkFailed
