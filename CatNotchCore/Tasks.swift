@@ -32,3 +32,25 @@ extension CatNotchStore {
     public func removeTask(_ id: String) { update { $0.removeTask(id) } }
     public func clearDoneTasks() { update { $0.clearDoneTasks() } }
 }
+
+extension StoreTask {
+    /// Short display label for `due` (`YYYY-MM-DD`): `"Today"`, `"Tomorrow"`, or `"MMM d"`.
+    public func dueLabel(now: Date = Date(), calendar: Calendar = .current) -> String? {
+        guard let due, !due.isEmpty else { return nil }
+        let todayKey = Agenda.dayKey(now, calendar: calendar)
+        if due == todayKey { return "Today" }
+        if let tomorrow = calendar.date(byAdding: .day, value: 1, to: now),
+           due == Agenda.dayKey(tomorrow, calendar: calendar) {
+            return "Tomorrow"
+        }
+        let parts = due.split(separator: "-")
+        guard parts.count == 3,
+              let year = Int(parts[0]), let month = Int(parts[1]), let day = Int(parts[2]),
+              let date = calendar.date(from: DateComponents(year: year, month: month, day: day)) else {
+            return due
+        }
+        var style = Date.FormatStyle.dateTime.month(.abbreviated).day()
+        style.timeZone = calendar.timeZone
+        return date.formatted(style)
+    }
+}

@@ -13,7 +13,7 @@ The bar at the top of the screen, closed by default and opened by hovering it.
 _Avoid_: island, pill, bar (alone)
 
 **Home tile**:
-One of the reorderable tiles shown in the Home row of the open Notch (`Companion`, `Now Playing`, or `AI Usage`).
+One of the reorderable tiles shown in the Home row of the open Notch (`Companion`, `Tasks`, `Now Playing`, or `AI Usage`).
 _Avoid_: Home card, widget
 
 **Companion**:

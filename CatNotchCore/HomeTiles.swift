@@ -4,10 +4,11 @@ import Foundation
 /// A reorderable Home tile in the open Notch's Home row.
 public enum HomeTile: String, CaseIterable, Codable, Equatable, Hashable, Sendable {
     case companion
+    case tasks
     case music
     case usage
 
-    public static let defaultOrder: [HomeTile] = [.companion, .music, .usage]
+    public static let defaultOrder: [HomeTile] = [.companion, .tasks, .music, .usage]
 }
 
 public enum HomeTileOrder {
@@ -25,9 +26,10 @@ public enum HomeTileOrder {
     }
 
     /// Which Home tiles should be shown given the current visibility settings.
-    public static func visibleSet(showAvatar: Bool, showMusic: Bool, hasTrack: Bool, usageAvailable: Bool) -> Set<HomeTile> {
+    public static func visibleSet(showAvatar: Bool, deskEnabled: Bool, hasTasks: Bool, showMusic: Bool, hasTrack: Bool, usageAvailable: Bool) -> Set<HomeTile> {
         var set = Set<HomeTile>()
         if showAvatar { set.insert(.companion) }
+        if deskEnabled && hasTasks { set.insert(.tasks) }
         if showMusic && hasTrack { set.insert(.music) }
         if usageAvailable { set.insert(.usage) }
         return set

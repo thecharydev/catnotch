@@ -5,35 +5,35 @@ import Testing
 
 @Test func homeOrderDefaultsAndRoundTrips() throws {
     var data = StoreData()
-    #expect(data.homeOrder == [.companion, .music, .usage])
+    #expect(data.homeOrder == [.companion, .tasks, .music, .usage])
 
-    data.homeOrder = [.usage, .companion, .music]
+    data.homeOrder = [.usage, .companion, .tasks, .music]
     let encoded = try JSONEncoder().encode(data)
     let decoded = try JSONDecoder().decode(StoreData.self, from: encoded)
-    #expect(decoded.homeOrder == [.usage, .companion, .music])
+    #expect(decoded.homeOrder == [.usage, .companion, .tasks, .music])
 }
 
 @Test func homeOrderNormalizesUnknownDuplicatesAndMissing() {
     var data = StoreData()
     data.settings["homeOrder"] = .array([.string("bogus"), .string("usage"), .string("usage"), .number(42)])
-    #expect(data.homeOrder == [.usage, .companion, .music])
+    #expect(data.homeOrder == [.usage, .companion, .tasks, .music])
 
     data.settings["homeOrder"] = .string("not-an-array")
-    #expect(data.homeOrder == [.companion, .music, .usage])
+    #expect(data.homeOrder == [.companion, .tasks, .music, .usage])
 }
 
 @Test func moveReordersVisibleTilesAndPreservesHiddenSlots() {
     // music is hidden; visible tiles are [companion, usage] at slots 0 and 2
     let visible: Set<HomeTile> = [.companion, .usage]
-    let moved = HomeTileOrder.move([.companion, .music, .usage], tile: .usage, toVisibleIndex: 0, visible: visible)
-    #expect(moved == [.usage, .music, .companion])
+    let moved = HomeTileOrder.move([.companion, .tasks, .music, .usage], tile: .usage, toVisibleIndex: 0, visible: visible)
+    #expect(moved == [.usage, .tasks, .music, .companion])
     #expect(HomeTileOrder.visible(in: moved, visible: visible) == [.usage, .companion])
-    // When music becomes visible again, it is still in its middle slot
-    #expect(HomeTileOrder.visible(in: moved, visible: [.companion, .music, .usage]) == [.usage, .music, .companion])
+    // When music and tasks become visible, they stay in their middle slots
+    #expect(HomeTileOrder.visible(in: moved, visible: [.companion, .tasks, .music, .usage]) == [.usage, .tasks, .music, .companion])
 
     // music is first and hidden; moving companion after usage keeps music first
-    let moved2 = HomeTileOrder.move([.music, .companion, .usage], tile: .companion, toVisibleIndex: 1, visible: visible)
-    #expect(moved2 == [.music, .usage, .companion])
+    let moved2 = HomeTileOrder.move([.music, .companion, .tasks, .usage], tile: .companion, toVisibleIndex: 1, visible: visible)
+    #expect(moved2 == [.music, .usage, .tasks, .companion])
 }
 
 @Test func dragClampsToRowAndSwapsAcrossMidpointsWithoutOscillation() {
@@ -62,8 +62,9 @@ import Testing
     #expect(right.offset == 0)
 }
 
-@Test func visibleSetFollowsAvatarMusicAndUsageFlags() {
-    #expect(HomeTileOrder.visibleSet(showAvatar: true, showMusic: true, hasTrack: false, usageAvailable: false) == [.companion])
-    #expect(HomeTileOrder.visibleSet(showAvatar: true, showMusic: true, hasTrack: true, usageAvailable: true) == [.companion, .music, .usage])
-    #expect(HomeTileOrder.visibleSet(showAvatar: false, showMusic: false, hasTrack: true, usageAvailable: false).isEmpty)
+@Test func visibleSetFollowsAvatarTasksMusicAndUsageFlags() {
+    #expect(HomeTileOrder.visibleSet(showAvatar: true, deskEnabled: true, hasTasks: false, showMusic: true, hasTrack: false, usageAvailable: false) == [.companion])
+    #expect(HomeTileOrder.visibleSet(showAvatar: true, deskEnabled: true, hasTasks: true, showMusic: true, hasTrack: true, usageAvailable: true) == [.companion, .tasks, .music, .usage])
+    #expect(HomeTileOrder.visibleSet(showAvatar: true, deskEnabled: false, hasTasks: true, showMusic: false, hasTrack: true, usageAvailable: false) == [.companion])
+    #expect(HomeTileOrder.visibleSet(showAvatar: false, deskEnabled: true, hasTasks: false, showMusic: false, hasTrack: true, usageAvailable: false).isEmpty)
 }
