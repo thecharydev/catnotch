@@ -664,6 +664,9 @@ struct NotchView: View {
     /// What each side of the closed Notch measures, so the wings fit it.
     @State private var leftWidth: CGFloat = 0
     @State private var rightWidth: CGFloat = 0
+    /// Previous open page and strip height so shrinking after a Request or Finished alert uses `notchCloseSpring`.
+    @State private var lastPage: NotchPage?
+    @State private var lastStripHeight: CGFloat?
 
     var body: some View {
         let closed = model.hover.closed
@@ -683,6 +686,14 @@ struct NotchView: View {
         let shape = NotchShape(topCornerRadius: top, bottomCornerRadius: model.isOpen ? 24 : 14)
         let frameSize = CGSize(width: size.width + 2 * top, height: size.height)
         let spring = model.isOpen ? notchOpenSpring : notchCloseSpring
+        let resizeCurve = NotchLayout.resizeCurve(
+            isOpen: model.isOpen, page: model.page, previousPage: lastPage ?? model.page,
+            stripHeight: stripHeight, previousStripHeight: lastStripHeight)
+        let openResizeSpring: Animation? = switch resizeCurve {
+        case .open: notchPageSpring
+        case .close: notchCloseSpring
+        case nil: nil
+        }
         VStack(spacing: 4) {
         ZStack(alignment: .top) {
             NotchFill(style: model.style, flavor: model.flavor, shape: shape, rimShape: shape.rimShape)
@@ -801,8 +812,22 @@ struct NotchView: View {
             model.wing = wing
             if model.cutout > 0 { model.hover.closed.width = model.cutout + 2 * wing }
         }
-        .animation(notchPageSpring, value: closed.width)
-        .onChange(of: wanted, initial: true) { model.hover.open = wanted; model.resized?() } // the hit area and the panel follow the page
+        .animation(model.isOpen ? notchPageSpring : notchCloseSpring, value: closed.width)
+        .onChange(of: wanted, initial: true) {
+            model.hover.open = wanted
+            if model.isOpen { model.resized?() }
+        } // the hit area and the panel follow the page while open, without resizing the window mid-close
+        .onChange(of: model.isOpen) {
+            if model.isOpen {
+                model.resized?()
+                lastStripHeight = stripHeight
+                lastPage = model.page
+            } else {
+                lastStripHeight = nil
+            }
+        }
+        .onChange(of: stripHeight, initial: true) { lastStripHeight = model.isOpen ? stripHeight : nil }
+        .onChange(of: model.page, initial: true) { lastPage = model.page }
         .onDrop(of: [.fileURL], isTargeted: $dropTargeted, perform: drop) // files dropped anywhere on the open Notch go on the shelf
         .overlay(alignment: .topTrailing) { // outside the clip, in the panel's side room
             if model.isOpen && !stripOnly && !system.apps.isEmpty {
@@ -822,7 +847,7 @@ struct NotchView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .animation(spring, value: model.isOpen)
-        .animation(notchPageSpring, value: wanted) // any resize (page, music starting, chips) glides, not only a page tap
+        .animation(openResizeSpring, value: wanted) // open resizes glide; shrinking from a strip uses the critically damped close spring without fighting close
         .environment(\.colorScheme, .dark) // materials stay dark whatever the system appearance is
         .environment(\.companionAccent, Color(hex: model.accent))
         .environment(\.notchTint, model.tint)

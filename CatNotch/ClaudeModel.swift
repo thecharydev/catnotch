@@ -7,7 +7,7 @@ import CatNotchCore
 @MainActor @Observable
 final class ClaudeModel {
     /// Waiting for a click, oldest first.
-    private(set) var requests: [ClaudeRequest] = []
+    private(set) var requests: [ClaudeRequest] = [] { didSet { onWaitingChange?() } }
     /// Every live session, and the ones hidden from the page until they have news.
     private var all: [ClaudeSession] = []
     private var archived: [String: Double]
@@ -54,7 +54,8 @@ final class ClaudeModel {
         }
     }
     /// The session that just finished, shown for about 1 second as "<title> finished". Nil: nothing to show.
-    private(set) var finished: (id: String, title: String)?
+    private(set) var finished: (id: String, title: String)? { didSet { onWaitingChange?() } }
+    @ObservationIgnored var onWaitingChange: (() -> Void)?
     private var finishedTimer: Task<Void, Never>?
     private var finishedHeld = false
     /// The first request is opened out: a permission's whole command, or a question's card. Hovering opens it;
