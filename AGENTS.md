@@ -46,6 +46,7 @@ Needs full Xcode. If `xcodebuild` complains about Command Line Tools, set `DEVEL
 - Never touch the real `~/.claude` in tests. Point `CLAUDE_CONFIG_DIR` at a temp folder.
 - Git flow: there is one long lived branch, `main`. There is no `master` and no `dev`.
   - Every change goes on a short branch off `main` (like `fix/something`). Never commit or push straight to `main`.
+  - Review code before opening a PR (run `code-review`).
   - To ship, raise a pull request from that branch into `main`, then delete the branch. Write the PR body with the `pr` skill.
   - Always confirm before each step using an interactive question/approval tool (`ask_question`, `AskUserQuestion`, or `request_user_input`) so the prompt reaches CatNotch and can be answered from the notch—do not just stop in plain text chat. Show the commit message and ask before `git commit`; ask before `git push`; ask before `gh pr create`. Approval for one step does not cover the next (`.agents/rules/no_git_push.md`).
 
