@@ -117,4 +117,19 @@ public enum NotchLayout {
         let height: CGFloat = closedHeight + topGap + content.height + bottom
         return CGSize(width: width, height: height)
     }
+
+    /// Which spring curve animates `wanted` size changes while the Notch is open.
+    public enum ResizeCurve: Equatable, Sendable {
+        /// Expanding a Request, opening, or switching pages.
+        case open
+        /// Shrinking after a Request or Finished alert leaves or folds on the same page: critically damped so it never overshoots.
+        case close
+    }
+
+    /// Picks the animation curve for an open-size change, or `nil` while closed so it never fights the close spring.
+    public static func resizeCurve(isOpen: Bool, page: NotchPage, previousPage: NotchPage, stripHeight: CGFloat?, previousStripHeight: CGFloat?) -> ResizeCurve? {
+        guard isOpen else { return nil }
+        if page == previousPage, (stripHeight ?? 0) < (previousStripHeight ?? 0) { return .close }
+        return .open
+    }
 }

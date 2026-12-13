@@ -36,6 +36,10 @@ final class NotchController {
         self.claude = claude
         self.update = update
         selection = store.data.displaySelection
+        // Update panels synchronously when requests or finished state change so SwiftUI never renders an intermediate frame.
+        claude.onWaitingChange = { [weak self] in
+            self?.panels.values.forEach { $0.update() }
+        }
         // Settings changes the rule through the store; every Notch follows live. Lives as long as the app.
         _ = store.observe { [weak self] data in MainActor.assumeIsolated { // other settings share the store: only a real change re-syncs
             guard let self else { return }

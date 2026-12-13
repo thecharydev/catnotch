@@ -81,20 +81,12 @@ final class NotchPanel {
         panel.contentView = view
         apply(data)
         reposition()
-        watchRequests()
         // Another app took the keyboard (a click elsewhere): a pinned Notch lets go.
         NotificationCenter.default.addObserver(forName: NSWindow.didResignKeyNotification, object: panel, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { if self?.pinned == true { self?.pinned = false; self?.update() }; self?.onKeysChanged() }
         }
         NotificationCenter.default.addObserver(forName: NSWindow.didBecomeKeyNotification, object: panel, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.onKeysChanged() }
-        }
-    }
-
-    /// A request arriving or leaving opens or folds the Notch; Observation calls back once per change, so look again each time.
-    private func watchRequests() {
-        withObservationTracking { _ = claude.requests.count; _ = claude.finished?.id } onChange: { [weak self] in
-            Task { @MainActor in self?.update(); self?.watchRequests() }
         }
     }
 
@@ -274,13 +266,31 @@ final class NotchPanel {
         update()
     }
 
-    /// A closed Notch must not keep the keyboard, or the app the user was in would stop hearing keys. Ordering out a
-    /// key window hands key back to the previous app's window; the panel comes straight back, still click-through.
+    /// Invisible 1×1 panel used only to steal key status away from the Notch without calling `orderOut` on it,
+    /// avoiding any close-animation interruption, blink, or multi-Space hiccup.
+    private static let keyHandoffPanel: TopPanel = {
+        let p = TopPanel(contentRect: NSRect(x: 0, y: 0, width: 1, height: 1), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        p.level = .statusBar
+        p.isOpaque = false
+        p.backgroundColor = .clear
+        p.alphaValue = 0
+        p.hasShadow = false
+        p.isReleasedWhenClosed = false
+        p.ignoresMouseEvents = true
+        p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient]
+        return p
+    }()
+
+    /// A closed Notch must not keep the keyboard, or the app the user was in would stop hearing keys. Briefly making
+    /// an invisible nonactivating panel key and ordering it out hands key back to the previous app without ordering out
+    /// the Notch panel itself (which killed the close animation or blinked the closed Notch).
     private func releaseKeyboard() {
         guard panel.isKeyWindow else { return }
         panel.makeFirstResponder(nil) // a field left in focus would swallow the arrows next time
-        panel.orderOut(nil)
-        panel.orderFrontRegardless()
+        let handoff = Self.keyHandoffPanel
+        handoff.orderFrontRegardless()
+        handoff.makeKey()
+        handoff.orderOut(nil)
     }
 
     /// Routes a key to what it means on the current page. False means it is not ours and goes on to its owner.
@@ -310,6 +320,7 @@ final class NotchPanel {
             model.isOpen = false
             panel.ignoresMouseEvents = true
             panel.alphaValue = 0
+            releaseKeyboard()
         } else {
             if panel.alphaValue == 0 {
                 model.isOpen = false

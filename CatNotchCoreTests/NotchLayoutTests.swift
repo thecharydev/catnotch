@@ -51,3 +51,11 @@ import Testing
     #expect(NotchLayout.screenshotsContent.width == NotchLayout.filesContent.width)
     #expect(NotchLayout.screenshotsContent.height >= NotchLayout.filesContent.height + 100)
 }
+
+@Test func resizeCurveUsesCloseSpringWhenStripLeavesOrFoldsAndNilWhenClosed() {
+    #expect(NotchLayout.resizeCurve(isOpen: false, page: .home, previousPage: .home, stripHeight: nil, previousStripHeight: 96) == nil)
+    #expect(NotchLayout.resizeCurve(isOpen: true, page: .home, previousPage: .home, stripHeight: nil, previousStripHeight: 96) == .close)
+    #expect(NotchLayout.resizeCurve(isOpen: true, page: .home, previousPage: .home, stripHeight: 96, previousStripHeight: 178) == .close)
+    #expect(NotchLayout.resizeCurve(isOpen: true, page: .home, previousPage: .home, stripHeight: 96, previousStripHeight: nil) == .open)
+    #expect(NotchLayout.resizeCurve(isOpen: true, page: .home, previousPage: .calendar, stripHeight: nil, previousStripHeight: 96) == .open)
+}
