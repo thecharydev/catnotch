@@ -22,6 +22,7 @@ final class NotchController {
     private var panels: [UInt32: NotchPanel] = [:]
     private var foreground: ForegroundState?
     private var hoverKeys: [GlobalShortcut] = []
+    private var dragEscapeKey: GlobalShortcut?
 
     init(store: CatNotchStore, focus: FocusModel, tasks: TaskModel, nowPlaying: NowPlayingModel, agenda: AgendaModel, shelf: ShelfModel, screenshots: ScreenshotModel, system: SystemModel, usage: UsageModel, claude: ClaudeModel, update: UpdateModel) {
         self.store = store
@@ -98,6 +99,16 @@ final class NotchController {
     /// Holds Left, Right and Esc as hot keys while a Notch is open by hover, so the arrows switch its sections and Esc closes it without it
     /// taking the keyboard. Released the moment none wants them, so typing elsewhere is untouched.
     private func syncHoverKeys() {
+        let dragging = panels.values.contains(where: \.isDraggingHomeTile)
+        if dragging, dragEscapeKey == nil {
+            dragEscapeKey = GlobalShortcut(id: 13, key: kVK_Escape, modifiers: Int(cmdKey), name: "Cmd+Escape") { [weak self] in
+                _ = self?.panels.values.first(where: \.isDraggingHomeTile)?.handle(key: .escape, option: false)
+            }
+        } else if !dragging {
+            dragEscapeKey?.unregister()
+            dragEscapeKey = nil
+        }
+
         let wanted = panels.values.contains(where: \.wantsHoverKeys)
         if !wanted { hoverKeys.forEach { $0.unregister() }; hoverKeys = []; return }
         guard hoverKeys.isEmpty else { return }

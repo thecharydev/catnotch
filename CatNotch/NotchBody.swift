@@ -1,4 +1,5 @@
 import AppKit
+import Carbon.HIToolbox
 import SwiftUI
 import CatNotchCore
 
@@ -497,6 +498,14 @@ private struct NowPlayingCard: View {
     }
 }
 
+private struct HomeTileDragState {
+    var tile: HomeTile?
+    var offset: CGFloat = 0
+    var startMinX: CGFloat = 0
+    var preOrder: [HomeTile]?
+    var cancelled = false
+}
+
 /// The Home row of reorderable tiles (`Companion`, `Now Playing`, `AI Usage`), or the fallback clock when all three are hidden.
 private struct HomeTilesRow: View {
     var model: NotchModel
@@ -509,22 +518,19 @@ private struct HomeTilesRow: View {
 
     @State private var commandHeld = NSEvent.modifierFlags.contains(.command)
     @State private var hoveredTile: HomeTile?
-    @State private var draggingTile: HomeTile?
-    @State private var dragOffset: CGFloat = 0
-    @State private var dragStartMinX: CGFloat = 0
-    @State private var preDragOrder: [HomeTile]?
-    @State private var dragCancelled = false
+    @State private var drag = HomeTileDragState()
     @State private var monitors: [Any] = []
 
     private static let rowSpace = "homeRow"
     private static let swapSpring = Animation.spring(response: 0.25, dampingFraction: 0.82)
 
     static func visibleSet(model: NotchModel, nowPlaying: NowPlayingModel, usage: UsageModel) -> Set<HomeTile> {
-        var set = Set<HomeTile>()
-        if model.showAvatar { set.insert(.companion) }
-        if model.showMusic && nowPlaying.hasTrack { set.insert(.music) }
-        if usage.available { set.insert(.usage) }
-        return set
+        HomeTileOrder.visibleSet(
+            showAvatar: model.showAvatar,
+            showMusic: model.showMusic,
+            hasTrack: nowPlaying.hasTrack,
+            usageAvailable: usage.available
+        )
     }
 
     static func tileWidth(_ tile: HomeTile, model: NotchModel, usage: UsageModel) -> CGFloat {
@@ -555,54 +561,54 @@ private struct HomeTilesRow: View {
     private func dragGesture(for tile: HomeTile) -> some Gesture {
         DragGesture(minimumDistance: 4, coordinateSpace: .named(Self.rowSpace))
             .onChanged { value in
-                guard !dragCancelled else { return }
+                guard !drag.cancelled else { return }
                 let visible = visibleSet
                 let currentVisible = HomeTileOrder.visible(in: model.homeOrder, visible: visible)
                 let currentTiles: [(tile: HomeTile, width: CGFloat)] = currentVisible.map { ($0, tileWidth($0)) }
                 guard let currentIndex = currentVisible.firstIndex(of: tile) else { return }
 
-                if draggingTile == nil {
+                if drag.tile == nil {
                     guard NSEvent.modifierFlags.contains(.command) else { return }
-                    draggingTile = tile
+                    drag.tile = tile
                     model.draggingHomeTile = tile
-                    preDragOrder = model.homeOrder
-                    dragStartMinX = HomeTileDrag.baseMinX(tiles: currentTiles, index: currentIndex, gap: NotchLayout.gap)
+                    drag.preOrder = model.homeOrder
+                    drag.startMinX = HomeTileDrag.baseMinX(tiles: currentTiles, index: currentIndex, gap: NotchLayout.gap)
                 }
-                guard draggingTile == tile else { return }
+                guard drag.tile == tile else { return }
                 let step = HomeTileDrag.step(
                     tiles: currentTiles,
                     dragging: tile,
-                    startMinX: dragStartMinX,
+                    startMinX: drag.startMinX,
                     translation: value.translation.width,
                     gap: NotchLayout.gap
                 )
                 if step.targetIndex != currentIndex {
                     withAnimation(Self.swapSpring) {
                         model.homeOrder = HomeTileOrder.move(model.homeOrder, tile: tile, toVisibleIndex: step.targetIndex, visible: visible)
-                        dragOffset = step.offset
+                        drag.offset = step.offset
                     }
                 } else {
-                    dragOffset = step.offset
+                    drag.offset = step.offset
                 }
             }
             .onEnded { _ in
-                if dragCancelled {
-                    dragCancelled = false
+                if drag.cancelled {
+                    drag.cancelled = false
                     return
                 }
-                guard draggingTile == tile else { return }
+                guard drag.tile == tile else { return }
                 finishDrag(restore: nil)
             }
     }
 
     private func cancelDrag() {
-        guard draggingTile != nil else { return }
-        dragCancelled = true
-        finishDrag(restore: preDragOrder)
+        guard drag.tile != nil else { return }
+        drag.cancelled = true
+        finishDrag(restore: drag.preOrder)
     }
 
     private func syncDragCursor(visibleCount: Int) {
-        if draggingTile != nil {
+        if drag.tile != nil {
             HandCursor.setDrag(.closed)
         } else if commandHeld, hoveredTile != nil, visibleCount > 1 {
             HandCursor.setDrag(.open)
@@ -613,14 +619,14 @@ private struct HomeTilesRow: View {
 
     private func finishDrag(restore: [HomeTile]?) {
         let finalOrder = model.homeOrder
-        let previousOrder = preDragOrder
+        let previousOrder = drag.preOrder
         withAnimation(Self.swapSpring) {
             if let restore { model.homeOrder = restore }
-            draggingTile = nil
-            dragOffset = 0
+            drag.tile = nil
+            drag.offset = 0
         }
         model.draggingHomeTile = nil
-        preDragOrder = nil
+        drag.preOrder = nil
         syncDragCursor(visibleCount: visibleSet.count)
         if restore == nil, let previousOrder, finalOrder != previousOrder {
             model.onHomeOrderChanged?(finalOrder)
@@ -637,8 +643,8 @@ private struct HomeTilesRow: View {
                     TimeTile()
                 } else {
                     ForEach(visible, id: \.self) { tile in
-                        let isDragging = draggingTile == tile
-                        let isReadyToDrag = canReorder && commandHeld && hoveredTile == tile && draggingTile == nil
+                        let isDragging = drag.tile == tile
+                        let isReadyToDrag = canReorder && commandHeld && hoveredTile == tile && drag.tile == nil
                         tileView(tile)
                             .overlay {
                                 if isReadyToDrag || isDragging {
@@ -650,7 +656,7 @@ private struct HomeTilesRow: View {
                             }
                             .scaleEffect(isDragging ? 1.03 : isReadyToDrag ? 1.012 : 1)
                             .shadow(color: .black.opacity(isDragging ? 0.35 : 0), radius: 10, y: 4)
-                            .offset(x: isDragging ? dragOffset : 0)
+                            .offset(x: isDragging ? drag.offset : 0)
                             .zIndex(isDragging ? 1 : 0)
                             .animation(.easeOut(duration: 0.14), value: isReadyToDrag)
                             .animation(Self.swapSpring, value: isDragging)
@@ -673,31 +679,36 @@ private struct HomeTilesRow: View {
             if let nextEvent { NextEventLine(event: nextEvent) }
         }
         .onChange(of: commandHeld) { _, _ in syncDragCursor(visibleCount: visibleSet.count) }
-        .onChange(of: draggingTile) { _, _ in syncDragCursor(visibleCount: visibleSet.count) }
+        .onChange(of: drag.tile) { _, _ in syncDragCursor(visibleCount: visibleSet.count) }
         .onChange(of: visible.count) { _, count in syncDragCursor(visibleCount: count) }
         .onAppear {
             commandHeld = NSEvent.modifierFlags.contains(.command)
+            drag.cancelled = false
             model.cancelHomeTileDrag = cancelDrag
             let updateFlags: (NSEvent) -> Void = { event in
                 commandHeld = event.modifierFlags.contains(.command)
             }
-            let handleEscape: (NSEvent) -> Void = { event in
-                if event.keyCode == 53, draggingTile != nil { cancelDrag() }
+            let handleEscape: (NSEvent) -> Bool = { event in
+                guard Int(event.keyCode) == kVK_Escape, drag.tile != nil else { return false }
+                cancelDrag()
+                return true
             }
             monitors = [
                 NSEvent.addGlobalMonitorForEvents(matching: .flagsChanged, handler: updateFlags),
                 NSEvent.addLocalMonitorForEvents(matching: .flagsChanged) { event in updateFlags(event); return event },
-                NSEvent.addGlobalMonitorForEvents(matching: .keyDown, handler: handleEscape),
+                NSEvent.addGlobalMonitorForEvents(matching: .keyDown) { _ = handleEscape($0) },
+                NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in handleEscape(event) ? nil : event },
             ].compactMap { $0 }
         }
         .onDisappear {
             monitors.forEach(NSEvent.removeMonitor)
             monitors = []
             hoveredTile = nil
+            drag.cancelled = false
             HandCursor.setDrag(.none)
             model.cancelHomeTileDrag = nil
             if model.draggingHomeTile != nil {
-                finishDrag(restore: preDragOrder)
+                finishDrag(restore: drag.preOrder)
             }
         }
     }

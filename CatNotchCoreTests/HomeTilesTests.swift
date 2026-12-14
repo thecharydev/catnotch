@@ -61,3 +61,9 @@ import Testing
     // At index 2, companion baseMinX is 328 + 10 + 192 + 10 = 540, so offset is 0.
     #expect(right.offset == 0)
 }
+
+@Test func visibleSetFollowsAvatarMusicAndUsageFlags() {
+    #expect(HomeTileOrder.visibleSet(showAvatar: true, showMusic: true, hasTrack: false, usageAvailable: false) == [.companion])
+    #expect(HomeTileOrder.visibleSet(showAvatar: true, showMusic: true, hasTrack: true, usageAvailable: true) == [.companion, .music, .usage])
+    #expect(HomeTileOrder.visibleSet(showAvatar: false, showMusic: false, hasTrack: true, usageAvailable: false).isEmpty)
+}

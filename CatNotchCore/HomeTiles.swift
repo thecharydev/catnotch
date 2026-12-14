@@ -24,6 +24,15 @@ public enum HomeTileOrder {
         return result
     }
 
+    /// Which Home tiles should be shown given the current visibility settings.
+    public static func visibleSet(showAvatar: Bool, showMusic: Bool, hasTrack: Bool, usageAvailable: Bool) -> Set<HomeTile> {
+        var set = Set<HomeTile>()
+        if showAvatar { set.insert(.companion) }
+        if showMusic && hasTrack { set.insert(.music) }
+        if usageAvailable { set.insert(.usage) }
+        return set
+    }
+
     /// Visible tiles in their saved order.
     public static func visible(in order: [HomeTile], visible: Set<HomeTile>) -> [HomeTile] {
         normalize(order).filter { visible.contains($0) }
