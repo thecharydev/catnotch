@@ -53,7 +53,9 @@ final class NotchPanel {
     private var suppressed = false // Esc closed it: stays closed until the pointer has left
     private var leave = LeaveIntent() // whether the pointer is leaving the open Notch (Electron's away timer)
     private var leaveTimer: Task<Void, Never>?
+    private var settleTimer: Task<Void, Never>?
     private var leaveExpired = false // the pointer stopped past the reach for long enough
+    private var lastOpenSize = CGSize.zero
     private var resizedAt = Date.distantPast
     /// Told when whether this Notch wants the bare arrow keys may have changed (see `wantsHoverKeys`).
     var onKeysChanged: () -> Void = {}
@@ -136,9 +138,13 @@ final class NotchPanel {
     /// has settled, so its transparent margin does not catch clicks meant for the apps below.
     private func resized() {
         let open = model.hover.open
+        let sizeChanged = open != lastOpenSize
         if held.height > open.height || held.width > open.width { model.hover.shrunkFrom = held } // the pointer may be on the old dock
         held = CGSize(width: max(held.width, open.width), height: max(held.height, open.height))
-        resizedAt = Date()
+        if model.isOpen && sizeChanged && lastOpenSize != .zero {
+            resizedAt = Date()
+        }
+        lastOpenSize = open
         place(held)
         shrink?.cancel()
         shrink = Task { [weak self] in
@@ -191,10 +197,25 @@ final class NotchPanel {
             } else {
                 // Past the reach it lets go by intent, as Electron does: heading away closes it, a pointer that stops there closes it
                 // after a beat, and heading back (or a page resizing under a still pointer) keeps it.
-                let settling = Date().timeIntervalSince(resizedAt) < LeaveIntent.settle
-                switch leave.step(distance: model.hover.distance(from: cursor, in: screen.frame), settling: settling) {
-                case .stay: leaveTimer?.cancel(); inside = true
-                case .close: leaveTimer?.cancel()
+                let distance = model.hover.distance(from: cursor, in: screen.frame)
+                let sinceResize = Date().timeIntervalSince(resizedAt)
+                let settling = sinceResize < LeaveIntent.settle
+                if !settling { settleTimer?.cancel() }
+                switch leave.step(distance: distance, settling: settling) {
+                case .stay:
+                    leaveTimer?.cancel()
+                    inside = true
+                    // If the pointer stopped outside while settling, re-check once settling finishes instead of staying open.
+                    if settling && distance > NotchHover.leaveReach {
+                        settleTimer?.cancel()
+                        let remaining = max(0.02, LeaveIntent.settle - sinceResize)
+                        settleTimer = Task { [weak self] in
+                            try? await Task.sleep(for: .seconds(remaining))
+                            guard !Task.isCancelled, let self else { return }
+                            update()
+                        }
+                    }
+                case .close: leaveTimer?.cancel(); settleTimer?.cancel()
                 case .keep: inside = true
                 case .wait:
                     inside = true
@@ -211,6 +232,8 @@ final class NotchPanel {
         } else {
             leave.reset()
             leaveTimer?.cancel()
+            settleTimer?.cancel()
+            lastOpenSize = .zero
         }
         leaveExpired = false
         let waiting = !claude.requests.isEmpty || claude.finished != nil

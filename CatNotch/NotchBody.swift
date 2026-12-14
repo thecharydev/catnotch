@@ -919,7 +919,7 @@ private struct AppsTray: View {
 /// The Notch's two springs, the Electron version's (stiffness 224/damping 24 and 195/28) and Vibe Notch's: a soft,
 /// slightly bouncy open and a critically damped close, so it settles without overshooting its edge.
 let notchOpenSpring = Animation.spring(response: 0.42, dampingFraction: 0.8)
-let notchCloseSpring = Animation.spring(response: 0.45, dampingFraction: 1)
+let notchCloseSpring = Animation.spring(response: 0.30, dampingFraction: 1)
 /// Moving between pages, and the Notch resizing to fit one: open, as in Electron where a resize uses the open spring.
 let notchPageSpring = notchOpenSpring
 
