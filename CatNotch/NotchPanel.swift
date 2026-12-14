@@ -171,7 +171,7 @@ final class NotchPanel {
         if model.homeOrder != data.homeOrder { model.homeOrder = data.homeOrder }
         if model.pagesOff != data.pagesOff {
             model.pagesOff = data.pagesOff
-            if data.pagesOff.contains(model.page) { model.page = .home } // the page it was on is gone
+            if data.pagesOff.contains(model.page) { withAnimation(notchPageSpring) { model.page = .home } } // the page it was on is gone
         }
     }
 

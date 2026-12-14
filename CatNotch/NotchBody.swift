@@ -45,7 +45,15 @@ final class NotchModel {
     /// How wide each side of the closed Notch is on a hardware notch; follows what the closed Notch shows.
     var wing = NotchSize.wing
     var closedCompanion = true
-    var page = NotchPage.home
+    var page = NotchPage.home {
+        willSet {
+            if case .slide(let direction) = NotchLayout.pageTransition(isOpen: isOpen, wasOpen: isOpen, from: page, to: newValue) {
+                pageDirection = direction
+            }
+        }
+    }
+    /// Direction of the most recent Page switch while open, read at transition time so incoming and outgoing Pages agree.
+    var pageDirection: NotchLayout.PageDirection = .forward
     /// The companion's clock is unfolded to the day's wave, which makes its tile wider.
     var dayOpen = false
     /// The Calendar page's chosen day; lives here so a key can move it.
@@ -915,12 +923,42 @@ let notchCloseSpring = Animation.spring(response: 0.45, dampingFraction: 1)
 /// Moving between pages, and the Notch resizing to fit one: open, as in Electron where a resize uses the open spring.
 let notchPageSpring = notchOpenSpring
 
-/// What a page swaps in and out with. The new one eases in under the growing shape; the old one is gone in a beat, so two
-/// pages never overlap on the way: Vibe Notch's content transition exactly (0.8 scale from the top, `.smooth(0.35)` in, 0.15s out).
-private var pageTransition: AnyTransition {
-    .asymmetric(
+/// Directional horizontal slide for switching Pages while open. Reads `direction` dynamically during the transition phase
+/// so rapid reversals always move the incoming and outgoing Pages along the same axis.
+private struct PageSlideTransition: Transition {
+    let incoming: Bool
+    let direction: @MainActor @Sendable () -> NotchLayout.PageDirection
+
+    func body(content: Content, phase: TransitionPhase) -> some View {
+        let dir = MainActor.assumeIsolated { direction() }
+        let sign: CGFloat = dir == .forward ? 1 : -1
+        let active = incoming ? (phase == .willAppear) : (phase == .didDisappear)
+        let offsetX: CGFloat = active ? (incoming ? 32 * sign : -26 * sign) : 0
+        let scale: CGFloat = active ? (incoming ? 0.96 : 0.97) : 1
+        content
+            .offset(x: offsetX)
+            .scaleEffect(scale)
+            .opacity(active ? 0 : 1)
+    }
+}
+
+/// Builds the open/close transition for the Notch interior (top-anchored unfold, or opacity crossfade under Reduce Motion).
+private func notchOpenTransition(reduceMotion: Bool) -> AnyTransition {
+    let fadeOut = AnyTransition.opacity.animation(.easeOut(duration: 0.15))
+    if reduceMotion {
+        return .asymmetric(insertion: .opacity.animation(.easeOut(duration: 0.18)), removal: fadeOut)
+    }
+    return .asymmetric(
         insertion: .scale(scale: 0.8, anchor: .top).combined(with: .opacity).animation(.smooth(duration: 0.35)),
-        removal: .opacity.animation(.easeOut(duration: 0.15)))
+        removal: fadeOut)
+}
+
+/// Builds the directional slide transition for switching Pages while open, falling back to crossfade under Reduce Motion.
+private func notchSwitchTransition(reduceMotion: Bool, direction: @escaping @MainActor @Sendable () -> NotchLayout.PageDirection) -> AnyTransition {
+    if reduceMotion { return notchOpenTransition(reduceMotion: true) }
+    return .asymmetric(
+        insertion: AnyTransition(PageSlideTransition(incoming: true, direction: direction)).animation(notchPageSpring),
+        removal: AnyTransition(PageSlideTransition(incoming: false, direction: direction)).animation(.easeOut(duration: 0.15)))
 }
 
 /// What the dock and the apps tray come in with: a beat after the Notch (Electron's 0.04s and 0.06s), and out fast.
@@ -943,6 +981,7 @@ private struct ViewSwitcher: View {
     var updateInstalled = false
     var onLock: () -> Void
     @Namespace private var highlight
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         HStack(spacing: 3) {
@@ -964,12 +1003,21 @@ private struct ViewSwitcher: View {
             }
             Capsule().fill(.white.opacity(0.1)).frame(width: 1, height: 14).padding(.horizontal, 2)
             // The lock: pinning is something you can see and do. Locked, it is the white circle like the chosen view.
-            Button { locked.toggle(); onLock() } label: {
+            Button {
+                let lockAnim: Animation = reduceMotion ? .easeOut(duration: 0.15) : .spring(duration: 0.28, bounce: 0.25)
+                withAnimation(lockAnim) { locked.toggle() }
+                onLock()
+            } label: {
                 Image(systemName: locked ? "lock.fill" : "lock.open")
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(locked ? .black : .white.opacity(0.6))
                     .frame(width: 24, height: 24)
-                    .background { if locked { Circle().fill(.white) } }
+                    .background {
+                        if locked {
+                            Circle().fill(.white)
+                                .transition(reduceMotion ? .opacity : .scale(scale: 0.75).combined(with: .opacity))
+                        }
+                    }
                     .contentShape(Circle())
             }
             .buttonStyle(.lively)
@@ -1030,6 +1078,7 @@ struct NotchView: View {
     var claude: ClaudeModel
     var update: UpdateModel
     @State private var dropTargeted = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// The next timed event today, for Home's line. ponytail: read when the view re-evaluates, so the line can outlive its event
     /// until the next change; a clock-driven refresh if that is noticed.
@@ -1124,32 +1173,15 @@ struct NotchView: View {
                 VStack(spacing: NotchLayout.gap) {
                     if let request { ClaudeStrip(request: request, count: claude.requests.count, accent: Color(hex: model.accent), claude: claude).id(request.id) }
                     if let finished { ClaudeFinishedBanner(title: finished.title, accent: Color(hex: model.accent), claude: claude) }
-                    if stripOnly {
-                        // the request alone: the page waits for the pointer
-                    } else if model.page == .desk {
-                        // Focus tile in a fixed column, centred in it and in the row's height; the list fills the rest and scrolls
-                        // inside the page's own size, so nothing moves as the time, buttons or tasks change.
-                        HStack(alignment: .center, spacing: 28) {
-                            FocusTile(focus: focus)
-                                .frame(width: 330, height: NotchLayout.deskContent.height, alignment: .center)
-                                .offset(y: -4) // optically centred: the closed bar above is taller than the padding below
-                            TasksList(tasks: tasks).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                    if !stripOnly {
+                        let pageSize = pageContent()
+                        ZStack(alignment: .top) {
+                            pageView
+                                .frame(width: pageSize.width, height: pageSize.height, alignment: .top)
+                                .id(model.page)
+                                .transition(notchSwitchTransition(reduceMotion: reduceMotion, direction: { model.pageDirection }))
                         }
-                        .frame(width: NotchLayout.deskContent.width, height: NotchLayout.deskContent.height, alignment: .top)
-                    } else if model.page == .home {
-                        HomeTilesRow(
-                            model: model, focus: focus, tasks: tasks, nowPlaying: nowPlaying,
-                            system: system, usage: usage, nextEvent: nextEvent
-                        )
-                        .task(id: usage.available) { if usage.available { await usage.poll() } } // looks again every 30 s while Home is open
-                    } else if model.page == .calendar && agenda.showCalendar {
-                        CalendarPage(agenda: agenda, tasks: tasks, month: Bindable(model).calendarMonth, selected: Bindable(model).calendarDay)
-                    } else if model.page == .claude {
-                        ClaudeSessionsPage(claude: claude, accent: Color(hex: model.accent))
-                    } else if model.page == .reminders {
-                        RemindersPage(agenda: agenda)
-                    } else {
-                        FilesPage(shelf: shelf, screenshots: screenshots, targeted: dropTargeted || model.fileDrag)
+                        .frame(width: pageSize.width, height: pageSize.height, alignment: .top)
                     }
                 }
                 .foregroundStyle(.white)
@@ -1158,8 +1190,7 @@ struct NotchView: View {
                 // Laid out once at the open size and only uncovered as the shape springs around it, never squeezed into the
                 // growing frame (it reflowed and repainted on every frame of the spring, and an outgoing page kept squashing).
                 .frame(width: wanted.width, height: wanted.height, alignment: .top)
-                .id(model.page) // a page change swaps the content: the old one fades out as the new one eases in under the growing shape
-                .transition(pageTransition)
+                .transition(notchOpenTransition(reduceMotion: reduceMotion))
             } else {
                 // The Electron Notch's closed bar: what is happening on the left, inset from the edge (8pt on a hardware notch,
                 // 20pt on the pill); the time on the right. Nothing is drawn inside the cutout.
@@ -1248,6 +1279,35 @@ struct NotchView: View {
         .environment(\.companionAccent, Color(hex: model.accent))
         .environment(\.notchTint, model.tint)
         .ignoresSafeArea() // a hardware notch would otherwise push the drawing below the hit rect
+    }
+
+    @ViewBuilder private var pageView: some View {
+        switch model.page {
+        case .desk:
+            // Focus tile in a fixed column, centred in it and in the row's height; the list fills the rest and scrolls
+            // inside the page's own size, so nothing moves as the time, buttons or tasks change.
+            HStack(alignment: .center, spacing: 28) {
+                FocusTile(focus: focus)
+                    .frame(width: 330, height: NotchLayout.deskContent.height, alignment: .center)
+                    .offset(y: -4) // optically centred: the closed bar above is taller than the padding below
+                TasksList(tasks: tasks).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            }
+            .frame(width: NotchLayout.deskContent.width, height: NotchLayout.deskContent.height, alignment: .top)
+        case .home:
+            HomeTilesRow(
+                model: model, focus: focus, tasks: tasks, nowPlaying: nowPlaying,
+                system: system, usage: usage, nextEvent: nextEvent
+            )
+            .task(id: usage.available) { if usage.available { await usage.poll() } } // looks again every 30 s while Home is open
+        case .calendar where agenda.showCalendar:
+            CalendarPage(agenda: agenda, tasks: tasks, month: Bindable(model).calendarMonth, selected: Bindable(model).calendarDay)
+        case .claude:
+            ClaudeSessionsPage(claude: claude, accent: Color(hex: model.accent))
+        case .reminders:
+            RemindersPage(agenda: agenda)
+        default:
+            FilesPage(shelf: shelf, screenshots: screenshots, targeted: dropTargeted || model.fileDrag)
+        }
     }
 
     private func drop(_ providers: [NSItemProvider]) -> Bool {
