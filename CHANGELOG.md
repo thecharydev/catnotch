@@ -4,6 +4,19 @@ All notable changes to CatNotch. The format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+## [2.0.11] - 2026-12-13
+
+### Added
+- Reorderable Home tiles via Command-drag, and a Tasks Home tile with one-click completion and due-date labels.
+
+### Changed
+- Collapsed What's new in Settings behind an on-demand toggle and added a Last checked timestamp.
+
+### Fixed
+- Unified Notch close animations with flicker-free key handoff when answering a Request.
+- Preserved unreadable and symlinked `~/.claude/settings.json` files when syncing hooks.
+- Reset MediaRemote adapter retry count after healthy uptime.
+
 ## [2.0.10] - 2026-12-09
 
 ### Added
