@@ -23,6 +23,7 @@ public enum NotchLayout {
     public static let openEar: CGFloat = 19
 
     public static let companionWidth: CGFloat = 236
+    public static let tasksWidth: CGFloat = 236
     public static let musicWidth: CGFloat = 328
     /// The consent and "no sign-in" usage cards.
     public static let usageMessageWidth: CGFloat = 236

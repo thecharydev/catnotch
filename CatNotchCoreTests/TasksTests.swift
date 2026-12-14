@@ -71,3 +71,17 @@ import Testing
     second.removeTask("x")
     #expect(CatNotchStore(directory: dir, legacyDirectory: legacy).data.tasks.map(\.label) == ["New one"])
 }
+
+@Test func dueLabelFormatsTodayTomorrowAndMonthDay() {
+    var cal = Calendar(identifier: .gregorian)
+    cal.timeZone = TimeZone(identifier: "UTC")!
+    let now = cal.date(from: DateComponents(year: 2026, month: 11, day: 5, hour: 10))!
+
+    #expect(StoreTask(id: "1", label: "a", done: false, due: nil).dueLabel(now: now, calendar: cal) == nil)
+    #expect(StoreTask(id: "2", label: "b", done: false, due: "").dueLabel(now: now, calendar: cal) == nil)
+    #expect(StoreTask(id: "3", label: "c", done: false, due: "2026-11-05").dueLabel(now: now, calendar: cal) == "Today")
+    #expect(StoreTask(id: "4", label: "d", done: false, due: "2026-11-06").dueLabel(now: now, calendar: cal) == "Tomorrow")
+    let nov12 = StoreTask(id: "5", label: "e", done: false, due: "2026-11-12").dueLabel(now: now, calendar: cal)
+    #expect(nov12?.contains("Nov") == true)
+    #expect(nov12?.contains("12") == true)
+}

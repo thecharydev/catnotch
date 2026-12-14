@@ -247,6 +247,33 @@ private struct FocusTile: View {
     }
 }
 
+/// Circular checkbox shared between `TaskRow` and `TasksTileRow`.
+private struct TaskCheckbox: View {
+    let done: Bool
+    let hovering: Bool
+    let accent: Color
+    let size: CGFloat
+
+    var body: some View {
+        ZStack {
+            Circle()
+                .fill(done ? Color.white.opacity(0.6) : (hovering ? accent.opacity(0.25) : .clear))
+            Circle()
+                .strokeBorder(done ? Color.white.opacity(0.6) : (hovering ? accent : Color.white.opacity(done ? 0.3 : 0.35)), lineWidth: 1.2)
+            if done {
+                Image(systemName: "checkmark")
+                    .font(.system(size: size * 0.56, weight: .bold))
+                    .foregroundStyle(.black)
+            } else if hovering {
+                Image(systemName: "checkmark")
+                    .font(.system(size: size * 0.56, weight: .bold))
+                    .foregroundStyle(accent)
+            }
+        }
+        .frame(width: size, height: size)
+    }
+}
+
 /// One task: the whole row ticks it, the cross (on hover) removes it.
 struct TaskRow: View {
     @Environment(\.companionAccent) private var accent
@@ -255,22 +282,40 @@ struct TaskRow: View {
     @State private var hovering = false
 
     var body: some View {
-        HStack(spacing: 10) {
-            Image(systemName: task.done ? "checkmark.circle.fill" : "circle")
-                .font(.system(size: 14))
-                .foregroundStyle(task.done ? .white.opacity(0.6) : accent.opacity(hovering ? 1 : 0.5))
+        HStack(spacing: 9) {
+            TaskCheckbox(done: task.done, hovering: hovering, accent: accent, size: 15)
             Text(task.label)
-                .font(.system(size: 13)).lineLimit(2).frame(maxWidth: .infinity, alignment: .leading)
-                .foregroundStyle(.white.opacity(task.done ? 0.3 : 0.9)).strikethrough(task.done)
-            Button { tasks.remove(task.id) } label: { Image(systemName: "xmark").font(.system(size: 10, weight: .semibold)) }
-                .buttonStyle(.lively).foregroundStyle(.white.opacity(0.5))
-                .opacity(hovering ? 1 : 0).allowsHitTesting(hovering).accessibilityLabel("Delete task")
+                .font(.system(size: 12.5))
+                .lineLimit(2)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .foregroundStyle(.white.opacity(task.done ? 0.35 : 0.9))
+                .strikethrough(task.done)
+            if let dueLabel = task.dueLabel() {
+                Text(dueLabel)
+                    .font(.system(size: 10, weight: .medium))
+                    .foregroundStyle(.white.opacity(task.done ? 0.28 : 0.6))
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2)
+                    .background(Capsule().fill(.white.opacity(task.done ? 0.04 : 0.09)))
+            }
+            Button { tasks.remove(task.id) } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 9.5, weight: .semibold))
+                    .frame(width: 18, height: 18)
+            }
+            .buttonStyle(.lively)
+            .foregroundStyle(.white.opacity(hovering ? 0.8 : 0.28))
+            .accessibilityLabel("Delete task")
         }
-        .padding(.vertical, 5).padding(.horizontal, 6)
-        .background(RoundedRectangle(cornerRadius: 8).fill(.white.opacity(hovering ? 0.07 : 0)))
+        .padding(.vertical, 5)
+        .padding(.horizontal, 7)
+        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(.white.opacity(hovering ? 0.07 : 0)))
         .contentShape(Rectangle())
-        .onTapGesture { tasks.toggle(task.id) }
+        .onTapGesture {
+            withAnimation(.easeOut(duration: 0.18)) { tasks.toggle(task.id) }
+        }
         .animation(.easeOut(duration: 0.15), value: hovering)
+        .animation(.easeOut(duration: 0.18), value: task.done)
         .onHover { hovering = $0 }
         .pointerCursor()
         .accessibilityElement(children: .combine)
@@ -279,44 +324,85 @@ struct TaskRow: View {
     }
 }
 
-/// The task list: a line to type on, the open tasks, and the done ones folded below.
+/// The task list: a framed input bar, the open tasks, and completed tasks below.
 private struct TasksList: View {
     var tasks: TaskModel
     @State private var draft = ""
-    @State private var showDone = false
 
     var body: some View {
         let open = tasks.open, done = tasks.done
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
-                Image(systemName: "plus").font(.system(size: 11, weight: .semibold)).foregroundStyle(.white.opacity(0.4))
+                Image(systemName: "plus")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(.white.opacity(0.45))
                 TextField("What needs doing", text: $draft)
-                    .textFieldStyle(.plain).font(.system(size: 13))
+                    .textFieldStyle(.plain)
+                    .font(.system(size: 13))
                     .onChange(of: draft) { if draft.count > StoreData.taskMaxLength { draft = String(draft.prefix(StoreData.taskMaxLength)) } }
                     .onSubmit { tasks.add(draft); draft = "" }
-                if !open.isEmpty { Text("\(open.count)").font(.system(size: 11).monospacedDigit()).foregroundStyle(.white.opacity(0.35)) }
+                if !open.isEmpty {
+                    Text("\(open.count)")
+                        .font(.system(size: 10.5, weight: .semibold).monospacedDigit())
+                        .foregroundStyle(.white.opacity(0.75))
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 2)
+                        .background(Capsule().fill(.white.opacity(0.12)))
+                        .overlay(Capsule().strokeBorder(.white.opacity(0.12)))
+                }
+                if !done.isEmpty {
+                    Button {
+                        withAnimation(.easeOut(duration: 0.18)) { tasks.clearDone() }
+                    } label: {
+                        Image(systemName: "trash")
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(.white.opacity(0.45))
+                            .frame(width: 20, height: 20)
+                    }
+                    .buttonStyle(.lively)
+                    .pointerCursor()
+                    .help("Clear \(done.count) completed")
+                    .accessibilityLabel("Clear completed tasks")
+                }
             }
+            .padding(.horizontal, 10)
             .padding(.vertical, 6)
-            .overlay(alignment: .bottom) { Rectangle().fill(.white.opacity(0.12)).frame(height: 1) }
+            .background(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(.white.opacity(0.07))
+                    .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(.white.opacity(0.12)))
+            )
 
-            ScrollView {
-                LazyVStack(spacing: 0) {
-                    ForEach(showDone ? open + done : open, id: \.id) { TaskRow(task: $0, tasks: tasks) }
-                    if open.isEmpty && !showDone {
-                        Text("Nothing left. Type the next thing above.")
-                            .font(.system(size: 12)).foregroundStyle(.white.opacity(0.35))
-                            .frame(maxWidth: .infinity, alignment: .leading).padding(.top, 6)
+            if open.isEmpty && done.isEmpty {
+                VStack(spacing: 4) {
+                    Image(systemName: "checklist")
+                        .font(.system(size: 16, weight: .medium))
+                        .foregroundStyle(.white.opacity(0.3))
+                    Text("Nothing left")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(.white.opacity(0.5))
+                    Text("Type the next thing above.")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.white.opacity(0.32))
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                ScrollView {
+                    LazyVStack(spacing: 1) {
+                        ForEach(open, id: \.id) { TaskRow(task: $0, tasks: tasks) }
+                        if !done.isEmpty {
+                            if !open.isEmpty {
+                                Rectangle()
+                                    .fill(.white.opacity(0.1))
+                                    .frame(height: 1)
+                                    .padding(.vertical, 5)
+                                    .padding(.horizontal, 4)
+                            }
+                            ForEach(done, id: \.id) { TaskRow(task: $0, tasks: tasks) }
+                        }
                     }
                 }
-            }
-            .scrollIndicators(.never)
-
-            if !done.isEmpty {
-                HStack(spacing: 12) {
-                    Button("\(done.count) done\(showDone ? " · hide" : "")") { showDone.toggle() }
-                    Button("Clear", action: tasks.clearDone)
-                }
-                .buttonStyle(.lively).font(.system(size: 11)).foregroundStyle(.white.opacity(0.45))
+                .scrollIndicators(.never)
             }
         }
     }
@@ -506,7 +592,90 @@ private struct HomeTileDragState {
     var cancelled = false
 }
 
-/// The Home row of reorderable tiles (`Companion`, `Now Playing`, `AI Usage`), or the fallback clock when all three are hidden.
+/// A compact Home tile showing the top open tasks with 1-click completion; tapping the tile opens Focus & tasks.
+private struct TasksTile: View {
+    @Environment(\.companionAccent) private var accent
+    var model: NotchModel
+    var tasks: TaskModel
+
+    var body: some View {
+        let open = tasks.open
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 6) {
+                Text("Tasks")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(.white.opacity(0.92))
+                if !open.isEmpty {
+                    Text("\(open.count)")
+                        .font(.system(size: 10, weight: .semibold).monospacedDigit())
+                        .foregroundStyle(.white.opacity(0.75))
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 1.5)
+                        .background(Capsule().fill(.white.opacity(0.12)))
+                }
+                Spacer(minLength: 0)
+            }
+
+            if open.isEmpty {
+                VStack(spacing: 4) {
+                    Image(systemName: "checkmark.circle")
+                        .font(.system(size: 16, weight: .medium))
+                        .foregroundStyle(accent.opacity(0.75))
+                    Text("All clear")
+                        .font(.system(size: 11.5, weight: .medium))
+                        .foregroundStyle(.white.opacity(0.55))
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                VStack(alignment: .leading, spacing: 3) {
+                    ForEach(open.prefix(3), id: \.id) { task in
+                        TasksTileRow(task: task, tasks: tasks)
+                    }
+                    Spacer(minLength: 0)
+                }
+            }
+        }
+        .homeTile(width: NotchLayout.tasksWidth)
+        .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .onTapGesture { withAnimation(notchPageSpring) { model.page = .desk } }
+        .pointerCursor()
+        .help("Open Focus & tasks")
+    }
+}
+
+private struct TasksTileRow: View {
+    @Environment(\.companionAccent) private var accent
+    let task: StoreTask
+    var tasks: TaskModel
+    @State private var hovering = false
+
+    var body: some View {
+        HStack(spacing: 7) {
+            TaskCheckbox(done: false, hovering: hovering, accent: accent, size: 13)
+            Text(task.label)
+                .font(.system(size: 12))
+                .lineLimit(1)
+                .truncationMode(.tail)
+                .foregroundStyle(.white.opacity(0.88))
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 6)
+        .padding(.vertical, 4)
+        .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(.white.opacity(hovering ? 0.08 : 0)))
+        .contentShape(Rectangle())
+        .onTapGesture {
+            withAnimation(.easeOut(duration: 0.18)) { tasks.toggle(task.id) }
+        }
+        .animation(.easeOut(duration: 0.14), value: hovering)
+        .onHover { hovering = $0 }
+        .pointerCursor()
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityLabel("Complete \(task.label)")
+    }
+}
+
+/// The Home row of reorderable tiles (`Companion`, `Tasks`, `Now Playing`, `AI Usage`), or the fallback clock when all are hidden.
 private struct HomeTilesRow: View {
     var model: NotchModel
     var focus: FocusModel
@@ -524,9 +693,11 @@ private struct HomeTilesRow: View {
     private static let rowSpace = "homeRow"
     private static let swapSpring = Animation.spring(response: 0.25, dampingFraction: 0.82)
 
-    static func visibleSet(model: NotchModel, nowPlaying: NowPlayingModel, usage: UsageModel) -> Set<HomeTile> {
+    static func visibleSet(model: NotchModel, tasks: TaskModel, nowPlaying: NowPlayingModel, usage: UsageModel) -> Set<HomeTile> {
         HomeTileOrder.visibleSet(
             showAvatar: model.showAvatar,
+            deskEnabled: !model.pagesOff.contains(.desk),
+            hasTasks: !tasks.open.isEmpty || !tasks.done.isEmpty,
             showMusic: model.showMusic,
             hasTrack: nowPlaying.hasTrack,
             usageAvailable: usage.available
@@ -536,13 +707,14 @@ private struct HomeTilesRow: View {
     static func tileWidth(_ tile: HomeTile, model: NotchModel, usage: UsageModel) -> CGFloat {
         switch tile {
         case .companion: model.dayOpen ? NotchLayout.companionDayWidth : NotchLayout.companionWidth
+        case .tasks: NotchLayout.tasksWidth
         case .music: NotchLayout.musicWidth
         case .usage: UsageTile.width(usage)
         }
     }
 
     private var visibleSet: Set<HomeTile> {
-        Self.visibleSet(model: model, nowPlaying: nowPlaying, usage: usage)
+        Self.visibleSet(model: model, tasks: tasks, nowPlaying: nowPlaying, usage: usage)
     }
 
     private func tileWidth(_ tile: HomeTile) -> CGFloat {
@@ -553,6 +725,7 @@ private struct HomeTilesRow: View {
     private func tileView(_ tile: HomeTile) -> some View {
         switch tile {
         case .companion: CompanionTile(model: model, focus: focus, tasks: tasks, nowPlaying: nowPlaying, system: system)
+        case .tasks: TasksTile(model: model, tasks: tasks)
         case .music: NowPlayingCard(nowPlaying: nowPlaying) // playing or paused; gone when stopped or stale
         case .usage: UsageTile(usage: usage, room: .infinity) // the Notch is as wide as its tiles
         }
@@ -866,7 +1039,7 @@ struct NotchView: View {
     }
 
     private var homeVisibleSet: Set<HomeTile> {
-        HomeTilesRow.visibleSet(model: model, nowPlaying: nowPlaying, usage: usage)
+        HomeTilesRow.visibleSet(model: model, tasks: tasks, nowPlaying: nowPlaying, usage: usage)
     }
 
     private func homeTileWidth(_ tile: HomeTile) -> CGFloat {
