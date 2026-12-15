@@ -133,4 +133,38 @@ public enum NotchLayout {
         if page == previousPage, (stripHeight ?? 0) < (previousStripHeight ?? 0) { return .close }
         return .open
     }
+
+    /// Direction of an open-Notch Page switch along the Dock order.
+    public enum PageDirection: Equatable, Sendable {
+        case forward
+        case backward
+    }
+
+    /// How the Notch's Page content transitions when opening from closed or switching Pages while open.
+    public enum PageTransition: Equatable, Sendable {
+        /// Opening from closed: top-anchored unfold.
+        case unfold
+        /// Switching Pages while already open: directional horizontal slide.
+        case slide(PageDirection)
+        /// Reduce Motion enabled: simple opacity crossfade.
+        case crossfade
+    }
+
+    /// Picks the Page content transition for an open or Page change, or `nil` when closed or unchanged.
+    public static func pageTransition(
+        isOpen: Bool,
+        wasOpen: Bool,
+        from previousPage: NotchPage,
+        to page: NotchPage,
+        reduceMotion: Bool = false
+    ) -> PageTransition? {
+        guard isOpen else { return nil }
+        if !wasOpen { return reduceMotion ? .crossfade : .unfold }
+        guard page != previousPage else { return nil }
+        if reduceMotion { return .crossfade }
+        let pages = NotchPage.allCases
+        guard let fromIndex = pages.firstIndex(of: previousPage),
+              let toIndex = pages.firstIndex(of: page) else { return .crossfade }
+        return toIndex > fromIndex ? .slide(.forward) : .slide(.backward)
+    }
 }

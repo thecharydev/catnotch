@@ -12,6 +12,18 @@ _Avoid_: cross-platform, Windows support, Intel support
 The bar at the top of the screen, closed by default and opened by hovering it.
 _Avoid_: island, pill, bar (alone)
 
+**Page**:
+One of the top-level views of the open Notch (`Home`, `Focus & tasks`, `Calendar`, `Reminders`, `Files`, or `AI sessions`), switched from the Dock or with the arrow keys.
+_Avoid_: section (for Notch views), tab, panel
+
+**Dock**:
+The pill of circular buttons hanging beneath the open Notch for switching Pages, locking the Notch open, opening Settings, or quitting.
+_Avoid_: switcher, toolbar, bottom bar
+
+**Settings section**:
+One of the categories in the Settings window's sidebar (`General`, `Appearance`, `Companion`, `Focus timer`, `Calendar`, or `AI apps`).
+_Avoid_: Settings page, Settings tab
+
 **Home tile**:
 One of the reorderable tiles shown in the Home row of the open Notch (`Companion`, `Tasks`, `Now Playing`, or `AI Usage`).
 _Avoid_: Home card, widget

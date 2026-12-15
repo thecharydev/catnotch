@@ -96,8 +96,8 @@ public struct LeaveIntent: Equatable, Sendable {
         case keep
     }
 
-    public static let still: Double = 0.7
-    public static let settle: Double = 0.9
+    public static let still: Double = 0.35
+    public static let settle: Double = 0.55
 
     private var last: CGFloat = 0
     private var waiting = false

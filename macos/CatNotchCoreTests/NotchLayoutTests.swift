@@ -59,3 +59,21 @@ import Testing
     #expect(NotchLayout.resizeCurve(isOpen: true, page: .home, previousPage: .home, stripHeight: 96, previousStripHeight: nil) == .open)
     #expect(NotchLayout.resizeCurve(isOpen: true, page: .home, previousPage: .calendar, stripHeight: nil, previousStripHeight: 96) == .open)
 }
+
+@Test func pageTransitionUnfoldsWhenOpeningAndIsNilWhenClosed() {
+    #expect(NotchLayout.pageTransition(isOpen: false, wasOpen: false, from: .home, to: .home) == nil)
+    #expect(NotchLayout.pageTransition(isOpen: false, wasOpen: true, from: .home, to: .calendar) == nil)
+    #expect(NotchLayout.pageTransition(isOpen: true, wasOpen: false, from: .home, to: .home) == .unfold)
+    #expect(NotchLayout.pageTransition(isOpen: true, wasOpen: false, from: .home, to: .home, reduceMotion: true) == .crossfade)
+}
+
+@Test func pageTransitionSlidesAlongDockOrderWhileOpenAndCrossfadesForReduceMotion() {
+    #expect(NotchLayout.pageTransition(isOpen: true, wasOpen: true, from: .home, to: .home) == nil)
+    #expect(NotchLayout.pageTransition(isOpen: true, wasOpen: true, from: .home, to: .desk) == .slide(.forward))
+    #expect(NotchLayout.pageTransition(isOpen: true, wasOpen: true, from: .home, to: .claude) == .slide(.forward))
+    #expect(NotchLayout.pageTransition(isOpen: true, wasOpen: true, from: .calendar, to: .files) == .slide(.forward))
+    #expect(NotchLayout.pageTransition(isOpen: true, wasOpen: true, from: .claude, to: .home) == .slide(.backward))
+    #expect(NotchLayout.pageTransition(isOpen: true, wasOpen: true, from: .files, to: .calendar) == .slide(.backward))
+    #expect(NotchLayout.pageTransition(isOpen: true, wasOpen: true, from: .home, to: .desk, reduceMotion: true) == .crossfade)
+    #expect(NotchLayout.pageTransition(isOpen: true, wasOpen: true, from: .desk, to: .home, reduceMotion: true) == .crossfade)
+}
