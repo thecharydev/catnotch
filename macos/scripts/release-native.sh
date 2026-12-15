@@ -1,5 +1,5 @@
 #!/bin/bash
-# Builds the native app and stages a Release in build/release/ for tag $1 (no v prefix):
+# Builds the native app and stages a Release in macos/build/release/ for tag $1 (no v prefix):
 #   CatNotch-VERSION-universal-mac.zip  the Bridge release name 1.0.x apps look for (arm64 content)
 #   latest-mac.yml                      the feed 1.0.x apps read (electron-updater format)
 #   CatNotch.dmg                        stable name for the README download link

@@ -14,20 +14,20 @@ Thanks for helping. CatNotch is a small native macOS app (Swift, SwiftUI). Bug r
 - **Xcode 26** or newer. CI uses Xcode 26.6.
 - **cmake** (`brew install cmake`), only to build the now playing adapter.
 - If `xcodebuild` complains about Command Line Tools, run it with `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer`.
-- There are no Swift packages to resolve. The only vendored code is `vendor/mediaremote-adapter/` (BSD-3).
+- There are no Swift packages to resolve. The only vendored code is `macos/vendor/mediaremote-adapter/` (BSD-3).
 
 ## Build, run and test
 
 ```bash
-scripts/build-adapter.sh      # once, or when the adapter changes. Without it the app builds but now playing is off.
-open CatNotch.xcodeproj       # run the CatNotch scheme
-xcodebuild test -project CatNotch.xcodeproj -scheme CatNotch -destination 'platform=macOS'
+macos/scripts/build-adapter.sh      # once, or when the adapter changes. Without it the app builds but now playing is off.
+open macos/CatNotch.xcodeproj       # run the CatNotch scheme
+xcodebuild test -project macos/CatNotch.xcodeproj -scheme CatNotch -destination 'platform=macOS'
 ```
 
 Run one test (the parentheses matter):
 
 ```bash
-xcodebuild test -project CatNotch.xcodeproj -scheme CatNotch -destination 'platform=macOS' \
+xcodebuild test -project macos/CatNotch.xcodeproj -scheme CatNotch -destination 'platform=macOS' \
   -only-testing:'CatNotchCoreTests/startRunsDownAndFinishesOnce()'
 ```
 
@@ -35,14 +35,17 @@ xcodebuild test -project CatNotch.xcodeproj -scheme CatNotch -destination 'platf
 
 ## How the code is laid out
 
-- `CatNotchCore/`: pure logic that tests can reach (store, focus timer, tasks, layout, hover, Claude hooks and sessions, update).
-- `CatNotch/`: the app. AppKit window plumbing, SwiftUI views and `*Model.swift` observable models that wire Core to the system.
-- `CatNotchCoreTests/`: Swift Testing tests, one file per feature.
+- `macos/CatNotchCore/`: pure logic that tests can reach (store, focus timer, tasks, layout, hover, Claude hooks and sessions, update).
+- `macos/CatNotch/`: the macOS app. AppKit window plumbing, SwiftUI views and `*Model.swift` observable models that wire Core to the system.
+- `macos/CatNotchCoreTests/`: Swift Testing tests, one file per feature.
+- `macos/scripts/`, `macos/packaging/`, `macos/vendor/`: macOS build/release scripts, Homebrew cask template, and vendored MediaRemote adapter.
+- `linux/`: reserved for future Linux implementation (Rust + GTK4).
+- `shared/`: reserved for shared assets, schemas, and hook contracts.
 - `docs/specs/`: small numbered build specs. Read the matching one before changing a feature. `docs/adr/` holds decisions, `GLOSSARY.md` the vocabulary.
 
-A feature is a `CatNotchCore/<Feature>.swift` with the testable logic, a `CatNotch/<Feature>Model.swift` that wires it up, and views. Keep views and AppKit glue thin and test the logic in Core.
+A feature is a `macos/CatNotchCore/<Feature>.swift` with the testable logic, a `macos/CatNotch/<Feature>Model.swift` that wires it up, and views. Keep views and AppKit glue thin and test the logic in Core.
 
-**New Swift files must be added to `CatNotch.xcodeproj/project.pbxproj` by hand.** The project uses explicit file references, not synced folders. A file that is not in the project is silently not built.
+**New Swift files must be added to `macos/CatNotch.xcodeproj/project.pbxproj` by hand.** The project uses explicit file references, not synced folders. A file that is not in the project is silently not built.
 
 ## Branches
 
@@ -69,13 +72,13 @@ Types in use: `feat`, `fix`, `docs`, `test`, `ci`, `chore`. One logical change p
 A pull request is ready for review when:
 
 - The tests pass locally and in CI (`Tests (native)`).
-- New or changed logic in `CatNotchCore` has a test. Bug fixes come with a test that fails without the fix.
+- New or changed logic in `macos/CatNotchCore` has a test. Bug fixes come with a test that fails without the fix.
 - A new feature adds the next numbered spec in `docs/specs/` (`NNNN-short-name.md`, kept small).
 - UI changes include a screenshot or recording.
 - It does one thing. Unrelated cleanups go in their own pull request.
 - The template checklist is filled in.
 
-Do not commit anything under `build/`. Keep the bundle ID `com.thecharydev.catnotch` unchanged, or updates install as a second app.
+Do not commit anything under `build/` or `macos/build/`. Keep the bundle ID `com.thecharydev.catnotch` unchanged, or updates install as a second app.
 
 ## Review
 
