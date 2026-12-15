@@ -110,9 +110,9 @@ macOS ties these approvals to the app's signature, which changes with every buil
 Requires Xcode 26 or newer and `cmake` (`brew install cmake`, for the now playing adapter).
 
 ```bash
-scripts/build-adapter.sh      # build the now playing adapter (once, or when it changes)
-open CatNotch.xcodeproj       # run the CatNotch scheme
-xcodebuild test -project CatNotch.xcodeproj -scheme CatNotch -destination 'platform=macOS'
+macos/scripts/build-adapter.sh      # build the now playing adapter (once, or when it changes)
+open macos/CatNotch.xcodeproj       # run the CatNotch scheme
+xcodebuild test -project macos/CatNotch.xcodeproj -scheme CatNotch -destination 'platform=macOS'
 ```
 
 ## Privacy
@@ -128,13 +128,13 @@ Everything stays on your computer. Media, Bluetooth, screenshots and app usage a
 
 ## How it works
 
-CatNotch is one native Swift app with no third-party packages.
+CatNotch is one native Swift app with no third-party packages (under `macos/`, with `linux/` and `shared/` reserved for future Linux support and shared resources).
 
 - **One panel per display.** `NotchController` and `NotchPanel` make a transparent, always on top panel for each screen. `NotchHover` decides when the pointer is over the notch, so everywhere else clicks go through.
-- **Logic in `CatNotchCore`, wiring in `CatNotch`.** `CatNotchCore/` is a library of pure, tested logic (focus timer, tasks, layout, hover, Claude hooks and sessions, update). `CatNotch/` holds the AppKit window code, SwiftUI views and the `*Model.swift` models that connect Core to the system.
+- **Logic in `CatNotchCore`, wiring in `CatNotch`.** `macos/CatNotchCore/` is a library of pure, tested logic (focus timer, tasks, layout, hover, Claude hooks and sessions, update). `macos/CatNotch/` holds the AppKit window code, SwiftUI views and the `*Model.swift` models that connect Core to the system.
 - **One JSON store.** Settings and data live in `catnotch-store.json` in `~/Library/Application Support/CatNotch`. An unreadable store is moved aside, never overwritten.
 - **Claude Code hooks.** A small local server receives Claude Code's permission and question hooks, and CatNotch keeps its own entries in `~/.claude/settings.json` in sync with the server's port.
-- **Now playing** goes through a vendored [MediaRemote adapter](vendor/mediaremote-adapter) (BSD-3).
+- **Now playing** goes through a vendored [MediaRemote adapter](macos/vendor/mediaremote-adapter) (BSD-3).
 
 Design decisions are in [`docs/adr/`](docs/adr), per-feature build specs in [`docs/specs/`](docs/specs), and the vocabulary in [`GLOSSARY.md`](GLOSSARY.md).
 
@@ -156,7 +156,7 @@ Please report vulnerabilities privately, not in a public issue. See [SECURITY.md
 
 ## License
 
-[MIT](LICENSE). The vendored MediaRemote adapter in `vendor/mediaremote-adapter/` is BSD 3-Clause, with its own [license](vendor/mediaremote-adapter/LICENSE).
+[MIT](LICENSE). The vendored MediaRemote adapter in `macos/vendor/mediaremote-adapter/` is BSD 3-Clause, with its own [license](macos/vendor/mediaremote-adapter/LICENSE).
 
 ## Credits
 

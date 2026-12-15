@@ -442,7 +442,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "# The vendored adapter, built by `scripts/build-adapter.sh`. Without it the app still builds and now playing is off.\nSRC=\"$SRCROOT/build/mediaremote\"\nDST=\"$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/mediaremote\"\nrm -rf \"$DST\"\nif [ -d \"$SRC\" ]; then\n  mkdir -p \"$(dirname \"$DST\")\" && cp -R \"$SRC\" \"$DST\"\nelse\n  echo \"note: $SRC not found, now playing will be off (run scripts/build-adapter.sh)\"\nfi\n";
+			shellScript = "# The vendored adapter, built by `macos/scripts/build-adapter.sh`. Without it the app still builds and now playing is off.\nSRC=\"$SRCROOT/build/mediaremote\"\nDST=\"$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/mediaremote\"\nrm -rf \"$DST\"\nif [ -d \"$SRC\" ]; then\n  mkdir -p \"$(dirname \"$DST\")\" && cp -R \"$SRC\" \"$DST\"\nelse\n  echo \"note: $SRC not found, now playing will be off (run macos/scripts/build-adapter.sh)\"\nfi\n";
 		};
 /* End PBXShellScriptBuildPhase section */
 

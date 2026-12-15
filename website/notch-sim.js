@@ -442,7 +442,7 @@
       tool: 'Bash',
       project: 'catnotch',
       always: true,
-      command: 'xcodebuild test -project CatNotch.xcodeproj -scheme CatNotch -destination \'platform=macOS\'\n# Runs Swift Testing suite in CatNotchCoreTests\n# Safe read-only verification on local workspace'
+      command: 'xcodebuild test -project macos/CatNotch.xcodeproj -scheme CatNotch -destination \'platform=macOS\'\n# Runs Swift Testing suite in CatNotchCoreTests\n# Safe read-only verification on local workspace'
     },
     'claude-question': {
       id: 'req-q-1',

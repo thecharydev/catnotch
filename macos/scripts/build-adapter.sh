@@ -1,5 +1,5 @@
 #!/bin/sh
-# Builds the vendored MediaRemote adapter (perl script + universal framework) into build/mediaremote/.
+# Builds the vendored MediaRemote adapter (perl script + universal framework) into macos/build/mediaremote/.
 # The Xcode "Bundle mediaremote adapter" phase copies it into the app. Without it now playing is off.
 set -e
 cd "$(dirname "$0")/.."
