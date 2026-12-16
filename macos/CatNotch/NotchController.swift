@@ -21,7 +21,6 @@ final class NotchController {
     private let update: UpdateModel
     private var panels: [UInt32: NotchPanel] = [:]
     private var foreground: ForegroundState?
-    private var hoverKeys: [GlobalShortcut] = []
     private var dragEscapeKey: GlobalShortcut?
 
     init(store: CatNotchStore, focus: FocusModel, tasks: TaskModel, nowPlaying: NowPlayingModel, agenda: AgendaModel, shelf: ShelfModel, screenshots: ScreenshotModel, system: SystemModel, usage: UsageModel, claude: ClaudeModel, update: UpdateModel) {
@@ -96,8 +95,7 @@ final class NotchController {
     }
 
     
-    /// Holds Left, Right and Esc as hot keys while a Notch is open by hover, so the arrows switch its sections and Esc closes it without it
-    /// taking the keyboard. Released the moment none wants them, so typing elsewhere is untouched.
+    /// Holds Cmd+Escape only while dragging a Home tile so the drag can be cancelled without capturing bare keys on hover.
     private func syncHoverKeys() {
         let dragging = panels.values.contains(where: \.isDraggingHomeTile)
         if dragging, dragEscapeKey == nil {
@@ -107,15 +105,6 @@ final class NotchController {
         } else if !dragging {
             dragEscapeKey?.unregister()
             dragEscapeKey = nil
-        }
-
-        let wanted = panels.values.contains(where: \.wantsHoverKeys)
-        if !wanted { hoverKeys.forEach { $0.unregister() }; hoverKeys = []; return }
-        guard hoverKeys.isEmpty else { return }
-        hoverKeys = [(10, kVK_LeftArrow, NotchKey.left, "Left arrow"), (11, kVK_RightArrow, .right, "Right arrow"), (12, kVK_Escape, .escape, "Escape")].map { id, code, key, name in
-            GlobalShortcut(id: UInt32(id), key: code, modifiers: 0, name: name) { [weak self] in
-                _ = self?.panels.values.first(where: \.wantsHoverKeys)?.handle(key: key, option: false)
-            }
         }
     }
 
