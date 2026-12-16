@@ -21,4 +21,24 @@ SHA=$(openssl dgst -sha512 -binary "build/release/CatNotch-$VERSION-universal-ma
 [ "$(grep -c "sha512: $SHA" build/release/latest-mac.yml)" = 2 ] || { echo "FAIL: sha512 not in feed"; exit 1; }
 grep -q "^version: $VERSION$" build/release/latest-mac.yml || { echo "FAIL: version not in feed"; exit 1; }
 rm -rf build/release
+
+# filter-release-notes.py strips website, ci, chore, docs, and their empty contributor/section headers.
+FILTERED=$(python3 scripts/filter-release-notes.py <<'NOTES'
+## What's Changed
+* feat(website): add Google Tag Manager snippet by @a in https://github.com/thecharydev/catnotch/pull/100
+* fix(notch): unify close animation by @a in https://github.com/thecharydev/catnotch/pull/108
+* ci: bump codeql by @dependabot in https://github.com/thecharydev/catnotch/pull/77
+* chore: release 2.0.11 by @a in https://github.com/thecharydev/catnotch/pull/113
+
+## New Contributors
+* @webonly made their first contribution in https://github.com/thecharydev/catnotch/pull/100
+
+**Full Changelog**: https://github.com/thecharydev/catnotch/compare/2.0.10...2.0.11
+NOTES
+)
+echo "$FILTERED" | grep -q "unify close animation" || { echo "FAIL: app bullet missing"; exit 1; }
+for bad in "Google Tag Manager" "codeql" "release 2.0.11" "New Contributors" "@webonly"; do
+  if echo "$FILTERED" | grep -q "$bad"; then echo "FAIL: $bad leaked into release notes"; exit 1; fi
+done
+
 echo "release-native checks passed"

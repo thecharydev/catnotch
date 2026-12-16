@@ -13,6 +13,7 @@ jobs:
     timeout-minutes: 30
     permissions:
       contents: write # publish the release
+      pull-requests: read # inspect PR paths to exclude website/CI-only PRs from release notes
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Tag must match the project version
@@ -32,7 +33,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --title "CatNotch $GITHUB_REF_NAME" --generate-notes
+          if ! gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh api "repos/${GITHUB_REPOSITORY}/releases/generate-notes" -f tag_name="$GITHUB_REF_NAME" -q .body \
+              | python3 macos/scripts/filter-release-notes.py --repo "$GITHUB_REPOSITORY" > macos/build/release/notes.md
+            gh release create "$GITHUB_REF_NAME" --title "CatNotch $GITHUB_REF_NAME" --notes-file macos/build/release/notes.md
+          fi
           gh release upload "$GITHUB_REF_NAME" macos/build/release/CatNotch.dmg macos/build/release/*.zip macos/build/release/latest-mac.yml --clobber
           gh release edit "$GITHUB_REF_NAME" --draft=false --latest
       # Bump the Homebrew cask in the tap repo. Skipped until the tap exists
