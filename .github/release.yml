@@ -1,0 +1,9 @@
+changelog:
+  exclude:
+    labels:
+      - website
+      - ci
+      - dependencies
+    authors:
+      - dependabot
+      - app/dependabot

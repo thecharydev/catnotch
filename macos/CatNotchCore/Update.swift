@@ -164,38 +164,64 @@ public enum UpdateSchedule {
 
 /// The short titles of what changed, taken from a GitHub Release body.
 public enum ReleaseNotes {
+    private static let skippedTypes: Set<String> = ["chore", "docs", "ci"]
+    private static let skippedScopes: Set<String> = ["website"]
+
+    private struct Bullet {
+        let type: String?
+        let isSkipped: Bool
+        let title: String
+    }
+
     /// Reads an optional `[critical]`, `[bug]`, or `[info]` marker from the release body,
-    /// falling back to `.bugFix` when any bullet starts with `fix`/`hotfix` and `.info` otherwise.
+    /// falling back to `.bugFix` when any shown bullet starts with `fix`/`hotfix` and `.info` otherwise.
     public static func level(from body: String) -> UpdateLevel {
         let lower = body.lowercased()
         if lower.contains("[critical]") { return .critical }
         if lower.contains("[bug]") { return .bugFix }
         if lower.contains("[info]") { return .info }
-        let hasFix = body.split(whereSeparator: \.isNewline).contains { raw in
-            let line = raw.trimmingCharacters(in: .whitespaces)
-            guard line.hasPrefix("* ") || line.hasPrefix("- ") else { return false }
-            let item = String(line.dropFirst(2)).lowercased()
-            return item.range(of: #"^(fix|hotfix)(\([^)]*\))?!?:"#, options: .regularExpression) != nil
-        }
+        let hasFix = bullets(from: body).contains { !$0.isSkipped && ($0.type == "fix" || $0.type == "hotfix") }
         return hasFix ? .bugFix : .info
     }
 
-    /// One title per bullet: the `by @x in <url>` tail and a `type(scope)!:` prefix are dropped, `chore` and
-    /// `docs` lines are skipped (nothing the user would notice), and the first letter is capitalised.
+    /// One title per bullet: the `by @x in <url>` tail and a `type(scope)!:` prefix are dropped, `chore`, `docs`,
+    /// `ci`, and `(website)`-scoped lines are skipped (nothing the app user would notice), and the first letter
+    /// is capitalised.
     /// ponytail: made for GitHub's generated "What's Changed" list; a hand-written body only gives its bullets.
     public static func titles(from body: String) -> [String] {
+        bullets(from: body).compactMap { bullet in
+            guard !bullet.isSkipped, !bullet.title.isEmpty else { return nil }
+            return bullet.title.prefix(1).uppercased() + bullet.title.dropFirst()
+        }
+    }
+
+    private static func bullets(from body: String) -> [Bullet] {
         body.split(whereSeparator: \.isNewline).compactMap { raw in
             let line = raw.trimmingCharacters(in: .whitespaces)
             guard line.hasPrefix("* ") || line.hasPrefix("- "), !line.hasPrefix("* @"), !line.hasPrefix("- @") else { return nil }
             var title = String(line.dropFirst(2))
             title = title.replacingOccurrences(of: #" by @\S+ in \S+$"#, with: "", options: .regularExpression)
-            if let type = title.range(of: #"^[a-z]+(\([^)]*\))?!?: "#, options: .regularExpression) {
-                if ["chore", "docs"].contains(where: { title.hasPrefix($0 + ":") || title.hasPrefix($0 + "(") }) { return nil }
-                title.removeSubrange(type)
+            var type: String?
+            var isSkipped = false
+            if let match = title.range(of: #"^[a-z]+(\([^)]*\))?!?: "#, options: .regularExpression) {
+                let parsed = parsePrefix(String(title[match]))
+                type = parsed.type
+                isSkipped = skippedTypes.contains(parsed.type) || (!parsed.scopes.isEmpty && parsed.scopes.allSatisfy(skippedScopes.contains))
+                title.removeSubrange(match)
             }
-            title = title.trimmingCharacters(in: .whitespaces)
-            return title.isEmpty ? nil : title.prefix(1).uppercased() + title.dropFirst()
+            return Bullet(type: type, isSkipped: isSkipped, title: title.trimmingCharacters(in: .whitespaces))
         }
+    }
+
+    private static func parsePrefix(_ prefix: String) -> (type: String, scopes: [String]) {
+        guard let open = prefix.firstIndex(of: "("), let close = prefix.firstIndex(of: ")"), open < close else {
+            return (String(prefix.prefix(while: \.isLetter)), [])
+        }
+        let type = String(prefix[..<open])
+        let scopes = prefix[prefix.index(after: open)..<close]
+            .split(separator: ",")
+            .map { $0.trimmingCharacters(in: .whitespaces).lowercased() }
+        return (type, scopes)
     }
 }
 

@@ -224,6 +224,18 @@ private let generatedBody = """
     #expect(ReleaseNotes.titles(from: body) == ["Show All and icon buttons", "Plain title with no prefix", "Dash bullet works too"])
 }
 
+@Test func notesTitlesSkipWebsiteAndCiBullets() {
+    let body = """
+    * feat(website): add Google Tag Manager snippet by @a in https://x/pull/100
+    * fix(Website): broken link on landing page by @a in https://x/pull/101
+    * ci: bump github/codeql-action/init from 4.39.4 to 4.39.5 by @dependabot in https://x/pull/77
+    * ci(deps): bump actions/checkout by @dependabot in https://x/pull/78
+    * fix(notch): unify close animation by @a in https://x/pull/108
+    """
+    #expect(ReleaseNotes.titles(from: body) == ["Unify close animation"])
+    #expect(ReleaseNotes.level(from: "* fix(website): typo\n* feat(home): add tile") == .info)
+}
+
 @Test func notesTitlesIgnoreNewContributorsAndOtherProse() {
     let body = """
     Some intro text.

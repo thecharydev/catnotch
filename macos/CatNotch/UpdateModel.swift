@@ -43,17 +43,15 @@ final class UpdateModel {
     /// A newer version is known and not installed yet.
     var hasUpdate: Bool { zip != nil && !isInstalled }
 
-    /// Whether an update on offer has a What's new toggle in Settings.
+    /// Whether What's new can be toggled in Settings (for an offered, installed, or just-updated release).
     var canToggleWhatsNew: Bool {
-        guard let page = whatsNew, !page.justUpdated else { return false }
-        return hasUpdate || isInstalled
+        guard let page = whatsNew else { return false }
+        return page.justUpdated || hasUpdate || isInstalled
     }
 
     /// Whether the inline What's new card should appear in Settings.
     var showWhatsNewCard: Bool {
-        guard let page = whatsNew else { return false }
-        if page.justUpdated { return true }
-        return (hasUpdate || isInstalled) && isWhatsNewExpanded
+        canToggleWhatsNew && isWhatsNewExpanded
     }
 
     /// Whether the Notch shows the update arrow indicator.
@@ -107,7 +105,10 @@ final class UpdateModel {
         guard show else { return false }
         let info = await notes(for: current)
         let page = WhatsNewPage(version: current, titles: info.titles, level: info.level, justUpdated: true)
-        if whatsNew == nil { whatsNew = page } // an update found meanwhile is the newer news
+        if whatsNew == nil {
+            whatsNew = page // an update found meanwhile is the newer news
+            isWhatsNewExpanded = false
+        }
         return true
     }
 
