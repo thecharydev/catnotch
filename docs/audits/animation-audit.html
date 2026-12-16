@@ -1,0 +1,2391 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CatNotch — UI/UX Animation &amp; Interaction Audit</title>
+<style>
+  :root {
+    --bg: #0b0d12;
+    --surface: #131620;
+    --surface-2: #1a1e2b;
+    --surface-3: #222738;
+    --border: rgba(255, 255, 255, 0.09);
+    --border-strong: rgba(255, 255, 255, 0.16);
+    --text: #eef1f8;
+    --muted: #9aa3b8;
+    --dim: #667089;
+    --accent: #cba6f7;
+    --accent-dim: rgba(203, 166, 247, 0.16);
+    --green: #34d399;
+    --green-bg: rgba(52, 211, 153, 0.14);
+    --yellow: #fbbf24;
+    --yellow-bg: rgba(251, 191, 36, 0.14);
+    --red: #f87171;
+    --red-bg: rgba(248, 113, 113, 0.15);
+    --blue: #60a5fa;
+    --blue-bg: rgba(96, 165, 250, 0.14);
+    --grey: #94a3b8;
+    --grey-bg: rgba(148, 163, 184, 0.14);
+    --purple: #c084fc;
+    --purple-bg: rgba(192, 132, 252, 0.16);
+    --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", system-ui, sans-serif;
+    --mono: "SF Mono", ui-monospace, Menlo, Monaco, Consolas, monospace;
+    --slow-mo: 1;
+  }
+
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    font-family: var(--font);
+    background: radial-gradient(1200px 600px at 50% -120px, rgba(203, 166, 247, 0.11), transparent 70%), var(--bg);
+    color: var(--text);
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  code, pre { font-family: var(--mono); }
+  pre {
+    margin: 0;
+    padding: 12px 14px;
+    background: #0a0c10;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    font-size: 11.5px;
+    line-height: 1.5;
+    overflow-x: auto;
+    color: #d6deeb;
+  }
+
+  /* Header */
+  header.topbar {
+    position: sticky;
+    top: 0;
+    z-index: 100;
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    background: rgba(11, 13, 18, 0.85);
+    border-bottom: 1px solid var(--border);
+  }
+  .topbar-inner {
+    max-width: 1380px;
+    margin: 0 auto;
+    padding: 12px 24px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .brand { display: flex; align-items: center; gap: 12px; }
+  .brand-badge {
+    width: 34px; height: 34px; border-radius: 10px;
+    background: linear-gradient(135deg, #1e1e2e, #0d0f14);
+    border: 1px solid rgba(203, 166, 247, 0.4);
+    display: grid; place-items: center;
+    box-shadow: 0 4px 16px rgba(203, 166, 247, 0.16);
+  }
+  .brand h1 { margin: 0; font-size: 16px; font-weight: 650; letter-spacing: -0.01em; }
+  .brand p { margin: 0; font-size: 11.5px; color: var(--muted); }
+
+  nav.tabs { display: flex; flex-wrap: wrap; gap: 4px; }
+  nav.tabs a {
+    color: var(--muted);
+    text-decoration: none;
+    font-size: 12.5px;
+    font-weight: 550;
+    padding: 6px 11px;
+    border-radius: 999px;
+    border: 1px solid transparent;
+    transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+  }
+  nav.tabs a:hover { color: var(--text); background: rgba(255,255,255,0.06); }
+  nav.tabs a.active { color: #0b0d12; background: var(--accent); font-weight: 600; }
+
+  .global-controls { display: flex; align-items: center; gap: 10px; }
+  .toggle-pill {
+    display: inline-flex; align-items: center; gap: 7px;
+    padding: 5px 12px; border-radius: 999px;
+    font-size: 12px; font-weight: 550;
+    background: var(--surface-2); color: var(--text);
+    border: 1px solid var(--border-strong);
+    cursor: pointer;
+    user-select: none;
+    transition: background 0.15s ease, border-color 0.15s ease;
+  }
+  .toggle-pill:hover { background: var(--surface-3); }
+  .toggle-pill.on { background: var(--accent-dim); border-color: var(--accent); color: var(--accent); }
+  .dot-ind { width: 8px; height: 8px; border-radius: 50%; background: var(--dim); }
+  .toggle-pill.on .dot-ind { background: var(--accent); box-shadow: 0 0 8px var(--accent); }
+
+  main { max-width: 1380px; margin: 0 auto; padding: 28px 24px 80px; }
+  section.block { margin-bottom: 52px; scroll-margin-top: 76px; }
+  .section-head {
+    display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between;
+    gap: 12px; margin-bottom: 18px;
+  }
+  .section-head h2 { margin: 0; font-size: 21px; font-weight: 680; letter-spacing: -0.02em; }
+  .section-head p { margin: 4px 0 0; font-size: 13px; color: var(--muted); max-width: 780px; }
+
+  /* Cards & KPIs */
+  .kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+    gap: 12px;
+    margin-bottom: 18px;
+  }
+  .kpi {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 14px 16px;
+  }
+  .kpi .label { font-size: 11.5px; color: var(--muted); font-weight: 550; }
+  .kpi .val { font-size: 28px; font-weight: 700; letter-spacing: -0.03em; margin: 4px 0 2px; font-variant-numeric: tabular-nums; }
+  .kpi .sub { font-size: 11px; color: var(--dim); }
+
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 18px 20px;
+  }
+
+  .dash-split {
+    display: grid;
+    grid-template-columns: 1.35fr 1fr;
+    gap: 16px;
+  }
+  @media (max-width: 980px) { .dash-split { grid-template-columns: 1fr; } }
+
+  /* Coverage bars */
+  .cov-row { display: grid; grid-template-columns: 170px 1fr 48px; align-items: center; gap: 12px; padding: 7px 0; border-bottom: 1px solid rgba(255,255,255,0.04); }
+  .cov-row:last-child { border-bottom: 0; }
+  .cov-name { font-size: 12.5px; font-weight: 550; }
+  .cov-bar { height: 10px; border-radius: 999px; background: var(--surface-3); overflow: hidden; display: flex; }
+  .cov-seg { height: 100%; }
+  .cov-count { font-size: 11.5px; color: var(--muted); text-align: right; font-variant-numeric: tabular-nums; }
+
+  .verif-box {
+    display: flex; flex-direction: column; gap: 10px;
+  }
+  .verif-item {
+    padding: 10px 12px;
+    border-radius: 10px;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    font-size: 12px;
+  }
+  .verif-item strong { display: block; margin-bottom: 3px; font-size: 12.5px; }
+
+  /* Badges & Pills */
+  .badge {
+    display: inline-flex; align-items: center; gap: 5px;
+    padding: 2px 8px; border-radius: 999px;
+    font-size: 11px; font-weight: 600;
+    letter-spacing: 0.01em;
+    white-space: nowrap;
+  }
+  .b-good { color: var(--green); background: var(--green-bg); }
+  .b-refine { color: var(--yellow); background: var(--yellow-bg); }
+  .b-broken { color: var(--red); background: var(--red-bg); }
+  .b-optional { color: var(--blue); background: var(--blue-bg); }
+  .b-static { color: var(--grey); background: var(--grey-bg); }
+  .b-unverified { color: var(--purple); background: var(--purple-bg); }
+  .b-p0 { color: #fecaca; background: rgba(239, 68, 68, 0.25); border: 1px solid rgba(239, 68, 68, 0.45); }
+  .b-p1 { color: #fde68a; background: rgba(245, 158, 11, 0.22); border: 1px solid rgba(245, 158, 11, 0.4); }
+  .b-p2 { color: #bfdbfe; background: rgba(59, 130, 246, 0.2); border: 1px solid rgba(59, 130, 246, 0.35); }
+  .b-p3 { color: #e9d5ff; background: rgba(168, 85, 247, 0.2); border: 1px solid rgba(168, 85, 247, 0.35); }
+  .b-neutral { color: var(--muted); background: rgba(255,255,255,0.06); border: 1px solid var(--border); }
+
+  /* Visual Application Map */
+  .map-toolbar {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+    gap: 12px; margin-bottom: 14px;
+  }
+  .view-tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+  .view-tab {
+    padding: 6px 12px; border-radius: 10px;
+    background: var(--surface-2); border: 1px solid var(--border);
+    color: var(--muted); font-size: 12px; font-weight: 550; cursor: pointer;
+  }
+  .view-tab:hover { color: var(--text); }
+  .view-tab.active { background: var(--accent-dim); color: var(--accent); border-color: rgba(203,166,247,0.45); }
+
+  .legend { display: flex; flex-wrap: wrap; gap: 10px; font-size: 11.5px; color: var(--muted); }
+  .legend-item { display: inline-flex; align-items: center; gap: 5px; }
+  .legend-dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+
+  .map-workspace {
+    display: grid;
+    grid-template-columns: 1.5fr 1fr;
+    gap: 16px;
+    align-items: start;
+  }
+  @media (max-width: 1080px) { .map-workspace { grid-template-columns: 1fr; } }
+
+  .mac-stage {
+    position: relative;
+    background: linear-gradient(160deg, #1b1f33 0%, #101320 48%, #181426 100%);
+    border: 1px solid var(--border-strong);
+    border-radius: 18px;
+    min-height: 410px;
+    overflow: hidden;
+    padding-bottom: 24px;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.06);
+  }
+  .mac-menubar {
+    height: 28px;
+    padding: 0 14px;
+    display: flex; align-items: center; justify-content: space-between;
+    background: rgba(0,0,0,0.28);
+    font-size: 11px; color: rgba(255,255,255,0.75);
+  }
+  .notch-wrap {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    margin-top: -28px;
+    padding-top: 0;
+  }
+  .notch-chassis {
+    position: relative;
+    background: #050608;
+    border-bottom-left-radius: 22px;
+    border-bottom-right-radius: 22px;
+    border: 1px solid rgba(255,255,255,0.09);
+    border-top: none;
+    box-shadow: 0 18px 42px rgba(0,0,0,0.75);
+    padding: 34px 14px 14px;
+    color: #fff;
+  }
+  .hw-cutout {
+    position: absolute; top: 0; left: 50%; transform: translateX(-50%);
+    width: 152px; height: 28px;
+    background: #000;
+    border-bottom-left-radius: 12px;
+    border-bottom-right-radius: 12px;
+    z-index: 2;
+  }
+  .notch-dock {
+    margin-top: 6px;
+    height: 32px;
+    padding: 0 6px;
+    border-radius: 999px;
+    background: #0a0b0e;
+    border: 1px solid rgba(255,255,255,0.1);
+    display: inline-flex; align-items: center; gap: 4px;
+    position: relative;
+  }
+  .dock-btn {
+    width: 24px; height: 24px; border-radius: 50%;
+    display: grid; place-items: center; font-size: 11px; color: rgba(255,255,255,0.62);
+  }
+  .dock-btn.active { background: #fff; color: #050608; font-weight: 700; }
+  .dock-sep { width: 1px; height: 14px; background: rgba(255,255,255,0.12); margin: 0 2px; }
+
+  .apps-tray {
+    position: absolute; top: 0; right: -50px;
+    width: 40px; padding: 8px 4px 6px;
+    background: #07080b;
+    border: 1px solid rgba(255,255,255,0.08); border-top: none;
+    border-bottom-left-radius: 12px; border-bottom-right-radius: 12px;
+    display: flex; flex-direction: column; align-items: center; gap: 10px;
+  }
+  .app-icon-sq {
+    width: 28px; height: 28px; border-radius: 7px;
+    background: linear-gradient(135deg, #3b82f6, #1d4ed8);
+    display: grid; place-items: center; font-size: 12px; font-weight: 700;
+  }
+
+  /* Mock tiles inside map */
+  .tiles-row { display: flex; gap: 10px; align-items: stretch; flex-wrap: nowrap; }
+  .n-tile {
+    position: relative;
+    background: rgba(255,255,255,0.08);
+    border: 1px solid rgba(255,255,255,0.13);
+    border-radius: 16px;
+    padding: 10px;
+    min-height: 124px;
+  }
+  .n-tile.accent-tint { background: linear-gradient(135deg, rgba(203,166,247,0.16), rgba(255,255,255,0.06)); }
+  .n-tile.music-tint { background: linear-gradient(135deg, rgba(244,114,182,0.16), rgba(255,255,255,0.06)); }
+
+  /* Pin Markers */
+  .pin {
+    position: absolute;
+    z-index: 25;
+    width: 22px; height: 22px;
+    border-radius: 50%;
+    border: 2px solid #0b0d12;
+    color: #0b0d12;
+    font-size: 10.5px;
+    font-weight: 800;
+    display: grid; place-items: center;
+    cursor: pointer;
+    box-shadow: 0 3px 10px rgba(0,0,0,0.65);
+    transition: transform 0.14s ease, box-shadow 0.14s ease;
+    font-variant-numeric: tabular-nums;
+  }
+  .pin:hover { transform: scale(1.18); z-index: 30; }
+  .pin.selected { transform: scale(1.25); box-shadow: 0 0 0 3px #fff, 0 4px 14px rgba(0,0,0,0.8); z-index: 32; }
+  .pin.good { background: var(--green); }
+  .pin.refine { background: var(--yellow); }
+  .pin.broken { background: var(--red); }
+  .pin.optional { background: var(--blue); }
+  .pin.static { background: var(--grey); }
+  .pin.unverified { background: var(--purple); }
+
+  .inspector {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 18px;
+    min-height: 410px;
+    display: flex; flex-direction: column; gap: 12px;
+  }
+  .inspector h3 { margin: 0; font-size: 15.5px; font-weight: 650; }
+  .inspector-meta { display: flex; flex-wrap: wrap; gap: 6px; }
+  .inspector-row { font-size: 12.5px; color: var(--muted); }
+  .inspector-row strong { color: var(--text); font-weight: 600; }
+
+  /* Interactive Preview Lab & Cards */
+  .preview-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(560px, 1fr));
+    gap: 16px;
+  }
+  @media (max-width: 680px) { .preview-grid { grid-template-columns: 1fr; } }
+
+  .sim-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 16px;
+    display: flex; flex-direction: column; gap: 12px;
+  }
+  .sim-head {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;
+  }
+  .sim-title { font-size: 14px; font-weight: 650; }
+  .sim-controls { display: flex; align-items: center; gap: 6px; }
+  .btn-xs {
+    padding: 4px 10px; border-radius: 8px;
+    background: var(--surface-2); border: 1px solid var(--border-strong);
+    color: var(--text); font-size: 11.5px; font-weight: 550; cursor: pointer;
+  }
+  .btn-xs:hover { background: var(--surface-3); }
+  .btn-xs.active { background: var(--accent-dim); border-color: var(--accent); color: var(--accent); }
+
+  .sim-pair {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+  @media (max-width: 560px) { .sim-pair { grid-template-columns: 1fr; } }
+
+  .sim-pane {
+    background: #07090d;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 12px;
+    min-height: 155px;
+    display: flex; flex-direction: column; justify-content: space-between;
+    position: relative;
+    overflow: hidden;
+  }
+  .sim-pane-label {
+    display: flex; align-items: center; justify-content: space-between;
+    font-size: 10.5px; font-weight: 650; text-transform: uppercase; letter-spacing: 0.05em;
+    color: var(--muted); margin-bottom: 8px;
+  }
+  .sim-tag {
+    font-size: 9px; padding: 1px 6px; border-radius: 4px;
+    background: rgba(255,255,255,0.06); color: var(--dim);
+  }
+  .sim-stage {
+    flex: 1;
+    display: flex; align-items: center; justify-content: center;
+    position: relative;
+    min-height: 98px;
+  }
+  .sim-note { font-size: 11.5px; color: var(--muted); margin-top: 8px; line-height: 1.4; }
+
+  /* Filters & Findings */
+  .filters-bar {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 14px 16px;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 10px;
+    margin-bottom: 16px;
+  }
+  .filter-group { display: flex; flex-direction: column; gap: 4px; }
+  .filter-group label { font-size: 11px; color: var(--muted); font-weight: 600; }
+  .filter-group select, .filter-group input {
+    background: var(--surface-2);
+    color: var(--text);
+    border: 1px solid var(--border-strong);
+    border-radius: 8px;
+    padding: 6px 8px;
+    font-size: 12px;
+    font-family: var(--font);
+  }
+  .findings-summary-bar {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+    gap: 10px; margin-bottom: 12px; font-size: 12.5px; color: var(--muted);
+  }
+
+  .finding-list { display: flex; flex-direction: column; gap: 12px; }
+  .finding-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 16px 18px;
+    scroll-margin-top: 84px;
+    transition: border-color 0.15s ease;
+  }
+  .finding-card.highlight { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+  .finding-top {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+    gap: 10px; margin-bottom: 10px;
+  }
+  .finding-title-group { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .finding-id {
+    font-family: var(--mono); font-size: 11.5px; font-weight: 700;
+    padding: 2px 7px; border-radius: 6px;
+    background: var(--surface-3); color: var(--text);
+  }
+  .finding-title { font-size: 15px; font-weight: 650; }
+  .finding-badges { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+
+  .finding-loc {
+    font-family: var(--mono); font-size: 11.5px; color: var(--accent);
+    margin-bottom: 10px; display: flex; flex-wrap: wrap; gap: 10px; align-items: center;
+  }
+  .finding-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+    gap: 12px;
+    margin-bottom: 10px;
+  }
+  .f-box {
+    background: var(--surface-2);
+    border: 1px solid rgba(255,255,255,0.05);
+    border-radius: 10px;
+    padding: 10px 12px;
+    font-size: 12.5px;
+  }
+  .f-box h4 {
+    margin: 0 0 4px; font-size: 10.5px; text-transform: uppercase;
+    letter-spacing: 0.05em; color: var(--muted);
+  }
+  .f-box p { margin: 0; color: #dbe2f0; line-height: 1.45; }
+
+  details.code-fold { margin-top: 8px; }
+  details.code-fold summary {
+    cursor: pointer; font-size: 12px; font-weight: 600; color: var(--accent);
+    user-select: none; padding: 4px 0;
+  }
+  details.code-fold .fold-body { margin-top: 8px; }
+
+  /* Motion Design System */
+  .token-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  .token-table th, .token-table td {
+    text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--border);
+    vertical-align: top;
+  }
+  .token-table th { font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
+
+  .spring-track {
+    position: relative; height: 28px; background: var(--surface-3);
+    border-radius: 999px; overflow: hidden; padding: 3px;
+  }
+  .spring-ball {
+    width: 22px; height: 22px; border-radius: 50%; background: var(--accent);
+    transform: translateX(0);
+  }
+
+  /* Roadmap */
+  .roadmap-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+    gap: 14px;
+    margin-bottom: 20px;
+  }
+  .road-col {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 14px; padding: 14px 16px;
+  }
+  .road-col h3 { margin: 0 0 10px; font-size: 14px; display: flex; align-items: center; justify-content: space-between; }
+  .road-item {
+    padding: 8px 10px; border-radius: 9px; background: var(--surface-2);
+    border: 1px solid rgba(255,255,255,0.05); margin-bottom: 8px;
+    font-size: 12px; cursor: pointer;
+  }
+  .road-item:hover { border-color: var(--accent); }
+  .road-item:last-child { margin-bottom: 0; }
+
+  /* Simulation widgets styles */
+  .sim-notch-pill {
+    background: #0d0f14; border: 1px solid rgba(255,255,255,0.12);
+    border-radius: 12px; padding: 8px 12px; color: #fff; font-size: 12px;
+  }
+  .sim-btn {
+    padding: 5px 12px; border-radius: 999px; border: none;
+    font-size: 11.5px; font-weight: 600; cursor: pointer;
+    display: inline-flex; align-items: center; gap: 5px;
+  }
+  .sim-lively-bad {
+    background: rgba(255,255,255,0.1); color: #fff; border-radius: 10px; padding: 8px 14px;
+    transition: transform 0.22s cubic-bezier(0.34, 1.85, 0.64, 1), filter 0.22s ease;
+  }
+  .sim-lively-bad:hover { transform: scale(1.08); filter: brightness(1.18); }
+  .sim-lively-bad:active { transform: scale(0.90); opacity: 0.75; }
+
+  .sim-tiered-good {
+    background: rgba(255,255,255,0.1); color: #fff; border-radius: 10px; padding: 8px 14px;
+    transition: background 0.14s ease, transform 0.12s ease;
+  }
+  .sim-tiered-good:hover { background: rgba(255,255,255,0.17); }
+  .sim-tiered-good:active { transform: scale(0.97); }
+  body.reduce-motion .sim-lively-bad:hover { transform: scale(1.08); }
+  body.reduce-motion .sim-tiered-good:active { transform: none; opacity: 0.78; }
+
+  @keyframes pulseBad {
+    0%, 100% { transform: scale(1); box-shadow: 0 0 3px rgba(203,166,247,0.4); }
+    50% { transform: scale(1.18); box-shadow: 0 0 10px rgba(203,166,247,0.85); }
+  }
+  .pulsing-art-box {
+    width: 32px; height: 32px; border-radius: 7px;
+    background: linear-gradient(135deg, #f472b6, #cba6f7);
+    animation: pulseBad calc(1.2s * var(--slow-mo)) ease-in-out infinite;
+  }
+  .pulsing-art-box.respect-rm.rm-active {
+    animation: none; transform: scale(1); box-shadow: 0 0 3px rgba(203,166,247,0.4);
+  }
+
+  @keyframes spinCW {
+    from { transform: rotate(0deg); }
+    to { transform: rotate(360deg); }
+  }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="topbar-inner">
+    <div class="brand">
+      <div class="brand-badge">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+          <path d="M5 17V9.5L7.5 4.5L10.5 7.5H13.5L16.5 4.5L19 9.5V17C19 18.66 17.66 20 16 20H8C6.34 20 5 18.66 5 17Z" fill="#2a2d3d" stroke="#cba6f7" stroke-width="1.5"/>
+          <circle cx="9.8" cy="12.5" r="1.3" fill="#cba6f7"/>
+          <circle cx="14.2" cy="12.5" r="1.3" fill="#cba6f7"/>
+        </svg>
+      </div>
+      <div>
+        <h1>CatNotch — UI/UX Animation &amp; Interaction Audit</h1>
+        <p>Read-Only Audit · HEAD <code>b523a05</code> (<code>feat/page-transition-and-fast-close</code>) · Swift / SwiftUI + AppKit</p>
+      </div>
+    </div>
+
+    <nav class="tabs" id="top-nav">
+      <a href="#overview" class="active">Overview</a>
+      <a href="#app-map">Visual Map</a>
+      <a href="#preview-lab">Before/After Lab</a>
+      <a href="#findings">Findings</a>
+      <a href="#motion-system">Motion System</a>
+      <a href="#roadmap">Roadmap</a>
+    </nav>
+
+    <div class="global-controls">
+      <button class="toggle-pill" id="rm-toggle" type="button" title="Toggle simulated macOS Reduce Motion across all previews">
+        <span class="dot-ind"></span>
+        <span>Reduce Motion: <strong id="rm-label">Off</strong></span>
+      </button>
+    </div>
+  </div>
+</header>
+
+<main>
+  <!-- 1. OVERVIEW DASHBOARD -->
+  <section id="overview" class="block">
+    <div class="section-head">
+      <div>
+        <h2>Overview Dashboard</h2>
+        <p>Comprehensive motion, interaction, hover, cursor, focus, Reduce Motion, and rendering performance audit across all user-facing views in <code>CatNotch/</code> and <code>CatNotchCore/</code>.</p>
+      </div>
+    </div>
+
+    <div class="kpi-grid" id="kpi-grid"></div>
+
+    <div class="dash-split">
+      <div class="card">
+        <h3 style="margin:0 0 12px;font-size:14.5px;">Coverage &amp; Findings by Section</h3>
+        <div id="coverage-bars"></div>
+        <div class="legend" style="margin-top:14px;">
+          <span class="legend-item"><span class="legend-dot" style="background:var(--green)"></span>Good</span>
+          <span class="legend-item"><span class="legend-dot" style="background:var(--yellow)"></span>Needs refinement</span>
+          <span class="legend-item"><span class="legend-dot" style="background:var(--red)"></span>Missing / broken</span>
+          <span class="legend-item"><span class="legend-dot" style="background:var(--blue)"></span>Optional</span>
+          <span class="legend-item"><span class="legend-dot" style="background:var(--grey)"></span>Static</span>
+          <span class="legend-item"><span class="legend-dot" style="background:var(--purple)"></span>Unverified</span>
+        </div>
+      </div>
+
+      <div class="card verif-box">
+        <h3 style="margin:0 0 4px;font-size:14.5px;">Verification Boundary (Honesty Ledger)</h3>
+        <div class="verif-item">
+          <strong style="color:var(--green)">✓ Runtime-Verified (Build &amp; Live WindowServer)</strong>
+          Debug build of <code>HEAD b523a05</code> succeeded cleanly. Live <code>CatNotch.app</code> launched (PID <code>81866</code>) and verified via <code>CGWindowListCopyWindowInfo</code>: Layer 25 Notch panel (<code>834×352</code> at <code>y=0</code> on <code>1470×956</code> screen with <code>32pt</code> hardware cutout) + pre-allocated <code>SettingsWindow</code> (<code>700×552</code>).
+        </div>
+        <div class="verif-item">
+          <strong style="color:var(--accent)">✓ Complete Source-Code Audit</strong>
+          All 12 UI view/window files in <code>CatNotch/</code> and 8 Core geometry/motion files in <code>CatNotchCore/</code> inspected line-by-line, including commits <code>84a0dd8</code> &amp; <code>b523a05</code> and specs <code>0059</code> &amp; <code>0063</code>.
+        </div>
+        <div class="verif-item">
+          <strong style="color:var(--purple)">⚠ Runtime-Unverified Visual Frames</strong>
+          <code>screencapture</code> failed with exit code <code>1</code> (Screen Recording TCC not granted to terminal host). Live frame-by-frame mid-flight reversals, MediaRemote playback transitions, and live webhook-triggered <code>ClaudeStrip</code> arrivals are <strong>simulated from source code</strong> and explicitly flagged.
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 2. VISUAL APPLICATION MAP -->
+  <section id="app-map" class="block">
+    <div class="section-head">
+      <div>
+        <h2>Visual Application Map</h2>
+        <p>Interactive schematic recreation of CatNotch's current interface across all 5 surfaces. Click any numbered marker to inspect its findings.</p>
+      </div>
+    </div>
+
+    <div class="map-toolbar">
+      <div class="view-tabs" id="map-tabs">
+        <button class="view-tab active" data-view="home">Open: Home + Dock + Tray</button>
+        <button class="view-tab" data-view="closed">Closed Notch (Hardware Cutout)</button>
+        <button class="view-tab" data-view="desk-cal">Focus &amp; Tasks · Calendar · Reminders</button>
+        <button class="view-tab" data-view="files-ai">Files Shelf · AI Strip &amp; Sessions</button>
+        <button class="view-tab" data-view="settings">Settings Window</button>
+      </div>
+      <div class="legend">
+        <span class="legend-item"><span class="legend-dot" style="background:var(--green)"></span>Good</span>
+        <span class="legend-item"><span class="legend-dot" style="background:var(--yellow)"></span>Needs refinement</span>
+        <span class="legend-item"><span class="legend-dot" style="background:var(--red)"></span>Missing / broken</span>
+        <span class="legend-item"><span class="legend-dot" style="background:var(--blue)"></span>Optional</span>
+        <span class="legend-item"><span class="legend-dot" style="background:var(--grey)"></span>Static</span>
+        <span class="legend-item"><span class="legend-dot" style="background:var(--purple)"></span>Unverified</span>
+      </div>
+    </div>
+
+    <div class="map-workspace">
+      <div class="mac-stage" id="mac-stage"></div>
+      <div class="inspector" id="map-inspector">
+        <div style="color:var(--muted);font-size:13px;">Select any numbered marker on the interface map to inspect its source location, current behavior, and recommended motion fix.</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 3. INTERACTIVE BEFORE-AND-AFTER LAB -->
+  <section id="preview-lab" class="block">
+    <div class="section-head">
+      <div>
+        <h2>Interactive Before-and-After Previews</h2>
+        <p>Live HTML/CSS/JS simulations reproducing current source behavior vs. recommended native macOS motion. Use <strong>Replay</strong>, <strong>0.25× Slow-Mo</strong>, hover, and click directly inside each preview.</p>
+      </div>
+      <div class="sim-controls">
+        <button class="btn-xs" id="global-slowmo" type="button">Speed: 1×</button>
+        <button class="btn-xs" id="replay-all" type="button">↻ Replay All</button>
+      </div>
+    </div>
+    <div class="preview-grid" id="preview-grid"></div>
+  </section>
+
+  <!-- 4. FILTERABLE FINDINGS -->
+  <section id="findings" class="block">
+    <div class="section-head">
+      <div>
+        <h2>Audit Findings</h2>
+        <p>Every component finding with exact file paths, line numbers, timing/easing values, SwiftUI/AppKit implementation approach, and verification status.</p>
+      </div>
+    </div>
+
+    <div class="filters-bar">
+      <div class="filter-group">
+        <label for="f-section">Section</label>
+        <select id="f-section"><option value="all">All sections</option></select>
+      </div>
+      <div class="filter-group">
+        <label for="f-type">Interaction Type</label>
+        <select id="f-type"><option value="all">All types</option></select>
+      </div>
+      <div class="filter-group">
+        <label for="f-status">Marker Status</label>
+        <select id="f-status">
+          <option value="all">All statuses</option>
+          <option value="good">Green — Good</option>
+          <option value="refine">Yellow — Needs refinement</option>
+          <option value="broken">Red — Missing or broken</option>
+          <option value="optional">Blue — Optional enhancement</option>
+          <option value="static">Grey — Intentionally static</option>
+          <option value="unverified">Purple — Unverified</option>
+        </select>
+      </div>
+      <div class="filter-group">
+        <label for="f-priority">Priority</label>
+        <select id="f-priority">
+          <option value="all">All priorities</option>
+          <option value="P0">P0 — Broken / usability</option>
+          <option value="P1">P1 — Missing feedback</option>
+          <option value="P2">P2 — Consistency &amp; polish</option>
+          <option value="P3">P3 — Optional enhancement</option>
+        </select>
+      </div>
+      <div class="filter-group">
+        <label for="f-effort">Effort</label>
+        <select id="f-effort">
+          <option value="all">All efforts</option>
+          <option value="Low">Low</option>
+          <option value="Medium">Medium</option>
+          <option value="High">High</option>
+        </select>
+      </div>
+      <div class="filter-group">
+        <label for="f-verif">Verification</label>
+        <select id="f-verif">
+          <option value="all">All statuses</option>
+          <option value="Runtime-Verified">Runtime-Verified</option>
+          <option value="Source-Audited">Source-Audited</option>
+          <option value="Runtime-Unverified">Runtime-Unverified</option>
+        </select>
+      </div>
+      <div class="filter-group">
+        <label for="f-search">Search</label>
+        <input id="f-search" type="search" placeholder="Search file, symbol, ID…">
+      </div>
+    </div>
+
+    <div class="findings-summary-bar">
+      <span id="findings-count"></span>
+      <button class="btn-xs" id="clear-filters" type="button">Reset Filters</button>
+    </div>
+
+    <div class="finding-list" id="finding-list"></div>
+  </section>
+
+  <!-- 5. MOTION DESIGN SYSTEM -->
+  <section id="motion-system" class="block">
+    <div class="section-head">
+      <div>
+        <h2>Proposed CatNotch Motion Design System</h2>
+        <p>Reuses existing <code>notchOpenSpring</code> / <code>notchCloseSpring</code> / <code>PageSlideTransition</code> foundations while unifying micro-interactions, cursors, and Reduce Motion across all views.</p>
+      </div>
+    </div>
+
+    <div class="card" style="margin-bottom:16px;">
+      <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px;">
+        <h3 style="margin:0;font-size:15px;">Live Spring &amp; Curve Comparison Playground</h3>
+        <button class="btn-xs" id="trigger-springs" type="button">▶ Trigger Motion Curves</button>
+      </div>
+      <div id="spring-playground" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;"></div>
+    </div>
+
+    <div class="card" style="overflow-x:auto;margin-bottom:16px;">
+      <h3 style="margin:0 0 10px;font-size:15px;">Motion Tokens, Springs, Hover &amp; Reduce Motion Mapping</h3>
+      <table class="token-table">
+        <thead>
+          <tr>
+            <th>Token / Rule</th>
+            <th>Standard Value</th>
+            <th>Used For</th>
+            <th>Reduce Motion Alternative</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><code>NotchMotion.openSpring</code></td>
+            <td><code>.spring(response: 0.42, dampingFraction: 0.8)</code></td>
+            <td>Notch chassis expand, Dock/Tray stagger (<code>0.04s</code> / <code>0.06s</code>)</td>
+            <td><code>.easeOut(duration: 0.18)</code> opacity crossfade; zero scale/offset</td>
+          </tr>
+          <tr>
+            <td><code>NotchMotion.closeSpring</code></td>
+            <td><code>.spring(response: 0.30, dampingFraction: 1.0)</code></td>
+            <td>All Notch closes, Request strip collapse/dismiss (no overshoot)</td>
+            <td><code>.easeOut(duration: 0.14)</code> opacity crossfade</td>
+          </tr>
+          <tr>
+            <td><code>NotchMotion.pageSlide</code></td>
+            <td><code>notchPageSpring</code> in (<code>±32pt</code>, <code>0.96×</code>) · <code>0.15s easeOut</code> out (<code>∓26pt</code>)</td>
+            <td>Open section switches (<code>Home ↔ Focus ↔ Calendar ↔ Reminders ↔ Files ↔ AI</code>)</td>
+            <td><code>.opacity</code> crossfade (<code>0.16s</code>), Dock pill uses <code>0.15s easeOut</code></td>
+          </tr>
+          <tr>
+            <td><code>NotchMotion.paneSwap</code></td>
+            <td><code>.smooth(duration: 0.22)</code> + <code>.opacity</code></td>
+            <td>In-place content swaps: <code>ClaudeStrip</code> card, <code>DayPane</code>, <code>Show All</code>, <code>ClockMode</code>, <code>SourceLines</code></td>
+            <td><code>.easeOut(duration: 0.14)</code> opacity only</td>
+          </tr>
+          <tr>
+            <td><code>NotchMotion.micro</code></td>
+            <td><code>.easeOut(duration: 0.14)</code></td>
+            <td>Row hover backgrounds, checkbox fill, border highlight, cursor state</td>
+            <td>Same (<code>0.12s</code> opacity/color only — safe under Reduce Motion)</td>
+          </tr>
+          <tr>
+            <td><code>TactileIconButtonStyle</code></td>
+            <td>Hover: <code>1.06×</code>, brightness <code>+0.14</code> (<code>0.18s, bounce 0.2</code>) · Press: <code>0.92×</code>, opacity <code>0.78</code> (<code>0.12s</code>)</td>
+            <td>22–28pt circular icon buttons (Dock, <code>CardIcon</code>, <code>SourceInfo</code>, session icons, <code>FileTile ×</code>)</td>
+            <td>Scale disabled (<code>1.0×</code>); keep brightness &amp; <code>0.78</code> press opacity</td>
+          </tr>
+          <tr>
+            <td><code>TactilePillButtonStyle</code></td>
+            <td>Hover: <code>1.02×</code>, brightness <code>+0.08</code> · Press: <code>0.96×</code>, opacity <code>0.80</code></td>
+            <td>Text pills &amp; CTAs (<code>Allow</code>, <code>Deny</code>, <code>Focus Start</code>, <code>Join</code>, question chips)</td>
+            <td>Scale disabled; fill/opacity change only</td>
+          </tr>
+          <tr>
+            <td><code>InteractiveRowStyle</code></td>
+            <td>Hover: <code>white.opacity(0.08)</code> (<code>0.14s</code>) · Press: <code>0.985×</code>, opacity <code>0.78</code> (<code>0.10s</code>)</td>
+            <td>Clickable list rows &amp; tiles (<code>TaskRow</code>, <code>EventRow</code>, <code>ReminderRow</code>, <code>ClaudeSessionRow</code>, <code>FileTile</code>)</td>
+            <td>Scale disabled; keep background fill &amp; opacity dip</td>
+          </tr>
+          <tr>
+            <td><code>Cursor Rule</code></td>
+            <td><code>.pointerCursor()</code> on all clickable controls &amp; scrub bars; <code>.openHand/.closedHand</code> on <code>Cmd+drag</code>; arrow on static/rings</td>
+            <td>Unified <code>HandCursor</code> (remove duplicate <code>ClaudeViews.Hovering</code>)</td>
+            <td>Unchanged</td>
+          </tr>
+          <tr>
+            <td><code>Continuous Loops</code></td>
+            <td>Paused whenever offscreen OR <code>accessibilityReduceMotion == true</code></td>
+            <td><code>CompanionCat</code> (30fps), <code>PulsingArt</code> (30fps), <code>Orb</code> (20fps), <code>AmbientVideo</code>, <code>ClaudeSessions</code> (0.15s)</td>
+            <td>Static pose / static gradient / dimmed loading opacity</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="card">
+      <h3 style="margin:0 0 8px;font-size:15px;">Proposed Shared SwiftUI Modifiers (Drop-In Architecture)</h3>
+      <pre>enum NotchMotion {
+    static let openSpring = Animation.spring(response: 0.42, dampingFraction: 0.8)
+    static let closeSpring = Animation.spring(response: 0.30, dampingFraction: 1.0)
+    static let micro = Animation.easeOut(duration: 0.14)
+    static let paneSwap = Animation.smooth(duration: 0.22)
+
+    static func open(reduceMotion: Bool) -> Animation { reduceMotion ? .easeOut(duration: 0.18) : openSpring }
+    static func close(reduceMotion: Bool) -> Animation { reduceMotion ? .easeOut(duration: 0.14) : closeSpring }
+    static func page(reduceMotion: Bool) -> Animation { reduceMotion ? .easeOut(duration: 0.16) : openSpring }
+    static func swap(reduceMotion: Bool) -> Animation { reduceMotion ? .easeOut(duration: 0.14) : paneSwap }
+}
+
+/// Replaces single-size `LivelyButtonStyle` overuse and `ClaudeViews.Hovering`.
+enum TactileTier { case icon, pill, card }
+
+struct TactileButtonStyle: ButtonStyle {
+    var tier: TactileTier = .pill
+    func makeBody(configuration: Configuration) -> some View {
+        BodyView(configuration: configuration, tier: tier)
+    }
+    private struct BodyView: View {
+        let configuration: Configuration
+        let tier: TactileTier
+        @State private var hovering = false
+        @Environment(\.isEnabled) private var enabled
+        @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+        private var hoverScale: CGFloat { reduceMotion ? 1 : (tier == .icon ? 1.06 : tier == .pill ? 1.02 : 1) }
+        private var pressScale: CGFloat { reduceMotion ? 1 : (tier == .icon ? 0.92 : tier == .pill ? 0.96 : 0.985) }
+
+        var body: some View {
+            configuration.label
+                .brightness(hovering && enabled ? (tier == .icon ? 0.14 : 0.08) : 0)
+                .scaleEffect(configuration.isPressed ? pressScale : (hovering && enabled ? hoverScale : 1))
+                .opacity(configuration.isPressed ? 0.78 : 1)
+                .animation(reduceMotion ? NotchMotion.micro : .spring(duration: 0.18, bounce: tier == .icon ? 0.2 : 0), value: hovering)
+                .animation(.easeOut(duration: 0.10), value: configuration.isPressed)
+                .onHover { hovering = $0 }
+                .pointerCursor()
+        }
+    }
+}</pre>
+    </div>
+  </section>
+
+  <!-- 6. IMPLEMENTATION ROADMAP -->
+  <section id="roadmap" class="block">
+    <div class="section-head">
+      <div>
+        <h2>Implementation Roadmap</h2>
+        <p>Prioritized execution plan plus shared architectural fixes that resolve multiple findings in one pass.</p>
+      </div>
+    </div>
+
+    <div class="roadmap-grid" id="roadmap-grid"></div>
+
+    <div class="card">
+      <h3 style="margin:0 0 10px;font-size:15px;">Shared Changes Resolving Multiple Findings (Force Multipliers)</h3>
+      <div class="finding-grid">
+        <div class="f-box">
+          <h4>1. Centralize <code>NotchMotion</code> + Reduce Motion</h4>
+          <p>Adding a Reduce-Motion-aware helper in <code>NotchBody.swift</code> and propagating <code>reduceMotion</code> to chassis springs, <code>chromeTransition</code>, <code>ViewSwitcher</code>, <code>PulsingArt</code>, <code>Orb</code>, <code>AmbientVideo</code>, <code>RetryGauge</code>, and <code>FilesViews</code> resolves <strong>AUD-01, 02, 05, 12, 15, 16, 23, 25</strong>.</p>
+        </div>
+        <div class="f-box">
+          <h4>2. Tiered <code>TactileButtonStyle</code> + Remove <code>Hovering</code></h4>
+          <p>Replacing <code>LivelyButtonStyle</code> overuse and <code>ClaudeViews.Hovering</code> with <code>.tactile(.icon/.pill/.card)</code> and <code>InteractiveRow</code> gives consistent hover, press, and cursor behavior across <strong>AUD-06, 07, 10, 13, 16, 21, 22, 24, 26</strong>.</p>
+        </div>
+        <div class="f-box">
+          <h4>3. In-Place Pane &amp; List Transitions</h4>
+          <p>Applying <code>NotchMotion.swap(reduceMotion:)</code> and list row transitions across <code>ClaudeStrip</code>, <code>ClockMode</code>, <code>TasksList</code>, <code>CalendarPage</code>, <code>FilesPage</code> (<code>Show All</code>), and <code>SourceLines</code> eliminates snapping across <strong>AUD-08, 09, 12, 13, 19, 20, 21, 23</strong>.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<script>
+// ===================== DATA MODEL (SINGLE SOURCE OF TRUTH) =====================
+const SECTIONS = [
+  "Notch Chrome & Navigation",
+  "Home & Companion",
+  "AI Sessions & Approvals",
+  "Media Controls",
+  "Calendar & Reminders",
+  "Focus & Tasks",
+  "Files & Shelf",
+  "Settings & System"
+];
+
+const FINDINGS = [
+  {
+    id: "AUD-01", pin: 1, status: "refine",
+    section: "Notch Chrome & Navigation",
+    component: "Notch Chassis, ViewSwitcher Dock & AppsTray",
+    file: "CatNotch/NotchBody.swift", lines: "965–970, 1242, 1276–1277",
+    types: ["Enter / Exit", "Reduce Motion"],
+    priority: "P2", effort: "Medium", verif: "Source-Audited",
+    title: "Outer chassis springs & chromeTransition ignore Reduce Motion",
+    current: "notchOpenTransition and notchSwitchTransition check accessibilityReduceMotion, while chromeTransition (ViewSwitcher 0.04s delay, AppsTray 0.06s delay, scale 0.92 + offset 10pt) and outer model.isOpen / wanted / closed.width animations still use bouncy notchOpenSpring (damping 0.8).",
+    problem: "Users with macOS Reduce Motion enabled see the interior crossfade cleanly, but the outer Notch chassis still bounces and the Dock & AppsTray still slide/scale in.",
+    recommended: "Gate chromeTransition scale/offset and outer open/close/resize animations behind accessibilityReduceMotion using a crisp 0.18s easeOut opacity/frame transition with zero overshoot.",
+    timing: "Open: 0.42s spring (damping 0.8) → RM: 0.18s easeOut · Close: 0.30s spring (damping 1.0) → RM: 0.14s easeOut",
+    code: `private func chromeTransition(delay: Double, anchor: UnitPoint, offset: CGSize, reduceMotion: Bool) -> AnyTransition {
+    if reduceMotion {
+        return .asymmetric(
+            insertion: .opacity.animation(.easeOut(duration: 0.15)),
+            removal: .opacity.animation(.easeOut(duration: 0.12))
+        )
+    }
+    return .asymmetric(
+        insertion: .scale(scale: 0.92, anchor: anchor).combined(with: .offset(offset)).combined(with: .opacity)
+            .animation(notchOpenSpring.delay(delay)),
+        removal: .scale(scale: 0.94, anchor: anchor).combined(with: .opacity).animation(.easeOut(duration: 0.12))
+    )
+}`,
+    previewId: "prev-notch-open"
+  },
+  {
+    id: "AUD-02", pin: 2, status: "broken",
+    section: "Notch Chrome & Navigation",
+    component: "ViewSwitcher Dock Active Pill",
+    file: "CatNotch/NotchBody.swift", lines: "988–996, 1006–1009",
+    types: ["Navigation & Transitions", "Reduce Motion"],
+    priority: "P1", effort: "Low", verif: "Source-Audited",
+    title: "Dock matchedGeometryEffect pill still springs under Reduce Motion",
+    current: "The Lock button in ViewSwitcher (line 1007) switches to .easeOut(duration: 0.15) under Reduce Motion, but Dock page buttons (line 989) hardcode withAnimation(notchPageSpring) { page = item }, as do keyboard/drag triggers in NotchPanel (lines 180, 251, 332).",
+    problem: "Under Reduce Motion, the page content crossfades while the white circular indicator still physically slides and bounces across the dock.",
+    recommended: "Use reduceMotion ? .easeOut(duration: 0.15) : notchPageSpring for all page-switch transactions so the dock pill crossfades/snaps crisply when Reduce Motion is active.",
+    timing: "Standard: 0.42s spring (damping 0.8) · Reduce Motion: 0.15s easeOut",
+    code: `Button {
+    withAnimation(reduceMotion ? .easeOut(duration: 0.15) : notchPageSpring) { page = item }
+}`,
+    previewId: "prev-page-slide"
+  },
+  {
+    id: "AUD-03", pin: 3, status: "good",
+    section: "Notch Chrome & Navigation",
+    component: "PageSlideTransition & Pinned Strip Architecture",
+    file: "CatNotch/NotchBody.swift / CatNotchCore/NotchLayout.swift", lines: "48–56, 928–962, 1178–1185 / 137–169",
+    types: ["Navigation & Transitions"],
+    priority: "P2", effort: "Low", verif: "Source-Audited",
+    title: "Directional horizontal slide with dynamic reversal & pinned strip",
+    current: "PageSlideTransition reads NotchModel.pageDirection dynamically at transition evaluation time (+32pt in / -26pt out, scale 0.96/0.97, 0.15s fade out vs 0.42s spring in). ClaudeStrip and ClaudeFinishedBanner sit outside .id(model.page) so they stay pinned across page switches.",
+    problem: "No structural bug found in code; dynamic direction closure ensures rapid mid-flight reversals agree along the same axis. (Visual frame capture unverified at runtime.)",
+    recommended: "Keep as the reference page-transition pattern; expose identical direction-aware helper for Calendar month stepping.",
+    timing: "In: +32pt → 0, scale 0.96 → 1, notchPageSpring (0.42s, d=0.8) · Out: 0 → -26pt, scale 0.97, 0.15s easeOut",
+    code: `// Reference implementation already in NotchBody.swift:928-962 & NotchLayout.swift:154-169`,
+    previewId: "prev-page-slide"
+  },
+  {
+    id: "AUD-04", pin: 4, status: "refine",
+    section: "Notch Chrome & Navigation",
+    component: "Closed Notch Left/Right Wing Swap",
+    file: "CatNotch/NotchBody.swift", lines: "1197–1225, 1242",
+    types: ["Enter / Exit", "Navigation & Transitions"],
+    priority: "P2", effort: "Low", verif: "Source-Audited",
+    title: "Closed wing content snaps while wing width animates",
+    current: "The closed bar attaches .transition(.opacity) to the left Group (.id(left)), and animates closed.width on line 1242, but attaches no .animation(..., value: left) or value: rightClock.",
+    problem: "When headphones connect or Focus starts, the hardware wings slide open smoothly over 0.30s while the icon/text pops in instantaneously.",
+    recommended: "Attach .animation(reduceMotion ? .linear(duration: 0.12) : .easeOut(duration: 0.18), value: left) and value: rightClock to the closed ZStack.",
+    timing: "Wing resize: 0.30s spring (d=1.0) · Content fade: 0.18s easeOut",
+    code: `.animation(reduceMotion ? .linear(duration: 0.12) : .easeOut(duration: 0.18), value: left)
+.animation(reduceMotion ? .linear(duration: 0.12) : .easeOut(duration: 0.18), value: rightClock)`
+  },
+  {
+    id: "AUD-05", pin: 5, status: "broken",
+    section: "Media Controls",
+    component: "PulsingArt (Closed Notch)",
+    file: "CatNotch/NotchBody.swift", lines: "441–457",
+    types: ["Reduce Motion", "Performance"],
+    priority: "P0", effort: "Low", verif: "Source-Audited",
+    title: "PulsingArt runs 30fps scale oscillation ignoring Reduce Motion",
+    current: "TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !playing)) scales closed-notch album art 1.0 → 1.18× with a 1.2s cosine wave and glow radius 2 → 5pt continuously while audio plays.",
+    problem: "Violates Apple HIG Reduce Motion: persistent peripheral pulsing at the top edge of the screen never stops when Reduce Motion is enabled.",
+    recommended: "Read @Environment(\\.accessibilityReduceMotion), pass paused: !playing || reduceMotion, and pin wave = 0 when reduceMotion is true.",
+    timing: "Standard: 1.2s cosine @ 30fps, scale 1.0–1.18× · Reduce Motion: paused (0fps, scale 1.0×)",
+    code: `@Environment(\\.accessibilityReduceMotion) private var reduceMotion
+// ...
+TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !playing || reduceMotion)) { context in
+    let wave = (playing && !reduceMotion) ? (1 - cos(context.date.timeIntervalSinceReferenceDate * 2 * .pi / 1.2)) / 2 : 0`,
+    previewId: "prev-pulsing-art"
+  },
+  {
+    id: "AUD-06", pin: 6, status: "broken",
+    section: "Settings & System",
+    component: "LivelyButtonStyle (Shared Modifier)",
+    file: "CatNotch/SourceInfo.swift", lines: "53–76",
+    types: ["Hover & Cursor", "Press & Click", "Reduce Motion"],
+    priority: "P1", effort: "Medium", verif: "Source-Audited",
+    title: "Single bouncy 1.08× LivelyButtonStyle over-applied to large cards & text",
+    current: "LivelyButtonStyle applies scaleEffect(1.08) + spring(0.22, bounce: 0.35) + brightness(0.18) on hover and 0.90× on press to everything using .lively — including 100pt RetryGauge multi-line cards, 22×22 Calendar day numbers, and Focus Start pills, without checking Reduce Motion.",
+    problem: "Scaling multi-line text cards and 31 tiny calendar cells by 1.08× with 0.35 bounce feels un-native and blurs text, while ignoring Reduce Motion.",
+    recommended: "Replace with tiered TactileButtonStyle (.icon 1.06×/0.92×, .pill 1.02×/0.96×, .card 1.0×/0.985×) that disables scale under Reduce Motion.",
+    timing: "Icon: 1.06× hover, 0.92× press (0.18s) · Pill: 1.02× hover, 0.96× press · Card: opacity/fill only + 0.985× press",
+    code: `// See Motion Design System section for full TactileButtonStyle(.icon | .pill | .card)`,
+    previewId: "prev-button-tiers"
+  },
+  {
+    id: "AUD-07", pin: 7, status: "broken",
+    section: "AI Sessions & Approvals",
+    component: "ClaudeStrip Action Pills, Icons & Option Cards",
+    file: "CatNotch/ClaudeViews.swift", lines: "9–22, 85–93, 227–249, 414–434",
+    types: ["Hover & Cursor", "Press & Click"],
+    priority: "P1", effort: "Medium", verif: "Source-Audited",
+    title: "Duplicate Hovering wrapper with zero hover animation and zero press feedback",
+    current: "ClaudeViews defines a private Hovering wrapper duplicating HandCursor tracking from PointerCursor, and uses .buttonStyle(.plain) on Allow, Deny, Always allow, Terminal, chips, and option cards with no .animation(...) and no isPressed state.",
+    problem: "Hover highlights snap in 1 frame, clicking Allow/Deny/Options produces zero tactile press confirmation, and cursor counting is duplicated in two files.",
+    recommended: "Delete Hovering, adopt .tactile(.pill) / .tactile(.icon) and InteractiveRowButtonStyle with 0.14s hover ease and 0.96× press dip.",
+    timing: "Hover: 0.14s easeOut (opacity 0.08 → 0.16) · Press: 0.10s easeOut (0.96× scale, 0.78 opacity)",
+    code: `// Replace Hovering { hover in Button { ... }.buttonStyle(.plain) } with:
+Button(action: action) { ... }
+    .buttonStyle(.tactile(.pill))`,
+    previewId: "prev-claude-strip"
+  },
+  {
+    id: "AUD-08", pin: 8, status: "broken",
+    section: "AI Sessions & Approvals",
+    component: "ClaudeStrip Expansion & Multi-Question Step Swap",
+    file: "CatNotch/ClaudeViews.swift", lines: "188–207, 275–292, 374–467",
+    types: ["Enter / Exit", "Navigation & Transitions"],
+    priority: "P1", effort: "Low", verif: "Source-Audited",
+    title: "Permission command expansion & Question card swap snap abruptly",
+    current: "Hovering a permission or question sets claude.open = true. NotchView springs the outer chassis over 0.42s, while inside ClaudeStrip the 1-line command ↔ 6-line ScrollView and strip ↔ card swap instantaneously. Multi-part Next/Back (step) also snaps without animation.",
+    problem: "The outer Notch glides smoothly while its interior teleports in 1 frame, breaking physical continuity.",
+    recommended: "Animate claude.open and step transitions with .smooth(duration: 0.22) (or 0.14s opacity under Reduce Motion), and wrap queued request updates cleanly.",
+    timing: "Inner swap: 0.22s smooth opacity/crossfade · Step Next/Back: 0.20s horizontal ±16pt slide",
+    code: `.animation(reduceMotion ? .easeOut(duration: 0.14) : .smooth(duration: 0.22), value: open)
+.animation(reduceMotion ? .easeOut(duration: 0.14) : .smooth(duration: 0.20), value: step)`,
+    previewId: "prev-claude-strip"
+  },
+  {
+    id: "AUD-09", pin: 9, status: "refine",
+    section: "AI Sessions & Approvals",
+    component: "ClaudeFinishedBanner",
+    file: "CatNotch/ClaudeViews.swift / NotchBody.swift", lines: "36–51 / 1175",
+    types: ["Enter / Exit"],
+    priority: "P2", effort: "Low", verif: "Source-Audited",
+    title: "Finished alert banner lacks entry/exit transition",
+    current: "ClaudeStrip defines .transition(.opacity.combined(with: .offset(y: -10))), whereas ClaudeFinishedBanner has no .transition() modifier at all.",
+    problem: "When an AI turn finishes while the Notch is open, the banner appears/vanishes abruptly as the Notch resizes.",
+    recommended: "Add .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(y: -8))) matching ClaudeStrip.",
+    timing: "0.18s easeOut opacity + 8pt vertical slide",
+    code: `.transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(y: -8)))`
+  },
+  {
+    id: "AUD-10", pin: 10, status: "broken",
+    section: "AI Sessions & Approvals",
+    component: "ClaudeSessionsPage Rows & Archive Action",
+    file: "CatNotch/ClaudeViews.swift", lines: "111–133, 149",
+    types: ["Enter / Exit", "Hover & Cursor", "Press & Click"],
+    priority: "P1", effort: "Low", verif: "Source-Audited",
+    title: "Archiving a session snaps abruptly & rows lack hover/click affordance",
+    current: "Clicking the archive xmark button calls claude.archive(s.id) without withAnimation; rows have no hover background (unlike TaskRow/EventRow) and clicking a row body does nothing.",
+    problem: "Dismissing a session deletes the row instantaneously; users must hit a 22×22 arrow icon instead of clicking the row to focus the IDE/terminal.",
+    recommended: "Wrap archive in withAnimation(reduceMotion ? .easeOut(duration: 0.14) : .spring(duration: 0.28)), add 0.07 hover fill + .pointerCursor(), and make the row clickable to focus.",
+    timing: "Hover: 0.14s easeOut · Row removal: 0.28s spring + opacity",
+    code: `withAnimation(reduceMotion ? .easeOut(duration: 0.14) : .spring(duration: 0.28)) {
+    claude.archive(s.id)
+}`
+  },
+  {
+    id: "AUD-11", pin: 11, status: "good",
+    section: "Home & Companion",
+    component: "CompanionCat Canvas Simulation",
+    file: "CatNotch/CompanionView.swift / CatNotchCore/CompanionSim.swift", lines: "53–79 / 1–150",
+    types: ["Micro-interactions", "Reduce Motion", "Performance"],
+    priority: "P2", effort: "Low", verif: "Source-Audited",
+    title: "30fps procedural spring physics with proper Reduce Motion pause",
+    current: "CompanionCat runs at 30fps via TimelineView, smoothly tracks the pointer via damped Wander springs, squashes/stretches on click poke(), cheers on bursts, and pauses TimelineView completely to render static idle pose under accessibilityReduceMotion.",
+    problem: "Well-engineered reference component; no motion bugs found.",
+    recommended: "Preserve as-is and adopt its exact paused: reduceMotion pattern in PulsingArt, Orb, and AmbientVideo.",
+    timing: "30fps TimelineView · Click hop ~1.0s procedural curve · Burst window 1.8s",
+    code: `// Already properly gated at CompanionView.swift:63-65`
+  },
+  {
+    id: "AUD-12", pin: 12, status: "refine",
+    section: "Home & Companion",
+    component: "CompanionTile Daylight Wave (ClockMode)",
+    file: "CatNotch/CompanionView.swift / CatNotch/GlanceViews.swift", lines: "132–138 / 40–121",
+    types: ["Enter / Exit", "Hover & Cursor", "Reduce Motion"],
+    priority: "P2", effort: "Medium", verif: "Source-Audited",
+    title: "Unfolding daylight wave snaps inner text/canvas & ignores Reduce Motion",
+    current: "Tapping CompanionTile toggles model.dayOpen inside withAnimation(notchPageSpring), ignoring reduceMotion, while ClockMode's if expanded swaps date + sun/moon wave Canvas instantaneously with no crossfade and no hover cue on the tile.",
+    problem: "The tile widens smoothly (236 → 330pt) while its inner clock layout snaps; users also have no visual hint that clicking the clock unfolds the day wave.",
+    recommended: "Crossfade ClockMode compact/expanded states (0.18s easeOut), check reduceMotion on toggle, and subtly brighten the clock area on hover.",
+    timing: "Width: 0.42s spring (RM: 0.18s easeOut) · Inner swap: 0.18s easeOut",
+    code: `withAnimation(reduceMotion ? .easeOut(duration: 0.16) : notchPageSpring) { model.dayOpen.toggle() }`
+  },
+  {
+    id: "AUD-13", pin: 13, status: "broken",
+    section: "Home & Companion",
+    component: "TasksTile (Home Row)",
+    file: "CatNotch/NotchBody.swift", lines: "604–684",
+    types: ["Hover & Cursor", "Enter / Exit", "Press & Click"],
+    priority: "P1", effort: "Low", verif: "Source-Audited",
+    title: "TasksTile lacks tile-level hover feedback & row transitions",
+    current: "TasksTile uses .pointerCursor() and opens Focus & tasks on tap, but hovering the card gives zero border/fill highlight. Completing a task removes it from open.prefix(3) with no .transition() and snaps abruptly to 'All clear'.",
+    problem: "Pointer turns into a hand with no visual response on the card; ticked tasks vanish without slide/fade.",
+    recommended: "Add subtle hover border highlight (0.14 → 0.26 opacity over 0.14s) and .transition(.opacity.combined(with: .scale(scale: 0.96))) on TasksTileRow & empty state.",
+    timing: "Card hover: 0.14s easeOut · Row complete: 0.18s easeOut",
+    code: `.overlay(card.strokeBorder(.white.opacity(hovering ? 0.26 : 0.14)))
+.animation(NotchMotion.micro, value: hovering)`
+  },
+  {
+    id: "AUD-14", pin: 14, status: "refine",
+    section: "Media Controls",
+    component: "TrackProgress & NowPlayingCard",
+    file: "CatNotch/NotchBody.swift", lines: "494–593",
+    types: ["Hover & Cursor", "Micro-interactions", "Navigation & Transitions"],
+    priority: "P2", effort: "Low", verif: "Source-Audited",
+    title: "Scrub bar missing pointer cursor, thumb scale & smooth fill tween",
+    current: "TrackProgress thickens (4 → 6pt) and fades in a 12pt thumb over 0.15s easeOut, but omits .pointerCursor(), scales thumb 1→1 without pop, steps every 0.25s without linear animation, and swaps track title/art without transition.",
+    problem: "Hovering the seek bar leaves the arrow cursor unchanged, and track switches change text/artwork abruptly while tint fades over 0.4s.",
+    recommended: "Add .pointerCursor(), animate thumb scale 0.6 → 1.0 on hover, smooth linear(duration: 0.25) while playing, and add 0.2s opacity transition on track change.",
+    timing: "Hover bar: 0.15s easeOut · Thumb scale: 0.6 → 1.0 · Track tint: 0.4s easeInOut",
+    code: `.scaleEffect(hovering || scrub != nil ? 1 : 0.6)
+.animation(.linear(duration: track.isPlaying && scrub == nil ? 0.25 : 0), value: fraction)
+.pointerCursor()`
+  },
+  {
+    id: "AUD-15", pin: 15, status: "broken",
+    section: "Home & Companion",
+    component: "UsageTile Orb & AmbientVideo Glow",
+    file: "CatNotch/UsageViews.swift / AmbientVideo.swift", lines: "16–46 / 11–83",
+    types: ["Reduce Motion", "Performance"],
+    priority: "P0", effort: "Low", verif: "Source-Audited",
+    title: "20fps 3D Orb & AmbientVideo CoreImage loop ignore Reduce Motion",
+    current: "Orb runs a 20fps TimelineView projecting & sorting ~150 dots continuously, and AmbientVideo loops loopbg.mp4 through 4 Core Image filters while music plays on Home — neither checks accessibilityReduceMotion.",
+    problem: "Continuous motion and GPU/CPU video filtering continue running even when the user explicitly enabled macOS Reduce Motion.",
+    recommended: "Pause Orb TimelineView at fixed yaw (t = 0) when reduceMotion is true, and replace AmbientVideo with a static accent radial gradient under Reduce Motion.",
+    timing: "Orb: 20fps → 0fps (RM) · AmbientVideo: 30fps CI chain → static gradient (RM)",
+    code: `if ambient {
+    if reduceMotion {
+        LinearGradient(colors: [.clear, Color(hex: model.accent).opacity(0.18)], startPoint: .top, endPoint: .bottom)
+    } else {
+        AmbientVideo(shift: AmbientShift(accent: model.accent))
+    }
+}`,
+    previewId: "prev-pulsing-art"
+  },
+  {
+    id: "AUD-16", pin: 16, status: "broken",
+    section: "Home & Companion",
+    component: "RetryGauge (Usage Error State)",
+    file: "CatNotch/UsageViews.swift", lines: "306–339",
+    types: ["Loading & Progress", "Reduce Motion", "Press & Click"],
+    priority: "P0", effort: "Low", verif: "Source-Audited",
+    title: "RetryGauge unwinds backwards on completion & ignores Reduce Motion",
+    current: ".rotationEffect(.degrees(busy ? 360 : 0)).animation(busy ? .linear(duration: 0.7).repeatForever(autoreverses: false) : .default, value: busy) animates 360° → 0° in reverse when busy becomes false, ignores Reduce Motion, and applies .lively to multi-line text.",
+    problem: "After tapping to retry, the arrow visibly spins backwards to 0°, keeps spinning under Reduce Motion, and scales the error label text 1.08× on hover.",
+    recommended: "Accumulate rotation (+= 360) or use ReloadMotion/TimelineView without reverse unwind, dim opacity under Reduce Motion, and use .tactile(.card).",
+    timing: "Spin: 0.7s/rev CW (no reverse unwind) · Reduce Motion: 0.45 opacity pulse",
+    code: `// Accumulate angle instead of toggling 360 <-> 0:
+@State private var turns = 0.0
+// On finish, let it land at next 360° multiple instead of reversing to 0°`,
+    previewId: "prev-retry-gauge"
+  },
+  {
+    id: "AUD-17", pin: 17, status: "refine",
+    section: "Home & Companion",
+    component: "ActivityRing & Rings Hover",
+    file: "CatNotch/UsageViews.swift", lines: "141–213",
+    types: ["Enter / Exit", "Hover & Cursor", "Reduce Motion"],
+    priority: "P2", effort: "Low", verif: "Source-Audited",
+    title: "1.95s staggered ring sweep lags behind 0.42s Notch open & double-animates hover",
+    current: "ActivityRing sweeps over 1.4s with 0.15 + 0.2*i delay (1.95s for 3rd ring). Rings applies both .spring(duration: 0.25) on children and .snappy(duration: 0.2) on the parent ZStack for the same active binding.",
+    problem: "Quick hover-and-glance checks close before rings finish sweeping; nested animation modifiers create conflicting spring timings on ring hover.",
+    recommended: "Shorten sweep to 0.75s with 0.08s stagger (~0.91s total), keep a single .snappy(duration: 0.18) on Rings, and disable 1.03× scale under Reduce Motion.",
+    timing: "1.4s + 0.55s → 0.75s + 0.16s · Hover: single 0.18s snappy",
+    code: `withAnimation(.timingCurve(0.3, 0, 0.2, 1, duration: 0.75).delay(delay * 0.4)) { shown = value }`
+  },
+  {
+    id: "AUD-18", pin: 18, status: "good",
+    section: "Home & Companion",
+    component: "ReloadButton (Usage Card)",
+    file: "CatNotch/UsageViews.swift / CatNotchCore/ReloadMotion.swift", lines: "345–413 / 1–87",
+    types: ["Loading & Progress", "Reduce Motion", "Micro-interactions"],
+    priority: "P3", effort: "Low", verif: "Source-Audited",
+    title: "Procedural Hermite ReloadMotion morphs & settles cleanly on rest angle",
+    current: "Folds arrowhead into path over 0.3s, breathes 30°–270° arc over 1.4s while refreshing, slows via Hermite interpolation (0.28s) onto exact 360° rest orientation, and dims to 0.4 opacity under Reduce Motion.",
+    problem: "No structural bug; only minor polish is switching its .lively button style to .tactile(.icon) so hovering doesn't bounce-scale the spinning ring.",
+    recommended: "Preserve ReloadMotion untouched; adopt .tactile(.icon) wrapper.",
+    timing: "Morph 0.30s · Spin 1 rev/s · Breath 1.4s · Hermite settle 0.28s",
+    code: `// Reference implementation in CatNotchCore/ReloadMotion.swift`
+  },
+  {
+    id: "AUD-19", pin: 19, status: "broken",
+    section: "Focus & Tasks",
+    component: "FocusRing & FocusTile Controls",
+    file: "CatNotch/NotchBody.swift", lines: "187–201, 220–256",
+    types: ["Loading & Progress", "Press & Click", "Enter / Exit"],
+    priority: "P1", effort: "Low", verif: "Source-Audited",
+    title: "Resetting FocusRing takes 1s linearly & Start/Pause/Reset snap",
+    current: "FocusRing hardcodes .animation(.linear(duration: 1), value: fraction) so resetting from 40% to 100% unwinds slowly over 1 full second. Start/Pause capsule color and Reset button appear/swap instantaneously with no numericText transition.",
+    problem: "Reset feels sluggish (1s linear unwind) while the adjacent buttons snap abruptly.",
+    recommended: "Use .linear(duration: 1) only while phase == .running, and .easeOut(duration: 0.25) on reset/idle; animate button fill + numericText(countsDown: true).",
+    timing: "Running tick: 1.0s linear · Reset: 0.25s easeOut · Controls: 0.16s easeOut",
+    code: `.animation(focus.phase == .running ? .linear(duration: 1) : .easeOut(duration: 0.25), value: fraction)`,
+    previewId: "prev-focus-ring"
+  },
+  {
+    id: "AUD-20", pin: 20, status: "broken",
+    section: "Focus & Tasks",
+    component: "TasksList & TaskRow",
+    file: "CatNotch/NotchBody.swift", lines: "286–417",
+    types: ["Enter / Exit", "Focus & Keyboard"],
+    priority: "P1", effort: "Medium", verif: "Source-Audited",
+    title: "Row deletion snaps, Open→Done jumps across ForEach & input lacks focus ring",
+    current: "TaskRow delete button (line 309) omits withAnimation (unlike toggle at 323 and clearDone at 363). Open and done tasks live in two separate ForEach loops, causing instant destroy/create on check-off. Quick-add TextField has no focus border highlight.",
+    problem: "Deleting a task causes surrounding rows to jump instantaneously; typing in quick-add gives no focus border feedback.",
+    recommended: "Wrap tasks.remove in withAnimation(.easeOut(duration: 0.18)), add row .transition(.opacity.combined(with: .scale(scale: 0.97))), and highlight input border on @FocusState.",
+    timing: "Toggle/Delete: 0.18s easeOut · Hover: 0.15s easeOut · Focus border: 0.14s",
+    code: `Button {
+    withAnimation(reduceMotion ? .easeOut(duration: 0.12) : .easeOut(duration: 0.18)) {
+        tasks.remove(task.id)
+    }
+}`,
+    previewId: "prev-task-delete"
+  },
+  {
+    id: "AUD-21", pin: 21, status: "broken",
+    section: "Calendar & Reminders",
+    component: "CalendarPage MonthGrid & DayPane",
+    file: "CatNotch/CalendarViews.swift", lines: "166–275",
+    types: ["Navigation & Transitions", "Hover & Cursor", "Selection"],
+    priority: "P1", effort: "Medium", verif: "Source-Audited",
+    title: "Month navigation, day ring selection & DayPane swap have zero transitions",
+    current: "Clicking < / > / TODAY snaps MonthGrid days instantaneously while NotchView springs height (±22pt). Selecting a day snaps the accent ring and swaps Upcoming ↔ DayPane abruptly. Day cells bounce 1.08× via .lively.",
+    problem: "Switching months or inspecting a day feels jarring against the smooth outer Notch spring.",
+    recommended: "Add directional month crossfade/slide (0.18s), animate Upcoming ↔ DayPane with 0.16s opacity, and replace 1.08× day cell bounce with subtle circular hover fill.",
+    timing: "Month step: 0.18s easeOut · Pane swap: 0.16s easeOut · Day hover: 0.12s fill",
+    code: `withAnimation(reduceMotion ? .easeOut(duration: 0.14) : .smooth(duration: 0.18)) {
+    selected = chosen ? nil : day
+}`,
+    previewId: "prev-calendar-swap"
+  },
+  {
+    id: "AUD-22", pin: 22, status: "broken",
+    section: "Calendar & Reminders",
+    component: "EventRow, RemindersPage & SourceInfo",
+    file: "CatNotch/CalendarViews.swift / CatNotch/SourceInfo.swift", lines: "31–35, 62–92, 300–310 / 81–97",
+    types: ["Press & Click", "Hover & Cursor", "Enter / Exit"],
+    priority: "P1", effort: "Low", verif: "Source-Audited",
+    title: "Rows & SourceInfo lack press feedback; SourceLines swap snaps",
+    current: "EventRow and ReminderHover animate hover fill (0.08 opacity, 0.15s) cleanly, but use .buttonStyle(.plain) with zero press feedback. SourceInfo (i) has no hover highlight and toggles SourceLines abruptly across Calendar, Claude, and Usage.",
+    problem: "Clicking an event, reminder, or info icon provides no visual click confirmation.",
+    recommended: "Apply InteractiveRowButtonStyle (0.985× / 0.78 opacity press), subtle circular hover on SourceInfo, and 0.16s easeOut animation when toggling showSource.",
+    timing: "Hover: 0.14s easeOut · Press: 0.10s (0.985×, 0.78 opacity)",
+    code: `Button { withAnimation(.easeOut(duration: 0.16)) { open.toggle() } } label: { ... }`
+  },
+  {
+    id: "AUD-23", pin: 23, status: "broken",
+    section: "Files & Shelf",
+    component: "FilesPage Show All Expand/Collapse & Reduce Motion",
+    file: "CatNotch/FilesViews.swift", lines: "101–110, 174, 190, 239, 408, 422, 478–488",
+    types: ["Enter / Exit", "Navigation & Transitions", "Reduce Motion"],
+    priority: "P1", effort: "Medium", verif: "Source-Audited",
+    title: "Show All toggle snaps inner layout while outer Notch springs; Reduce Motion ignored",
+    current: "shelf.showAll.toggle() and screenshots.showAll.toggle() are called without withAnimation, instantly hiding the sibling card and swapping horizontal LazyHStack ↔ vertical LazyVGrid while NotchView springs 136 → 240pt. FilesViews also lacks accessibilityReduceMotion checks.",
+    problem: "The outer chassis glides over 0.42s while the inner shelf/screenshots layout teleports in 1 frame.",
+    recommended: "Wrap showAll.toggle() in withAnimation(reduceMotion ? .easeOut(duration: 0.16) : notchPageSpring) and honor reduceMotion on FileTile hover scale and array transitions.",
+    timing: "Expand/Collapse: 0.42s notchPageSpring (RM: 0.16s easeOut) · Tile hover: 1.05× (RM: 1.0×)",
+    code: `onToggleExpand: {
+    withAnimation(reduceMotion ? .easeOut(duration: 0.16) : notchPageSpring) {
+        shelf.showAll.toggle()
+    }
+}`,
+    previewId: "prev-files-expand"
+  },
+  {
+    id: "AUD-24", pin: 24, status: "refine",
+    section: "Files & Shelf",
+    component: "FileTile Tap/Drag, Marquee Box & Allow Access CTA",
+    file: "CatNotch/FilesViews.swift", lines: "117–128, 357–370, 428",
+    types: ["Press & Click", "Drag & Drop"],
+    priority: "P2", effort: "Low", verif: "Source-Audited",
+    title: "FileTile click has no press dip; marquee fades abruptly; CTA style mismatch",
+    current: "Clicking a FileTile to open it gives no press scale/opacity feedback; marquee selection rect (box) vanishes abruptly on mouse-up; ScreenshotsCard 'Allow Access…' uses native .controlSize(.small) grey button unlike CalendarPage's accent capsule.",
+    problem: "Visual polish & style consistency gaps across the Files surface.",
+    recommended: "Add brief 0.95× press scale on FileTile tap, 0.12s opacity fade on marquee clear, and style 'Allow Access…' as an accent capsule.",
+    timing: "Tap press: 0.10s (0.95×) · Marquee fade: 0.12s easeOut",
+    code: `// Use consistent accent capsule CTA matching CalendarViews.swift:38`
+  },
+  {
+    id: "AUD-25", pin: 25, status: "refine",
+    section: "Home & Companion",
+    component: "HomeTilesRow Cmd+Drag Reordering",
+    file: "CatNotch/NotchBody.swift", lines: "687–896",
+    types: ["Drag & Drop", "Reduce Motion", "Hover & Cursor"],
+    priority: "P2", effort: "Low", verif: "Source-Audited",
+    title: "Cmd+Drag tile reorder works well but ignores Reduce Motion & is hidden",
+    current: "Holding Cmd shows .openHand cursor, 1.012× hover lift, and white border; dragging switches to .closedHand, 1.03× lift, drop shadow, and live 0.25s swapSpring with Cmd+Esc cancel. Scale lifts do not check reduceMotion, and no UI hint mentions Cmd+drag.",
+    problem: "Users under Reduce Motion still see 1.03×/1.012× scale jumps; discoverability relies on holding Cmd over Home.",
+    recommended: "Gate 1.012×/1.03× scale behind !reduceMotion (keep border/cursor cues) and add a one-line hint in Settings > Appearance.",
+    timing: "Ready lift: 0.14s easeOut · Swap: 0.25s spring (d=0.82)",
+    code: `.scaleEffect(reduceMotion ? 1 : (isDragging ? 1.03 : isReadyToDrag ? 1.012 : 1))`
+  },
+  {
+    id: "AUD-26", pin: 26, status: "broken",
+    section: "Settings & System",
+    component: "SettingsWindow Swatches, Character Picker, What's New & GitHub",
+    file: "CatNotch/SettingsWindow.swift", lines: "17–33, 193–201, 259–280, 537–571",
+    types: ["Hover & Cursor", "Press & Click", "Enter / Exit"],
+    priority: "P1", effort: "Low", verif: "Source-Audited",
+    title: "What's new toggle snaps; swatches, characters & GitHub link lack hover/press",
+    current: "Clicking 'What's new' / 'Hide' calls update.toggleWhatsNew() without withAnimation. Color swatches, character buttons, and the GitHub footer link use .buttonStyle(.plain) with zero hover state, zero press feedback, and no pointer cursor.",
+    problem: "Custom controls inside Settings feel unresponsive compared to the native toggles and pickers beside them.",
+    recommended: "Wrap toggleWhatsNew() in withAnimation(.easeOut(duration: 0.18)), add subtle hover ring + 0.94× press + .pointerCursor() on swatches/characters, and hover underline on GitHub link.",
+    timing: "What's new: 0.18s easeOut · Swatch hover: 0.12s (1.08× / ring)",
+    code: `Button(update.isWhatsNewExpanded ? "Hide" : "What's new") {
+    withAnimation(.easeOut(duration: 0.18)) { update.toggleWhatsNew() }
+}`,
+    previewId: "prev-settings-swatches"
+  },
+  {
+    id: "AUD-27", pin: 27, status: "refine",
+    section: "Settings & System",
+    component: "Keyboard Focus Visibility in Non-Activating NotchPanel",
+    file: "CatNotch/NotchPanel.swift / ClaudeViews.swift", lines: "265–336 / 443, 450, 459",
+    types: ["Focus & Keyboard"],
+    priority: "P2", effort: "Medium", verif: "Source-Audited",
+    title: "Only ClaudeStrip shows focus border; Tasks & Calendar lack keyboard focus rings",
+    current: "GlobalShortcut + keyDown routing + keyHandoffPanel cleanly handle Cmd+Option+., arrows, and Esc without blinking. However, only ClaudeStrip's text field and Send button render focus styling; TasksList and DayPane inputs show no focus border.",
+    problem: "When opening via keyboard shortcut, active text-input focus isn't visually highlighted in Tasks or Calendar DayPane.",
+    recommended: "Apply a shared 1.5pt accent/white focus border on @FocusState inputs in TasksList and DayPane matching ClaudeStrip.",
+    timing: "Focus ring fade: 0.14s easeOut",
+    code: `.overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(focused ? accent.opacity(0.6) : .white.opacity(0.12)))`
+  },
+  {
+    id: "AUD-28", pin: 28, status: "optional",
+    section: "Media Controls",
+    component: "Album Art Crossfade & CompanionTile Hover Affordance",
+    file: "CatNotch/NotchBody.swift / CompanionView.swift", lines: "561–567 / 136",
+    types: ["Enter / Exit", "Micro-interactions"],
+    priority: "P3", effort: "Low", verif: "Source-Audited",
+    title: "Optional polish: subtle 0.2s crossfade on track art & title change",
+    current: "NowPlayingCard animates background tint over 0.4s easeInOut, while album art and track title/artist swap instantaneously.",
+    problem: "Minor polish opportunity; low urgency.",
+    recommended: "Add .transition(.opacity) + .animation(.easeOut(duration: 0.2), value: track.title) on Art and track metadata.",
+    timing: "0.20s easeOut opacity",
+    code: `.id(track.title + track.artist).transition(.opacity)`
+  },
+  {
+    id: "AUD-29", pin: 29, status: "static",
+    section: "Settings & System",
+    component: "Intentionally Static Elements (Keep Unanimated)",
+    file: "NotchBody.swift / GlanceViews.swift / CalendarViews.swift / SettingsWindow.swift", lines: "134, 173, 1205 / 5, 125, 150 / 298 / 188",
+    types: ["Static"],
+    priority: "P3", effort: "Low", verif: "Source-Audited",
+    title: "Static components that should remain intentionally unanimated",
+    current: "ActiveBlur, ClosedClock, ClosedHeadphones, CompanionStill (closed bar), TimeTile, NextEventLine, read-only Reminder circles, and Settings Form sidebar section swaps are static.",
+    problem: "None — animating these would add peripheral distraction, burn background CPU/battery in the closed Notch, imply clickability on read-only items, or fight native macOS System Settings.",
+    recommended: "Explicitly keep all of these static. Do not add hover lifts to TimeTile/NextEventLine or animations to ClosedClock/CompanionStill.",
+    timing: "0ms (Static)",
+    code: `// Intentionally static per macOS HIG and energy efficiency.`
+  },
+  {
+    id: "AUD-30", pin: 30, status: "unverified",
+    section: "Notch Chrome & Navigation",
+    component: "Runtime Visual Frame Verification Scope",
+    file: "CatNotchPanel / CGWindowListCopyWindowInfo", lines: "Window id=30396 (834×352, layer 25)",
+    types: ["Navigation & Transitions", "Drag & Drop"],
+    priority: "P2", effort: "Low", verif: "Runtime-Unverified",
+    title: "Live frame captures blocked by Screen Recording TCC permission",
+    current: "App build (b523a05), launch (PID 81866), and WindowServer bounds (834×352 at y=0, 32pt cutout on 1470×956 display) were verified at runtime. However, screencapture returned exit 1 and live MediaRemote / webhook / drag-drop frames could not be recorded.",
+    problem: "Mid-flight animation smoothness during rapid keyboard reversals and real EventKit/MediaRemote updates could not be visually captured in this session.",
+    recommended: "Grant Screen Recording to terminal/agent if automated frame capture is desired, or spot-check mid-flight rapid page reversal & Files Show All manually.",
+    timing: "Runtime build/bounds verified · Frame capture unverified",
+    code: `// Verified live: CatNotch PID 81866, Window 30396 (X=318, Y=0, W=834, H=352, Layer=25)`
+  }
+];
+
+// ===================== STATE =====================
+let reduceMotion = false;
+let slowMo = 1;
+let activeMapView = "home";
+let selectedPin = 2;
+
+const rmToggle = document.getElementById("rm-toggle");
+const rmLabel = document.getElementById("rm-label");
+rmToggle.addEventListener("click", () => {
+  reduceMotion = !reduceMotion;
+  rmToggle.classList.toggle("on", reduceMotion);
+  rmLabel.textContent = reduceMotion ? "On" : "Off";
+  document.body.classList.toggle("reduce-motion", reduceMotion);
+  document.querySelectorAll(".respect-rm").forEach(el => el.classList.toggle("rm-active", reduceMotion));
+});
+
+const slowBtn = document.getElementById("global-slowmo");
+slowBtn.addEventListener("click", () => {
+  slowMo = slowMo === 1 ? 4 : 1;
+  document.documentElement.style.setProperty("--slow-mo", String(slowMo));
+  slowBtn.textContent = slowMo === 1 ? "Speed: 1×" : "Speed: 0.25× (Slow-Mo)";
+  slowBtn.classList.toggle("active", slowMo !== 1);
+});
+
+// ===================== OVERVIEW DASHBOARD =====================
+function renderOverview() {
+  const counts = {
+    total: FINDINGS.length,
+    good: FINDINGS.filter(f => f.status === "good").length,
+    refine: FINDINGS.filter(f => f.status === "refine").length,
+    broken: FINDINGS.filter(f => f.status === "broken").length,
+    perf: FINDINGS.filter(f => f.types.includes("Performance") || f.types.includes("Reduce Motion")).length,
+    static: FINDINGS.filter(f => f.status === "static").length
+  };
+  const kpis = [
+    { label: "Components & Flows Audited", val: "34", sub: "Across 8 app sections (30 findings)" },
+    { label: "Good / Reference Motion", val: counts.good, sub: "PageSlide, CompanionCat, ReloadMotion", color: "var(--green)" },
+    { label: "Missing or Broken", val: counts.broken, sub: "Zero transition, press, or Reduce Motion", color: "var(--red)" },
+    { label: "Needs Refinement", val: counts.refine, sub: "Inconsistent springs or polish", color: "var(--yellow)" },
+    { label: "Perf / Reduce Motion Gaps", val: counts.perf, sub: "Always-on 20–30fps loops & un-gated springs", color: "var(--purple)" },
+    { label: "Intentionally Static", val: "9", sub: "1 grouped audit entry (keep unanimated)", color: "var(--grey)" }
+  ];
+  document.getElementById("kpi-grid").innerHTML = kpis.map(k => `
+    <div class="kpi">
+      <div class="label">${k.label}</div>
+      <div class="val" style="color:${k.color || 'var(--text)'}">${k.val}</div>
+      <div class="sub">${k.sub}</div>
+    </div>
+  `).join("");
+
+  const order = ["good", "refine", "broken", "optional", "static", "unverified"];
+  const colors = { good: "var(--green)", refine: "var(--yellow)", broken: "var(--red)", optional: "var(--blue)", static: "var(--grey)", unverified: "var(--purple)" };
+  document.getElementById("coverage-bars").innerHTML = SECTIONS.map(sec => {
+    const items = FINDINGS.filter(f => f.section === sec);
+    const total = items.length || 1;
+    const segs = order.map(st => {
+      const n = items.filter(f => f.status === st).length;
+      if (!n) return "";
+      return `<div class="cov-seg" style="width:${(n/total)*100}%;background:${colors[st]}" title="${st}: ${n}"></div>`;
+    }).join("");
+    return `<div class="cov-row">
+      <div class="cov-name">${sec}</div>
+      <div class="cov-bar">${segs}</div>
+      <div class="cov-count">${items.length}</div>
+    </div>`;
+  }).join("");
+}
+
+// ===================== VISUAL APPLICATION MAP =====================
+function pinHtml(num, x, y) {
+  const f = FINDINGS.find(item => item.pin === num);
+  if (!f) return "";
+  return `<button class="pin ${f.status} ${selectedPin === num ? 'selected' : ''}" style="left:${x};top:${y};" data-pin="${num}" title="${f.id}: ${f.title}">${num}</button>`;
+}
+
+const MAP_VIEWS = {
+  home: () => `
+    <div class="mac-menubar">
+      <span> &nbsp; Finder &nbsp; File &nbsp; Edit &nbsp; View</span>
+      <span>100% &nbsp; Wi-Fi &nbsp; Tue 1:32 PM</span>
+    </div>
+    <div class="notch-wrap">
+      <div class="notch-chassis" style="width:90%;max-width:740px;">
+        <div class="hw-cutout"></div>
+        ${pinHtml(1, "4%", "10px")}
+        ${pinHtml(3, "49%", "8px")}
+        ${pinHtml(30, "92%", "10px")}
+        <div class="apps-tray">
+          <div class="app-icon-sq" style="background:linear-gradient(135deg,#38bdf8,#2563eb)">X</div>
+          <div class="app-icon-sq" style="background:linear-gradient(135deg,#34d399,#059669)">T</div>
+        </div>
+        <div class="tiles-row">
+          <div class="n-tile accent-tint" style="flex:1.15">
+            ${pinHtml(11, "14%", "26px")}
+            ${pinHtml(12, "54%", "16px")}
+            ${pinHtml(25, "86%", "8px")}
+            <div style="display:flex;gap:10px;align-items:center;height:100%;">
+              <div style="width:52px;height:52px;border-radius:14px;background:#26293a;border:1px solid rgba(203,166,247,0.4);display:grid;place-items:center;font-size:20px;">🐱</div>
+              <div>
+                <div style="font-size:20px;font-weight:700;letter-spacing:-0.03em;">1:32 <span style="font-size:10px;opacity:0.6">PM</span></div>
+                <div style="font-size:10.5px;font-weight:600;">Tue, 15 Dec</div>
+                <div style="font-size:10px;color:#cba6f7;">☀ 4h 28m left</div>
+              </div>
+            </div>
+          </div>
+          <div class="n-tile" style="flex:1">
+            ${pinHtml(13, "78%", "10px")}
+            <div style="font-size:11px;font-weight:650;margin-bottom:6px;">Tasks <span style="background:rgba(255,255,255,0.14);padding:1px 6px;border-radius:99px;font-size:9.5px;">2</span></div>
+            <div style="font-size:10.5px;opacity:0.85;display:flex;flex-direction:column;gap:5px;">
+              <div>○ Ship motion audit</div>
+              <div>○ Review Notch springs</div>
+            </div>
+          </div>
+          <div class="n-tile music-tint" style="flex:1.35">
+            ${pinHtml(14, "58%", "78%")}
+            ${pinHtml(28, "18%", "16px")}
+            <div style="display:flex;gap:10px;align-items:center;height:100%;">
+              <div style="width:66px;height:66px;border-radius:10px;background:linear-gradient(135deg,#fb923c,#ec4899,#a855f7);"></div>
+              <div style="flex:1;">
+                <div style="font-size:12px;font-weight:650;">Midnight City</div>
+                <div style="font-size:10.5px;opacity:0.65;margin-bottom:6px;">M83</div>
+                <div style="font-size:13px;letter-spacing:6px;margin-bottom:8px;">⏮ ⏸ ⏭</div>
+                <div style="height:4px;border-radius:99px;background:rgba(255,255,255,0.2);overflow:hidden;"><div style="width:45%;height:100%;background:#60a5fa;"></div></div>
+              </div>
+            </div>
+          </div>
+          <div class="n-tile" style="flex:0.95">
+            ${pinHtml(15, "18%", "24%")}
+            ${pinHtml(17, "60%", "22%")}
+            ${pinHtml(18, "84%", "6px")}
+            ${pinHtml(16, "76%", "74%")}
+            <div style="display:flex;justify-content:space-around;align-items:center;height:100%;padding-top:8px;">
+              <div style="text-align:center;">
+                <div style="width:36px;height:36px;border-radius:50%;border:2px dashed #cba6f7;margin:0 auto 4px;"></div>
+                <div style="font-size:11px;font-weight:700;color:#cba6f7;">25%</div>
+                <div style="font-size:9px;opacity:0.55;">Claude 5h</div>
+              </div>
+              <div style="text-align:center;">
+                <div style="width:36px;height:36px;border-radius:50%;border:4px solid #cba6f7;margin:0 auto 4px;"></div>
+                <div style="font-size:11px;font-weight:700;color:#cba6f7;">51%</div>
+                <div style="font-size:9px;opacity:0.55;">Rings</div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div style="text-align:center;font-size:10.5px;color:rgba(255,255,255,0.65);margin-top:8px;position:relative;">
+          <strong>Design Sync</strong> in 18m
+          ${pinHtml(29, "59%", "-4px")}
+        </div>
+      </div>
+      <div class="notch-dock">
+        ${pinHtml(2, "10%", "-14px")}
+        ${pinHtml(6, "68%", "-14px")}
+        <div class="dock-btn active">⊞</div>
+        <div class="dock-btn">☑</div>
+        <div class="dock-btn">📅</div>
+        <div class="dock-btn">🔔</div>
+        <div class="dock-btn">📁</div>
+        <div class="dock-btn">⌘</div>
+        <div class="dock-sep"></div>
+        <div class="dock-btn">🔓</div>
+        <div class="dock-btn">⚙</div>
+        <div class="dock-btn">⏻</div>
+      </div>
+    </div>`,
+
+  closed: () => `
+    <div class="mac-menubar">
+      <span> &nbsp; Finder &nbsp; File &nbsp; Edit</span>
+      <span>100% &nbsp; Wi-Fi &nbsp; Tue 1:32 PM</span>
+    </div>
+    <div class="notch-wrap" style="margin-top:-28px;">
+      <div class="notch-chassis" style="width:300px;height:32px;padding:0 12px;border-bottom-left-radius:14px;border-bottom-right-radius:14px;display:flex;align-items:center;justify-content:space-between;">
+        <div class="hw-cutout" style="width:152px;height:30px;"></div>
+        <div style="display:flex;align-items:center;gap:6px;font-size:11px;z-index:3;position:relative;">
+          ${pinHtml(4, "-12px", "26px")}
+          <span>🐱</span>
+        </div>
+        <div style="display:flex;align-items:center;gap:6px;font-size:10.5px;z-index:3;position:relative;">
+          <span style="opacity:0.75;">1:32 <span style="font-size:8px;opacity:0.5">PM</span></span>
+          <div style="width:16px;height:16px;border-radius:4px;background:linear-gradient(135deg,#f472b6,#cba6f7);"></div>
+          ${pinHtml(5, "58px", "26px")}
+        </div>
+      </div>
+      <div style="margin-top:90px;background:var(--surface-2);border:1px solid var(--border);border-radius:12px;padding:14px 18px;max-width:440px;font-size:12px;color:var(--muted);">
+        <strong style="color:var(--text);display:block;margin-bottom:4px;">Closed Notch State</strong>
+        On hardware-cutout MacBooks, CatNotch renders a <code>64pt</code> max wing on each side of the black cutout. <code>CompanionStill</code> is static (0fps), while <code>PulsingArt</code> pulses at 30fps even under Reduce Motion (Pin 5).
+      </div>
+    </div>`,
+
+  "desk-cal": () => `
+    <div class="mac-menubar">
+      <span> &nbsp; Focus &amp; Tasks · Calendar · Reminders</span>
+      <span>Tue 1:32 PM</span>
+    </div>
+    <div style="padding:18px;display:grid;grid-template-columns:1fr;gap:14px;">
+      <div class="notch-chassis" style="margin:0 auto;width:96%;border-radius:18px;padding:14px;border-top:1px solid rgba(255,255,255,0.09);">
+        <div style="display:grid;grid-template-columns:1fr 1.2fr;gap:16px;position:relative;">
+          <div style="display:flex;align-items:center;gap:12px;background:rgba(255,255,255,0.05);padding:12px;border-radius:12px;position:relative;">
+            ${pinHtml(19, "10px", "8px")}
+            <div style="width:48px;height:48px;border-radius:50%;border:5px solid #cba6f7;"></div>
+            <div>
+              <div style="font-size:10px;opacity:0.55;">FOCUS</div>
+              <div style="font-size:22px;font-weight:700;">25:00</div>
+            </div>
+            <div style="margin-left:auto;background:#cba6f7;color:#000;padding:5px 12px;border-radius:99px;font-size:11px;font-weight:700;">Start</div>
+          </div>
+          <div style="background:rgba(255,255,255,0.05);padding:12px;border-radius:12px;position:relative;">
+            ${pinHtml(20, "86%", "8px")}
+            <div style="border:1px solid rgba(255,255,255,0.14);border-radius:8px;padding:4px 8px;font-size:11px;opacity:0.6;margin-bottom:6px;">+ What needs doing</div>
+            <div style="font-size:11.5px;display:flex;justify-content:space-between;padding:3px 0;"><span>○ Audit animations</span><span style="opacity:0.4">✕</span></div>
+            <div style="font-size:11.5px;display:flex;justify-content:space-between;padding:3px 0;opacity:0.45;text-decoration:line-through;"><span>● Ship v2.0.11</span><span>✕</span></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="notch-chassis" style="margin:0 auto;width:96%;border-radius:18px;padding:14px;border-top:1px solid rgba(255,255,255,0.09);">
+        <div style="display:grid;grid-template-columns:1fr 1fr 0.9fr;gap:12px;">
+          <div style="background:rgba(255,255,255,0.05);padding:10px;border-radius:12px;position:relative;">
+            ${pinHtml(21, "80%", "6px")}
+            <div style="display:flex;justify-content:space-between;font-size:11px;font-weight:650;margin-bottom:6px;"><span>December 2026</span><span>‹ ›</span></div>
+            <div style="display:grid;grid-template-columns:repeat(7,1fr);gap:3px;font-size:10px;text-align:center;opacity:0.8;">
+              <span>S</span><span>M</span><span>T</span><span>W</span><span>T</span><span>F</span><span>S</span>
+              <span>13</span><span>14</span><span style="background:#cba6f7;color:#000;border-radius:50%;font-weight:700;">15</span><span>16</span><span>17</span><span>18</span><span>19</span>
+            </div>
+          </div>
+          <div style="background:rgba(255,255,255,0.05);padding:10px;border-radius:12px;position:relative;">
+            ${pinHtml(22, "80%", "6px")}
+            <div style="font-size:10px;color:#cba6f7;font-weight:700;margin-bottom:4px;">TODAY · UPCOMING</div>
+            <div style="font-size:11px;padding:4px 6px;border-radius:6px;background:rgba(255,255,255,0.06);">● Design Sync <span style="opacity:0.5;float:right">2:00 PM</span></div>
+          </div>
+          <div style="background:rgba(255,255,255,0.05);padding:10px;border-radius:12px;position:relative;">
+            <div style="font-size:10px;color:#f87171;font-weight:700;margin-bottom:4px;">OVERDUE</div>
+            <div style="font-size:11px;">○ Renew cert</div>
+            <div style="font-size:10px;color:#cba6f7;font-weight:700;margin:6px 0 4px;">TODAY</div>
+            <div style="font-size:11px;">○ Send review</div>
+          </div>
+        </div>
+      </div>
+    </div>`,
+
+  "files-ai": () => `
+    <div class="mac-menubar">
+      <span> &nbsp; Files Shelf · AI Approvals &amp; Sessions</span>
+      <span>Tue 1:32 PM</span>
+    </div>
+    <div style="padding:18px;display:grid;grid-template-columns:1fr;gap:14px;">
+      <div class="notch-chassis" style="margin:0 auto;width:96%;border-radius:18px;padding:12px;border-top:1px solid rgba(255,255,255,0.09);">
+        <div style="background:rgba(255,255,255,0.05);border-radius:12px;padding:10px 12px;margin-bottom:10px;position:relative;">
+          ${pinHtml(8, "42%", "-8px")}
+          ${pinHtml(9, "10%", "-8px")}
+          ${pinHtml(7, "82%", "56%")}
+          <div style="display:flex;justify-content:space-between;font-size:11px;margin-bottom:6px;">
+            <span><strong style="color:#fbbf24">●</strong> Bash · <code>catNotch</code> <span style="opacity:0.55;font-size:10px;">CLI</span></span>
+            <span style="opacity:0.55;font-size:10px;">ⓘ</span>
+          </div>
+          <div style="background:rgba(0,0,0,0.45);padding:5px 8px;border-radius:6px;font-family:var(--mono);font-size:10.5px;margin-bottom:8px;">git status --short</div>
+          <div style="display:flex;justify-content:flex-end;gap:6px;">
+            <span style="background:rgba(255,255,255,0.1);padding:3px 10px;border-radius:99px;font-size:10.5px;">Deny</span>
+            <span style="background:#cba6f7;color:#000;padding:3px 10px;border-radius:99px;font-size:10.5px;font-weight:700;">Allow</span>
+          </div>
+        </div>
+        <div style="display:grid;grid-template-columns:1.4fr 1fr;gap:10px;">
+          <div style="border:1.5px dashed rgba(255,255,255,0.22);border-radius:14px;padding:10px;position:relative;">
+            ${pinHtml(23, "84%", "6px")}
+            ${pinHtml(24, "24%", "54%")}
+            <div style="font-size:10.5px;opacity:0.6;margin-bottom:8px;">Shelf · 3 files (Expand ⤢)</div>
+            <div style="display:flex;gap:10px;">
+              <div style="width:44px;height:44px;border-radius:8px;background:linear-gradient(135deg,#38bdf8,#818cf8);"></div>
+              <div style="width:44px;height:44px;border-radius:8px;background:linear-gradient(135deg,#fb923c,#f43f5e);"></div>
+            </div>
+          </div>
+          <div style="background:rgba(255,255,255,0.06);border-radius:14px;padding:10px;position:relative;">
+            ${pinHtml(10, "82%", "8px")}
+            <div style="font-size:10.5px;color:#cba6f7;font-weight:650;margin-bottom:6px;">⌘ AI sessions, 2</div>
+            <div style="font-size:10.5px;padding:3px 0;">✻ catNotch · Editing audit <span style="opacity:0.5;float:right">↗ ✕</span></div>
+            <div style="font-size:10.5px;padding:3px 0;opacity:0.65;">✓ docs-sync · Done <span style="opacity:0.5;float:right">↗ ✕</span></div>
+          </div>
+        </div>
+      </div>
+    </div>`,
+
+  settings: () => `
+    <div style="padding:20px;">
+      <div style="margin:0 auto;max-width:650px;background:#1c1e26;border:1px solid rgba(255,255,255,0.14);border-radius:14px;overflow:hidden;box-shadow:0 20px 50px rgba(0,0,0,0.6);position:relative;">
+        <div style="height:30px;background:#232631;display:flex;align-items:center;padding:0 12px;gap:7px;border-bottom:1px solid rgba(255,255,255,0.07);">
+          <span style="width:10px;height:10px;border-radius:50%;background:#ff5f57;"></span>
+          <span style="width:10px;height:10px;border-radius:50%;background:#febc2e;"></span>
+          <span style="width:10px;height:10px;border-radius:50%;background:#28c840;"></span>
+          <span style="margin:0 auto;font-size:11.5px;font-weight:600;opacity:0.85;">CatNotch Settings</span>
+        </div>
+        <div style="display:grid;grid-template-columns:160px 1fr;min-height:290px;">
+          <div style="background:#181a22;border-right:1px solid rgba(255,255,255,0.07);padding:10px;display:flex;flex-direction:column;justify-content:space-between;position:relative;">
+            ${pinHtml(27, "78%", "12px")}
+            <div style="display:flex;flex-direction:column;gap:4px;font-size:12px;">
+              <div style="padding:6px 8px;border-radius:7px;background:rgba(203,166,247,0.2);color:#cba6f7;font-weight:600;">⚙ General</div>
+              <div style="padding:6px 8px;opacity:0.7;">🖌 Appearance</div>
+              <div style="padding:6px 8px;opacity:0.7;">🐾 Companion</div>
+              <div style="padding:6px 8px;opacity:0.7;">⏱ Focus timer</div>
+              <div style="padding:6px 8px;opacity:0.7;">📅 Calendar</div>
+              <div style="padding:6px 8px;opacity:0.7;">🧭 AI apps</div>
+            </div>
+            <div style="font-size:11.5px;opacity:0.65;padding:4px 8px;position:relative;">GitHub ${pinHtml(26, "75px", "-2px")}</div>
+          </div>
+          <div style="padding:16px;display:flex;flex-direction:column;gap:12px;position:relative;">
+            <div style="background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.07);border-radius:10px;padding:12px;font-size:12px;">
+              <div style="display:flex;justify-content:space-between;margin-bottom:8px;"><span><strong>CatNotch 2.0.11</strong></span><span style="background:rgba(255,255,255,0.1);padding:2px 10px;border-radius:6px;font-size:11px;">What's new</span></div>
+              <div style="font-size:11px;opacity:0.6;">Last checked today at 1:10 PM</div>
+            </div>
+            <div style="background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.07);border-radius:10px;padding:12px;font-size:12px;">
+              <div style="margin-bottom:8px;font-weight:600;">Appearance Swatches &amp; Companion Picker</div>
+              <div style="display:flex;gap:8px;align-items:center;">
+                <span style="width:16px;height:16px;border-radius:50%;background:#cba6f7;border:2px solid #fff;"></span>
+                <span style="width:16px;height:16px;border-radius:50%;background:#89b4fa;"></span>
+                <span style="width:16px;height:16px;border-radius:50%;background:#a6e3a1;"></span>
+                <span style="width:16px;height:16px;border-radius:50%;background:#fab387;"></span>
+                <span style="margin-left:14px;font-size:11px;opacity:0.65;">No hover/press state on swatches or GitHub link</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>`
+};
+
+function renderMap() {
+  const stage = document.getElementById("mac-stage");
+  stage.innerHTML = MAP_VIEWS[activeMapView]();
+  stage.querySelectorAll(".pin").forEach(btn => {
+    btn.addEventListener("click", () => {
+      selectedPin = Number(btn.dataset.pin);
+      renderMap();
+      renderInspector();
+    });
+  });
+}
+
+function renderInspector() {
+  const f = FINDINGS.find(x => x.pin === selectedPin) || FINDINGS[0];
+  const stMap = {
+    good: ["b-good", "Green — Good"],
+    refine: ["b-refine", "Yellow — Needs refinement"],
+    broken: ["b-broken", "Red — Missing or broken"],
+    optional: ["b-optional", "Blue — Optional enhancement"],
+    static: ["b-static", "Grey — Intentionally static"],
+    unverified: ["b-unverified", "Purple — Unverified"]
+  };
+  const [stCls, stText] = stMap[f.status];
+  document.getElementById("map-inspector").innerHTML = `
+    <div style="display:flex;justify-content:space-between;align-items:center;">
+      <span class="finding-id">${f.id} · Pin #${f.pin}</span>
+      <span class="badge ${stCls}">${stText}</span>
+    </div>
+    <h3>${f.title}</h3>
+    <div class="inspector-meta">
+      <span class="badge b-${f.priority.toLowerCase()}">${f.priority}</span>
+      <span class="badge b-neutral">Effort: ${f.effort}</span>
+      <span class="badge b-neutral">${f.verif}</span>
+    </div>
+    <div class="inspector-row"><strong>Section / Component:</strong> ${f.section} — ${f.component}</div>
+    <div class="inspector-row"><strong>Source:</strong> <code>${f.file}:${f.lines}</code></div>
+    <div class="inspector-row"><strong>Current:</strong> ${f.current}</div>
+    <div class="inspector-row"><strong>Recommended:</strong> ${f.recommended}</div>
+    <div style="margin-top:auto;display:flex;gap:8px;flex-wrap:wrap;">
+      <a href="#finding-${f.id}" class="btn-xs" style="text-decoration:none;" onclick="jumpToFinding('${f.id}')">Jump to Full Finding ↓</a>
+      ${f.previewId ? `<a href="#${f.previewId}" class="btn-xs" style="text-decoration:none;">View Before/After ↑</a>` : ""}
+    </div>
+  `;
+}
+
+window.jumpToFinding = function(id) {
+  const el = document.getElementById("finding-" + id);
+  if (!el) return;
+  document.querySelectorAll(".finding-card").forEach(c => c.classList.remove("highlight"));
+  el.classList.add("highlight");
+  el.scrollIntoView({ behavior: "smooth", block: "center" });
+};
+
+document.querySelectorAll("#map-tabs .view-tab").forEach(tab => {
+  tab.addEventListener("click", () => {
+    document.querySelectorAll("#map-tabs .view-tab").forEach(t => t.classList.remove("active"));
+    tab.classList.add("active");
+    activeMapView = tab.dataset.view;
+    const firstPin = document.querySelector("#mac-stage .pin");
+    renderMap();
+    const newFirst = document.querySelector("#mac-stage .pin");
+    if (newFirst) {
+      selectedPin = Number(newFirst.dataset.pin);
+      renderMap();
+      renderInspector();
+    }
+  });
+});
+
+// ===================== INTERACTIVE BEFORE-AND-AFTER LAB =====================
+const PREVIEWS = [
+  {
+    id: "prev-page-slide",
+    title: "1. Directional Page Switch & Dock Pill (AUD-02 / AUD-03)",
+    curLabel: "Current: Dock pill ignores Reduce Motion",
+    recLabel: "Recommended: Coordinated Reduce Motion + Slide",
+    curNote: "Toggle 'Reduce Motion: On' in header and click tabs: page crossfades, but white dock pill still spring-slides.",
+    recNote: "With Reduce Motion On, both page content AND dock pill crossfade cleanly without sliding.",
+    init(curEl, recEl) {
+      const pages = ["Home", "Focus", "Calendar", "Files"];
+      const build = (root, respectRM) => {
+        let idx = 0;
+        root.innerHTML = `
+          <div style="width:100%;display:flex;flex-direction:column;align-items:center;gap:10px;">
+            <div class="sim-notch-pill" style="width:220px;height:48px;display:flex;align-items:center;justify-content:center;overflow:hidden;position:relative;">
+              <div class="p-content" style="font-weight:650;">Home</div>
+            </div>
+            <div style="display:flex;gap:4px;background:#0d0f14;padding:3px;border-radius:99px;border:1px solid rgba(255,255,255,0.12);position:relative;">
+              <div class="p-pill" style="position:absolute;top:3px;left:3px;width:48px;height:22px;border-radius:99px;background:#fff;"></div>
+              ${pages.map((p,i)=>`<button class="p-tab" data-i="${i}" style="position:relative;z-index:2;width:48px;height:22px;border:none;background:none;font-size:10px;font-weight:650;cursor:pointer;color:${i===0?'#000':'#bbb'}">${p}</button>`).join("")}
+            </div>
+          </div>`;
+        const box = root.querySelector(".p-content");
+        const pill = root.querySelector(".p-pill");
+        const tabs = root.querySelectorAll(".p-tab");
+        const go = (next) => {
+          const dir = next >= idx ? 1 : -1;
+          idx = next;
+          const dur = (respectRM && reduceMotion) ? 150 * slowMo : 420 * slowMo;
+          const rm = respectRM && reduceMotion;
+          pill.style.transition = (reduceMotion && respectRM) ? `opacity ${150*slowMo}ms ease` : `transform ${420*slowMo}ms cubic-bezier(0.22,1.2,0.36,1)`;
+          pill.style.transform = `translateX(${idx * 52}px)`;
+          tabs.forEach((t,i)=> t.style.color = i===idx ? "#000" : "#bbb");
+          box.animate(rm ? [{opacity:0},{opacity:1}] : [{opacity:0, transform:`translateX(${32*dir}px) scale(0.96)`},{opacity:1, transform:"translateX(0) scale(1)"}], { duration: dur, easing: rm ? "ease-out" : "cubic-bezier(0.22,1.18,0.36,1)", fill: "forwards" });
+          box.textContent = pages[idx];
+        };
+        tabs.forEach(t => t.addEventListener("click", () => go(Number(t.dataset.i))));
+        return () => go((idx + 1) % pages.length);
+      };
+      const r1 = build(curEl, false), r2 = build(recEl, true);
+      return () => { r1(); r2(); };
+    }
+  },
+  {
+    id: "prev-notch-open",
+    title: "2. Notch Open & Chrome Stagger vs Reduce Motion (AUD-01)",
+    curLabel: "Current: Outer shell & Dock bounce under RM",
+    recLabel: "Recommended: Clean crossfade under Reduce Motion",
+    curNote: "Click Replay or hover box. Even with Reduce Motion On, outer shape bounces (d=0.8) and Dock slides up.",
+    recNote: "Standard mode keeps elastic 0.42s unfold; Reduce Motion switches to a calm 0.18s opacity fade.",
+    init(curEl, recEl) {
+      const build = (root, respectRM) => {
+        let open = true;
+        root.innerHTML = `<div style="display:flex;flex-direction:column;align-items:center;gap:5px;">
+          <div class="n-box" style="width:210px;height:64px;background:#0a0c10;border:1px solid rgba(255,255,255,0.14);border-radius:0 0 18px 18px;display:grid;place-items:center;font-size:11.5px;">Notch Interior</div>
+          <div class="d-box" style="width:110px;height:20px;background:#0a0c10;border:1px solid rgba(255,255,255,0.14);border-radius:99px;font-size:10px;display:grid;place-items:center;color:#aaa;">Dock</div>
+        </div>`;
+        const n = root.querySelector(".n-box"), d = root.querySelector(".d-box");
+        const play = () => {
+          const rm = respectRM && reduceMotion;
+          open = true;
+          n.animate(rm ? [{opacity:0},{opacity:1}] : [{width:"110px",height:"22px",opacity:0.4},{width:"210px",height:"64px",opacity:1}], { duration: (rm ? 180 : 420)*slowMo, easing: rm ? "ease-out" : "cubic-bezier(0.22,1.22,0.36,1)", fill:"forwards" });
+          d.animate(rm ? [{opacity:0},{opacity:1}] : [{opacity:0,transform:"translateY(-10px) scale(0.92)"},{opacity:1,transform:"translateY(0) scale(1)"}], { duration: (rm ? 150 : 420)*slowMo, delay: (rm ? 0 : 40)*slowMo, easing: rm ? "ease-out" : "cubic-bezier(0.22,1.22,0.36,1)", fill:"forwards" });
+        };
+        root.addEventListener("click", play);
+        return play;
+      };
+      const p1 = build(curEl, false), p2 = build(recEl, true);
+      return () => { p1(); p2(); };
+    }
+  },
+  {
+    id: "prev-pulsing-art",
+    title: "3. PulsingArt & Ambient Loop vs Reduce Motion (AUD-05 / AUD-15)",
+    curLabel: "Current: 30fps pulse ignores Reduce Motion",
+    recLabel: "Recommended: Pauses cleanly under Reduce Motion",
+    curNote: "Toggle 'Reduce Motion: On' above — left art keeps pulsing 1.18× endlessly.",
+    recNote: "With Reduce Motion On, animation halts immediately at 1.0× resting scale.",
+    init(curEl, recEl) {
+      curEl.innerHTML = `<div style="display:flex;align-items:center;gap:12px;"><div class="pulsing-art-box"></div><span style="font-size:11.5px;color:#ccc;">Playing (always 30fps)</span></div>`;
+      recEl.innerHTML = `<div style="display:flex;align-items:center;gap:12px;"><div class="pulsing-art-box respect-rm ${reduceMotion?'rm-active':''}"></div><span style="font-size:11.5px;color:#ccc;">Playing (pauses on RM)</span></div>`;
+      return () => {};
+    }
+  },
+  {
+    id: "prev-button-tiers",
+    title: "4. LivelyButtonStyle vs Tiered TactileButtonStyle (AUD-06)",
+    curLabel: "Current: 1.08× bouncy scale on text & cards",
+    recLabel: "Recommended: Tiered hover & subtle press",
+    curNote: "Hover and click the button: entire multi-line label swells 1.08× with 0.35 bounce.",
+    recNote: "Card/text CTA uses crisp fill brighten on hover and subtle 0.97× press without text scaling.",
+    init(curEl, recEl) {
+      curEl.innerHTML = `<button class="sim-btn sim-lively-bad" type="button">Tap to retry<br><span style="font-size:9.5px;opacity:0.6;font-weight:400;">Scales text 1.08×</span></button>`;
+      recEl.innerHTML = `<button class="sim-btn sim-tiered-good" type="button">Tap to retry<br><span style="font-size:9.5px;opacity:0.6;font-weight:400;">Fill brighten + 0.97× press</span></button>`;
+      return () => {};
+    }
+  },
+  {
+    id: "prev-claude-strip",
+    title: "5. ClaudeStrip Approval Hover & Expand (AUD-07 / AUD-08)",
+    curLabel: "Current: Zero button hover/press ease; inner snap",
+    recLabel: "Recommended: Smooth 0.22s expand & tactile pills",
+    curNote: "Click 'Expand' or hover Allow/Deny: command box snaps and buttons have no press feedback.",
+    recNote: "Card expands smoothly (0.22s) alongside Notch spring; pills brighten on hover and dip 0.96× on click.",
+    init(curEl, recEl) {
+      const build = (root, smooth) => {
+        let open = false;
+        root.innerHTML = `
+          <div class="c-card" style="width:100%;background:#131620;border:1px solid rgba(255,255,255,0.1);border-radius:10px;padding:8px 10px;">
+            <div style="display:flex;justify-content:space-between;font-size:10.5px;margin-bottom:5px;">
+              <span><strong style="color:#fbbf24">●</strong> Bash</span>
+              <button class="btn-xs c-tog" type="button">Expand</button>
+            </div>
+            <div class="c-cmd" style="background:#07090d;border-radius:6px;padding:4px 7px;font-family:var(--mono);font-size:10px;height:22px;overflow:hidden;">git status --short</div>
+            <div style="display:flex;justify-content:flex-end;gap:6px;margin-top:6px;">
+              <button class="${smooth?'sim-tiered-good':'c-plain'} c-btn" style="padding:3px 10px;border-radius:99px;font-size:10.5px;border:none;cursor:pointer;background:rgba(255,255,255,0.1);color:#fff;">Deny</button>
+              <button class="${smooth?'sim-tiered-good':'c-plain'} c-btn" style="padding:3px 10px;border-radius:99px;font-size:10.5px;border:none;cursor:pointer;background:#cba6f7;color:#000;font-weight:700;">Allow</button>
+            </div>
+          </div>`;
+        const cmd = root.querySelector(".c-cmd"), tog = root.querySelector(".c-tog");
+        const toggle = () => {
+          open = !open;
+          tog.textContent = open ? "Collapse" : "Expand";
+          const targetH = open ? "52px" : "22px";
+          cmd.innerHTML = open ? "git status --short<br>xcodebuild test -scheme CatNotch<br>open build/dd/CatNotch.app" : "git status --short";
+          if (smooth && !reduceMotion) {
+            cmd.animate([{height: open?"22px":"52px", opacity:0.65},{height:targetH, opacity:1}], { duration: 220*slowMo, easing:"cubic-bezier(0.22,1,0.36,1)", fill:"forwards" });
+          } else {
+            cmd.style.height = targetH;
+          }
+        };
+        tog.addEventListener("click", toggle);
+        return toggle;
+      };
+      const t1 = build(curEl, false), t2 = build(recEl, true);
+      return () => { t1(); t2(); };
+    }
+  },
+  {
+    id: "prev-retry-gauge",
+    title: "6. RetryGauge Spinner Reverse-Unwind Bug (AUD-16)",
+    curLabel: "Current: Animates 360° → 0° backwards on stop",
+    recLabel: "Recommended: Completes full turn & settles cleanly",
+    curNote: "Click Retry: spins CW, then snaps/unwinds backwards 360° → 0° when finished.",
+    recNote: "Completes forward turn to exact 0°/360° rest orientation (or dims on Reduce Motion).",
+    init(curEl, recEl) {
+      const build = (root, fixed) => {
+        root.innerHTML = `<button class="btn-xs r-btn" type="button" style="display:flex;flex-direction:column;align-items:center;gap:5px;padding:10px 16px;">
+          <span class="r-ico" style="display:inline-block;font-size:18px;">↻</span>
+          <span class="r-txt" style="font-size:10.5px;">Tap to retry</span>
+        </button>`;
+        const btn = root.querySelector(".r-btn"), ico = root.querySelector(".r-ico"), txt = root.querySelector(".r-txt");
+        let busy = false;
+        const run = () => {
+          if (busy) return;
+          busy = true;
+          txt.textContent = "Checking…";
+          if (fixed && reduceMotion) {
+            ico.style.opacity = "0.4";
+            setTimeout(() => { ico.style.opacity = "1"; txt.textContent = "Tap to retry"; busy = false; }, 700*slowMo);
+            return;
+          }
+          const spin = ico.animate([{transform:"rotate(0deg)"},{transform:"rotate(360deg)"}], { duration: 700*slowMo, iterations: 1.35, easing:"linear" });
+          spin.onfinish = () => {
+            if (fixed) {
+              ico.animate([{transform:"rotate(126deg)"},{transform:"rotate(360deg)"}], { duration: 280*slowMo, easing:"ease-out" }).onfinish = () => { txt.textContent = "Tap to retry"; busy = false; };
+            } else {
+              ico.animate([{transform:"rotate(360deg)"},{transform:"rotate(0deg)"}], { duration: 350*slowMo, easing:"ease-in-out" }).onfinish = () => { txt.textContent = "Tap to retry"; busy = false; };
+            }
+          };
+        };
+        btn.addEventListener("click", run);
+        return run;
+      };
+      const r1 = build(curEl, false), r2 = build(recEl, true);
+      return () => { r1(); r2(); };
+    }
+  },
+  {
+    id: "prev-focus-ring",
+    title: "7. FocusRing 1s Linear Reset vs Fast 0.25s Reset (AUD-19)",
+    curLabel: "Current: Reset unwinds slowly over 1.0s linear",
+    recLabel: "Recommended: Crisp 0.25s easeOut reset",
+    curNote: "Click Reset: ring takes a sluggish 1000ms to refill linearly.",
+    recNote: "Ticking remains 1s linear; clicking Reset refills in 250ms easeOut.",
+    init(curEl, recEl) {
+      const build = (root, fast) => {
+        root.innerHTML = `<div style="display:flex;align-items:center;gap:12px;">
+          <svg width="46" height="46" viewBox="0 0 46 46">
+            <circle cx="23" cy="23" r="18" fill="none" stroke="rgba(255,255,255,0.16)" stroke-width="5"/>
+            <circle class="f-arc" cx="23" cy="23" r="18" fill="none" stroke="#cba6f7" stroke-width="5" stroke-linecap="round" stroke-dasharray="113.1" stroke-dashoffset="70" transform="rotate(-90 23 23)"/>
+          </svg>
+          <button class="btn-xs f-rst" type="button">Reset</button>
+        </div>`;
+        const arc = root.querySelector(".f-arc"), btn = root.querySelector(".f-rst");
+        const run = () => {
+          arc.animate([{strokeDashoffset: 70},{strokeDashoffset: 0}], { duration: (fast ? 250 : 1000)*slowMo, easing: fast ? "ease-out" : "linear", fill:"forwards" });
+        };
+        btn.addEventListener("click", run);
+        return run;
+      };
+      const f1 = build(curEl, false), f2 = build(recEl, true);
+      return () => { f1(); f2(); };
+    }
+  },
+  {
+    id: "prev-task-delete",
+    title: "8. TasksList Row Delete & Calendar/Files Swap (AUD-20 / AUD-21 / AUD-23)",
+    curLabel: "Current: Row delete & Show All snap in 1 frame",
+    recLabel: "Recommended: 0.18s collapse & 0.42s coordinated expand",
+    curNote: "Click × on middle row: row disappears with zero transition.",
+    recNote: "Row fades & scales smoothly over 0.18s while siblings glide into place.",
+    init(curEl, recEl) {
+      const build = (root, smooth) => {
+        const renderList = () => {
+          root.innerHTML = `<div style="width:100%;display:flex;flex-direction:column;gap:4px;">
+            <div style="background:rgba(255,255,255,0.06);padding:5px 8px;border-radius:7px;font-size:11px;display:flex;justify-content:space-between;"><span>○ Review specs</span><span style="opacity:0.4">✕</span></div>
+            <div class="t-mid" style="background:rgba(255,255,255,0.09);padding:5px 8px;border-radius:7px;font-size:11px;display:flex;justify-content:space-between;"><span>○ Fix animation</span><button class="t-del" style="background:none;border:none;color:#f87171;cursor:pointer;font-weight:700;">✕</button></div>
+            <div style="background:rgba(255,255,255,0.06);padding:5px 8px;border-radius:7px;font-size:11px;display:flex;justify-content:space-between;"><span>○ Run tests</span><span style="opacity:0.4">✕</span></div>
+          </div>`;
+          const mid = root.querySelector(".t-mid");
+          const del = () => {
+            if (!mid || !mid.isConnected) return renderList();
+            if (smooth) {
+              mid.animate([{opacity:1,height:"26px",marginBottom:"0px"},{opacity:0,height:"0px",padding:"0 8px",marginBottom:"-4px"}], {duration:180*slowMo, easing:"ease-out", fill:"forwards"}).onfinish = () => mid.remove();
+            } else {
+              mid.remove();
+            }
+          };
+          root.querySelector(".t-del").addEventListener("click", del);
+          return () => { renderList(); setTimeout(() => { const d = root.querySelector(".t-del"); if (d) d.click(); }, 180); };
+        };
+        return renderList();
+      };
+      const t1 = build(curEl, false), t2 = build(recEl, true);
+      return () => { t1(); t2(); };
+    }
+  },
+  {
+    id: "prev-calendar-swap",
+    title: "9. Calendar Month Step & DayPane Crossfade (AUD-21)",
+    curLabel: "Current: Instant month & pane snap",
+    recLabel: "Recommended: 0.18s directional month slide + fade",
+    curNote: "Click › to step month: grid teleports with zero directional feedback.",
+    recNote: "Grid slides/fades subtly along the step direction (0.18s) matching PageSlideTransition.",
+    init(curEl, recEl) {
+      const months = ["November 2026", "December 2026", "January 2027"];
+      const build = (root, smooth) => {
+        let m = 1;
+        root.innerHTML = `<div style="width:100%;background:#131620;border-radius:10px;padding:8px 10px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;font-size:11px;">
+            <strong class="m-lbl">${months[m]}</strong>
+            <div><button class="btn-xs m-prev">‹</button> <button class="btn-xs m-next">›</button></div>
+          </div>
+          <div class="m-grid" style="display:grid;grid-template-columns:repeat(7,1fr);gap:3px;font-size:10px;text-align:center;">
+            ${[13,14,15,16,17,18,19].map(d=>`<span style="padding:2px;border-radius:99px;background:${d===15?'#cba6f7':'transparent'};color:${d===15?'#000':'#ddd'}">${d}</span>`).join("")}
+          </div>
+        </div>`;
+        const lbl = root.querySelector(".m-lbl"), grid = root.querySelector(".m-grid");
+        const step = (dir) => {
+          m = (m + dir + months.length) % months.length;
+          lbl.textContent = months[m];
+          if (smooth) {
+            grid.animate(reduceMotion ? [{opacity:0},{opacity:1}] : [{opacity:0,transform:`translateX(${14*dir}px)`},{opacity:1,transform:"translateX(0)"}], {duration:180*slowMo, easing:"ease-out"});
+          }
+        };
+        root.querySelector(".m-prev").addEventListener("click", () => step(-1));
+        root.querySelector(".m-next").addEventListener("click", () => step(1));
+        return () => step(1);
+      };
+      const c1 = build(curEl, false), c2 = build(recEl, true);
+      return () => { c1(); c2(); };
+    }
+  },
+  {
+    id: "prev-files-expand",
+    title: "10. FilesPage Show All Expand/Collapse (AUD-23)",
+    curLabel: "Current: Sibling card vanishes; grid snaps in 1 frame",
+    recLabel: "Recommended: Coordinated 0.42s expand + crossfade",
+    curNote: "Click Show All: layout jumps immediately without withAnimation.",
+    recNote: "Card widens smoothly with notchPageSpring while grid crossfades.",
+    init(curEl, recEl) {
+      const build = (root, smooth) => {
+        let exp = false;
+        root.innerHTML = `<div style="width:100%;display:flex;gap:8px;align-items:stretch;">
+          <div class="f-shelf" style="flex:1;border:1px dashed rgba(255,255,255,0.22);border-radius:10px;padding:8px;font-size:10.5px;display:flex;flex-direction:column;justify-content:space-between;">
+            <div style="display:flex;justify-content:space-between;"><span>Shelf</span><button class="btn-xs f-tog">⤢</button></div>
+            <div style="display:flex;gap:6px;"><div style="width:24px;height:24px;border-radius:5px;background:#60a5fa"></div><div style="width:24px;height:24px;border-radius:5px;background:#f472b6"></div></div>
+          </div>
+          <div class="f-shots" style="width:80px;background:rgba(255,255,255,0.06);border-radius:10px;padding:8px;font-size:10px;">Shots</div>
+        </div>`;
+        const shelf = root.querySelector(".f-shelf"), shots = root.querySelector(".f-shots"), tog = root.querySelector(".f-tog");
+        const run = () => {
+          exp = !exp;
+          tog.textContent = exp ? "⤡" : "⤢";
+          if (smooth && !reduceMotion) {
+            shots.animate([{opacity:exp?1:0, width:exp?"80px":"0px"},{opacity:exp?0:1, width:exp?"0px":"80px"}], {duration:240*slowMo, easing:"ease-out", fill:"forwards"});
+            shelf.animate([{transform:"scale(0.98)"},{transform:"scale(1)"}], {duration:360*slowMo, easing:"cubic-bezier(0.22,1.15,0.36,1)"});
+          } else {
+            shots.style.display = exp ? "none" : "block";
+          }
+        };
+        tog.addEventListener("click", run);
+        return run;
+      };
+      const f1 = build(curEl, false), f2 = build(recEl, true);
+      return () => { f1(); f2(); };
+    }
+  },
+  {
+    id: "prev-settings-swatches",
+    title: "11. Settings Swatches & What's New Toggle (AUD-26)",
+    curLabel: "Current: No hover/press on swatches; What's new snaps",
+    recLabel: "Recommended: Hover ring, 0.94× press & 0.18s disclosure",
+    curNote: "Click swatch or 'What's new': instant jump, zero hover cue.",
+    recNote: "Swatches respond to pointer with subtle ring/press; notes slide/fade smoothly.",
+    init(curEl, recEl) {
+      const colors = ["#cba6f7", "#89b4fa", "#a6e3a1", "#fab387"];
+      const build = (root, smooth) => {
+        let sel = 0, open = false;
+        root.innerHTML = `<div style="width:100%;display:flex;flex-direction:column;gap:8px;">
+          <div style="display:flex;align-items:center;justify-content:space-between;">
+            <div class="sw-row" style="display:flex;gap:7px;"></div>
+            <button class="btn-xs wn-btn" type="button">What's new</button>
+          </div>
+          <div class="wn-body" style="display:none;background:rgba(255,255,255,0.05);border-radius:8px;padding:6px 8px;font-size:10.5px;color:#ccc;">• Directional page switch transition<br>• Faster critically damped close</div>
+        </div>`;
+        const row = root.querySelector(".sw-row"), body = root.querySelector(".wn-body"), wn = root.querySelector(".wn-btn");
+        const drawSwatches = () => {
+          row.innerHTML = colors.map((c,i)=>`<button data-i="${i}" style="width:18px;height:18px;border-radius:50%;background:${c};border:${i===sel?'2px solid #fff':'1px solid rgba(255,255,255,0.2)'};cursor:${smooth?'pointer':'default'};transition:${smooth?'transform 0.12s ease':'none'};" class="${smooth?'sim-tiered-good':''}"></button>`).join("");
+          row.querySelectorAll("button").forEach(b => b.addEventListener("click", () => { sel = Number(b.dataset.i); drawSwatches(); }));
+        };
+        drawSwatches();
+        const tog = () => {
+          open = !open;
+          wn.textContent = open ? "Hide" : "What's new";
+          if (open) {
+            body.style.display = "block";
+            if (smooth) body.animate([{opacity:0,transform:"translateY(-4px)"},{opacity:1,transform:"translateY(0)"}], {duration:180*slowMo, easing:"ease-out"});
+          } else {
+            if (smooth) body.animate([{opacity:1},{opacity:0}], {duration:120*slowMo}).onfinish = () => body.style.display = "none";
+            else body.style.display = "none";
+          }
+        };
+        wn.addEventListener("click", tog);
+        return tog;
+      };
+      const s1 = build(curEl, false), s2 = build(recEl, true);
+      return () => { s1(); s2(); };
+    }
+  }
+];
+
+const replayCallbacks = [];
+function renderPreviewLab() {
+  const grid = document.getElementById("preview-grid");
+  grid.innerHTML = PREVIEWS.map(p => `
+    <div class="sim-card" id="${p.id}">
+      <div class="sim-head">
+        <span class="sim-title">${p.title}</span>
+        <div class="sim-controls">
+          <button class="btn-xs replay-one" data-id="${p.id}" type="button">↻ Replay</button>
+        </div>
+      </div>
+      <div class="sim-pair">
+        <div class="sim-pane">
+          <div class="sim-pane-label"><span>${p.curLabel}</span><span class="sim-tag">Simulated</span></div>
+          <div class="sim-stage cur-stage"></div>
+          <div class="sim-note">${p.curNote}</div>
+        </div>
+        <div class="sim-pane" style="border-color:rgba(203,166,247,0.28);">
+          <div class="sim-pane-label"><span style="color:var(--accent)">${p.recLabel}</span><span class="sim-tag">Recommended</span></div>
+          <div class="sim-stage rec-stage"></div>
+          <div class="sim-note">${p.recNote}</div>
+        </div>
+      </div>
+    </div>
+  `).join("");
+
+  PREVIEWS.forEach(p => {
+    const card = document.getElementById(p.id);
+    const replay = p.init(card.querySelector(".cur-stage"), card.querySelector(".rec-stage"));
+    replayCallbacks.push({ id: p.id, replay });
+    card.querySelector(".replay-one").addEventListener("click", replay);
+  });
+}
+
+document.getElementById("replay-all").addEventListener("click", () => {
+  replayCallbacks.forEach(item => item.replay());
+});
+
+// ===================== FINDINGS & FILTERS =====================
+function populateFilterDropdowns() {
+  const secSel = document.getElementById("f-section");
+  SECTIONS.forEach(s => { const o = document.createElement("option"); o.value = s; o.textContent = s; secSel.appendChild(o); });
+  const types = Array.from(new Set(FINDINGS.flatMap(f => f.types))).sort();
+  const typeSel = document.getElementById("f-type");
+  types.forEach(t => { const o = document.createElement("option"); o.value = t; o.textContent = t; typeSel.appendChild(o); });
+}
+
+function renderFindings() {
+  const sec = document.getElementById("f-section").value;
+  const typ = document.getElementById("f-type").value;
+  const st = document.getElementById("f-status").value;
+  const pri = document.getElementById("f-priority").value;
+  const eff = document.getElementById("f-effort").value;
+  const ver = document.getElementById("f-verif").value;
+  const q = document.getElementById("f-search").value.trim().toLowerCase();
+
+  const list = FINDINGS.filter(f => {
+    if (sec !== "all" && f.section !== sec) return false;
+    if (typ !== "all" && !f.types.includes(typ)) return false;
+    if (st !== "all" && f.status !== st) return false;
+    if (pri !== "all" && f.priority !== pri) return false;
+    if (eff !== "all" && f.effort !== eff) return false;
+    if (ver !== "all" && f.verif !== ver) return false;
+    if (q) {
+      const hay = `${f.id} ${f.section} ${f.component} ${f.file} ${f.title} ${f.current} ${f.problem} ${f.recommended}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+
+  document.getElementById("findings-count").textContent = `Showing ${list.length} of ${FINDINGS.length} findings`;
+  const stBadge = {
+    good: ["b-good", "Good"],
+    refine: ["b-refine", "Needs refinement"],
+    broken: ["b-broken", "Missing / broken"],
+    optional: ["b-optional", "Optional"],
+    static: ["b-static", "Intentionally static"],
+    unverified: ["b-unverified", "Unverified"]
+  };
+
+  document.getElementById("finding-list").innerHTML = list.length ? list.map(f => {
+    const [cls, lbl] = stBadge[f.status];
+    return `
+      <article class="finding-card" id="finding-${f.id}">
+        <div class="finding-top">
+          <div class="finding-title-group">
+            <span class="finding-id">${f.id}</span>
+            <span class="finding-title">${f.title}</span>
+          </div>
+          <div class="finding-badges">
+            <span class="badge ${cls}">${lbl}</span>
+            <span class="badge b-${f.priority.toLowerCase()}">${f.priority}</span>
+            <span class="badge b-neutral">Effort: ${f.effort}</span>
+            <span class="badge b-neutral">${f.verif}</span>
+          </div>
+        </div>
+        <div class="finding-loc">
+          <span><strong>Section:</strong> ${f.section} · ${f.component}</span>
+          <span><strong>File:</strong> ${f.file}:${f.lines}</span>
+          <span><strong>Timing / Values:</strong> ${f.timing}</span>
+        </div>
+        <div class="finding-grid">
+          <div class="f-box"><h4>Current Behavior</h4><p>${f.current}</p></div>
+          <div class="f-box"><h4>Problem / Audit Assessment</h4><p>${f.problem}</p></div>
+          <div class="f-box"><h4>Recommended Interaction</h4><p>${f.recommended}</p></div>
+        </div>
+        <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;justify-content:space-between;">
+          <div style="display:flex;flex-wrap:wrap;gap:5px;">${f.types.map(t=>`<span class="badge b-neutral">${t}</span>`).join("")}</div>
+          ${f.previewId ? `<a class="btn-xs" href="#${f.previewId}" style="text-decoration:none;">Open Live Before/After Preview ↑</a>` : ""}
+        </div>
+        <details class="code-fold">
+          <summary>Suggested SwiftUI / AppKit Implementation</summary>
+          <div class="fold-body"><pre>${f.code.replace(/</g,"&lt;").replace(/>/g,"&gt;")}</pre></div>
+        </details>
+      </article>
+    `;
+  }).join("") : `<div class="card" style="text-align:center;color:var(--muted);">No findings match the current filters.</div>`;
+}
+
+["f-section","f-type","f-status","f-priority","f-effort","f-verif"].forEach(id => {
+  document.getElementById(id).addEventListener("change", renderFindings);
+});
+document.getElementById("f-search").addEventListener("input", renderFindings);
+document.getElementById("clear-filters").addEventListener("click", () => {
+  ["f-section","f-type","f-status","f-priority","f-effort","f-verif"].forEach(id => document.getElementById(id).value = "all");
+  document.getElementById("f-search").value = "";
+  renderFindings();
+});
+
+// ===================== SPRING PLAYGROUND =====================
+const SPRINGS = [
+  { name: "notchOpenSpring (r=0.42, d=0.8)", dur: 420, ease: "cubic-bezier(0.22, 1.24, 0.36, 1)" },
+  { name: "notchCloseSpring (r=0.30, d=1.0)", dur: 300, ease: "cubic-bezier(0.22, 1, 0.36, 1)" },
+  { name: "notchSwapSpring (r=0.25, d=0.82)", dur: 250, ease: "cubic-bezier(0.22, 1.18, 0.36, 1)" },
+  { name: "notchMicro (0.14s easeOut)", dur: 140, ease: "cubic-bezier(0, 0, 0.2, 1)" }
+];
+function renderSpringPlayground() {
+  document.getElementById("spring-playground").innerHTML = SPRINGS.map((s,i)=>`
+    <div>
+      <div style="font-size:11.5px;font-weight:600;margin-bottom:5px;color:var(--muted);">${s.name}</div>
+      <div class="spring-track"><div class="spring-ball" id="sb-${i}"></div></div>
+    </div>
+  `).join("");
+}
+document.getElementById("trigger-springs").addEventListener("click", () => {
+  SPRINGS.forEach((s,i) => {
+    const b = document.getElementById("sb-" + i);
+    const rm = reduceMotion;
+    b.animate([{transform:"translateX(0)"},{transform:"translateX(210px)"}], { duration: (rm ? 160 : s.dur)*slowMo, easing: rm ? "ease-out" : s.ease, fill:"forwards" });
+  });
+});
+
+// ===================== ROADMAP =====================
+function renderRoadmap() {
+  const groups = [
+    { key: "P0", title: "P0 — Broken / Accessibility", cls: "b-p0" },
+    { key: "P1", title: "P1 — Missing Essential Feedback", cls: "b-p1" },
+    { key: "P2", title: "P2 — Consistency & Polish", cls: "b-p2" },
+    { key: "P3", title: "P3 — Optional & Static", cls: "b-p3" }
+  ];
+  document.getElementById("roadmap-grid").innerHTML = groups.map(g => {
+    const items = FINDINGS.filter(f => f.priority === g.key);
+    return `<div class="road-col">
+      <h3><span>${g.title}</span><span class="badge ${g.cls}">${items.length}</span></h3>
+      ${items.map(f => `
+        <div class="road-item" onclick="jumpToFinding('${f.id}')">
+          <div style="display:flex;justify-content:space-between;margin-bottom:2px;">
+            <strong>${f.id} · ${f.component}</strong>
+            <span style="color:var(--muted);font-size:10.5px;">${f.effort}</span>
+          </div>
+          <div style="color:var(--muted);font-size:11.5px;">${f.title}</div>
+        </div>
+      `).join("")}
+    </div>`;
+  }).join("");
+}
+
+// Nav active highlight
+document.querySelectorAll("#top-nav a").forEach(a => {
+  a.addEventListener("click", () => {
+    document.querySelectorAll("#top-nav a").forEach(x => x.classList.remove("active"));
+    a.classList.add("active");
+  });
+});
+
+// ===================== INIT =====================
+renderOverview();
+renderMap();
+renderInspector();
+renderPreviewLab();
+populateFilterDropdowns();
+renderFindings();
+renderSpringPlayground();
+renderRoadmap();
+</script>
+</body>
+</html>

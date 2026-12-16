@@ -1,0 +1,2247 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CatNotch — Keyboard Shortcut & Accessibility Audit</title>
+<style>
+  :root {
+    --base: #1e1e2e;
+    --mantle: #181825;
+    --crust: #11111b;
+    --surface0: #313244;
+    --surface1: #45475a;
+    --surface2: #585b70;
+    --text: #cdd6f4;
+    --subtext1: #bac2de;
+    --subtext0: #a6adc8;
+    --overlay0: #6c7086;
+    --mauve: #cba6f7;
+    --blue: #89b4fa;
+    --sapphire: #74c7ec;
+    --green: #a6e3a1;
+    --peach: #fab387;
+    --yellow: #f9e2af;
+    --amber: #fbbf24;
+    --red: #f38ba8;
+    --pink: #f5c2e7;
+    --glass: rgba(30, 30, 46, 0.72);
+    --border: rgba(255, 255, 255, 0.10);
+    --border-strong: rgba(255, 255, 255, 0.18);
+    --radius-lg: 18px;
+    --radius-md: 12px;
+    --radius-sm: 8px;
+    --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", system-ui, sans-serif;
+    --font-mono: "SF Mono", ui-monospace, Menlo, Monaco, monospace;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html { scroll-behavior: smooth; }
+  body {
+    background: radial-gradient(circle at 18% 0%, rgba(203, 166, 247, 0.08), transparent 42%),
+                radial-gradient(circle at 85% 12%, rgba(137, 180, 250, 0.07), transparent 38%),
+                var(--crust);
+    color: var(--text);
+    font-family: var(--font-sans);
+    font-size: 14px;
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* Top Navigation Bar */
+  .topbar {
+    position: sticky;
+    top: 0;
+    z-index: 100;
+    background: rgba(17, 17, 27, 0.85);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    border-bottom: 1px solid var(--border);
+  }
+  .topbar-inner {
+    max-width: 1360px;
+    margin: 0 auto;
+    padding: 12px 24px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+  }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-weight: 600;
+    font-size: 15px;
+    letter-spacing: -0.01em;
+  }
+  .brand-notch {
+    width: 34px;
+    height: 16px;
+    background: #000;
+    border-radius: 0 0 8px 8px;
+    border: 1px solid rgba(203, 166, 247, 0.45);
+    border-top: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+  }
+  .brand-dot {
+    width: 4px;
+    height: 4px;
+    border-radius: 50%;
+    background: var(--mauve);
+  }
+  .nav-pills {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .nav-pill {
+    color: var(--subtext0);
+    text-decoration: none;
+    font-size: 12px;
+    font-weight: 500;
+    padding: 5px 10px;
+    border-radius: 999px;
+    border: 1px solid transparent;
+    transition: all 0.16s ease;
+  }
+  .nav-pill:hover {
+    color: var(--text);
+    background: rgba(255, 255, 255, 0.06);
+    border-color: var(--border);
+  }
+
+  /* Layout */
+  .container {
+    max-width: 1360px;
+    margin: 0 auto;
+    padding: 28px 24px 80px;
+    display: flex;
+    flex-direction: column;
+    gap: 36px;
+  }
+  .hero {
+    background: linear-gradient(145deg, rgba(30, 30, 46, 0.92), rgba(24, 24, 37, 0.95));
+    border: 1px solid var(--border);
+    border-radius: 22px;
+    padding: 28px 30px;
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 24px;
+    flex-wrap: wrap;
+  }
+  .hero h1 {
+    font-size: 26px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    margin-bottom: 6px;
+  }
+  .hero p {
+    color: var(--subtext0);
+    max-width: 720px;
+  }
+  .badge-row {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-top: 12px;
+  }
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 11.5px;
+    font-weight: 600;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid var(--border);
+    color: var(--subtext1);
+  }
+  .badge.mauve { background: rgba(203, 166, 247, 0.14); border-color: rgba(203, 166, 247, 0.35); color: var(--mauve); }
+  .badge.green { background: rgba(166, 227, 161, 0.14); border-color: rgba(166, 227, 161, 0.35); color: var(--green); }
+  .badge.red { background: rgba(243, 139, 168, 0.14); border-color: rgba(243, 139, 168, 0.35); color: var(--red); }
+  .badge.orange { background: rgba(250, 179, 135, 0.14); border-color: rgba(250, 179, 135, 0.35); color: var(--peach); }
+  .badge.blue { background: rgba(137, 180, 250, 0.14); border-color: rgba(137, 180, 250, 0.35); color: var(--blue); }
+
+  section.panel {
+    background: var(--mantle);
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    padding: 24px;
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+  }
+  .section-head {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+    border-bottom: 1px solid var(--border);
+    padding-bottom: 14px;
+  }
+  .section-kicker {
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--mauve);
+    margin-bottom: 3px;
+  }
+  .section-head h2 {
+    font-size: 19px;
+    font-weight: 650;
+    letter-spacing: -0.015em;
+  }
+  .section-sub {
+    color: var(--subtext0);
+    font-size: 13px;
+  }
+
+  /* Keycaps */
+  kbd {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 24px;
+    height: 22px;
+    padding: 0 6px;
+    font-family: var(--font-sans);
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--text);
+    background: linear-gradient(180deg, #3b3d52, #2b2c3d);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    border-bottom-width: 2px;
+    border-radius: 6px;
+    box-shadow: 0 1px 2px rgba(0,0,0,0.4);
+    white-space: nowrap;
+  }
+  .kbd-combo {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+  }
+  code {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    background: rgba(255, 255, 255, 0.06);
+    padding: 1px 5px;
+    border-radius: 5px;
+    color: var(--sapphire);
+  }
+
+  /* A. Dashboard Cards */
+  .metrics-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+    gap: 12px;
+  }
+  .metric-card {
+    background: var(--base);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .metric-label {
+    font-size: 12px;
+    color: var(--subtext0);
+    font-weight: 500;
+  }
+  .metric-value {
+    font-size: 28px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    font-variant-numeric: tabular-nums;
+  }
+  .metric-note {
+    font-size: 11.5px;
+    color: var(--overlay0);
+  }
+  .priority-bars {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 12px;
+  }
+  .pbar {
+    background: var(--base);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 12px 14px;
+  }
+  .pbar-top {
+    display: flex;
+    justify-content: space-between;
+    font-size: 12.5px;
+    font-weight: 600;
+    margin-bottom: 8px;
+  }
+  .pbar-track {
+    height: 7px;
+    background: rgba(255,255,255,0.06);
+    border-radius: 999px;
+    overflow: hidden;
+  }
+  .pbar-fill { height: 100%; border-radius: 999px; transition: width 0.4s ease; }
+
+  /* Controls / Segmented / Pills */
+  .controls-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  .segmented {
+    display: inline-flex;
+    background: var(--crust);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 3px;
+    gap: 2px;
+    flex-wrap: wrap;
+  }
+  .seg-btn {
+    background: transparent;
+    border: none;
+    color: var(--subtext0);
+    font-family: var(--font-sans);
+    font-size: 12px;
+    font-weight: 500;
+    padding: 5px 11px;
+    border-radius: 7px;
+    cursor: pointer;
+    transition: all 0.14s ease;
+  }
+  .seg-btn:hover { color: var(--text); }
+  .seg-btn.active {
+    background: var(--surface0);
+    color: var(--text);
+    box-shadow: 0 1px 3px rgba(0,0,0,0.3);
+  }
+  .mod-toggles {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+  .mod-btn {
+    background: var(--base);
+    border: 1px solid var(--border);
+    color: var(--subtext1);
+    font-family: var(--font-sans);
+    font-size: 12px;
+    font-weight: 600;
+    padding: 6px 12px;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: all 0.14s ease;
+  }
+  .mod-btn.active {
+    background: rgba(203, 166, 247, 0.2);
+    border-color: var(--mauve);
+    color: var(--mauve);
+  }
+
+  /* B. MacBook Keyboard */
+  .kb-legend {
+    display: flex;
+    gap: 14px;
+    flex-wrap: wrap;
+    font-size: 12px;
+    color: var(--subtext1);
+  }
+  .legend-item { display: inline-flex; align-items: center; gap: 6px; }
+  .swatch { width: 11px; height: 11px; border-radius: 3px; display: inline-block; }
+  .kb-shell {
+    background: linear-gradient(180deg, #191926, #13131d);
+    border: 1px solid var(--border-strong);
+    border-radius: 18px;
+    padding: 16px;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.06), 0 16px 36px rgba(0,0,0,0.4);
+    overflow-x: auto;
+  }
+  .kb-grid {
+    min-width: 820px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .kb-row {
+    display: flex;
+    gap: 6px;
+    align-items: stretch;
+  }
+  .key {
+    position: relative;
+    height: 46px;
+    flex: 1;
+    background: #252637;
+    border: 1px solid rgba(255,255,255,0.10);
+    border-bottom-width: 2px;
+    border-radius: 7px;
+    color: var(--subtext1);
+    font-size: 11.5px;
+    font-weight: 600;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    user-select: none;
+    transition: transform 0.1s ease, border-color 0.15s ease, background 0.15s ease;
+    padding: 3px;
+  }
+  .key:hover { transform: translateY(-1px); border-color: rgba(255,255,255,0.32); }
+  .key.selected { outline: 2px solid #fff; outline-offset: 1px; }
+  .key.w-15 { flex: 1.5; }
+  .key.w-175 { flex: 1.75; }
+  .key.w-2 { flex: 2; }
+  .key.w-225 { flex: 2.25; }
+  .key.w-5 { flex: 5.5; }
+  .key.w-125 { flex: 1.25; }
+  .key.fn-row { height: 32px; font-size: 10.5px; }
+  .key .sub { font-size: 9px; opacity: 0.7; font-weight: 500; }
+
+  .key.st-green { background: rgba(166, 227, 161, 0.20); border-color: rgba(166, 227, 161, 0.65); color: var(--green); }
+  .key.st-red { background: rgba(243, 139, 168, 0.22); border-color: rgba(243, 139, 168, 0.75); color: var(--red); }
+  .key.st-orange { background: rgba(250, 179, 135, 0.20); border-color: rgba(250, 179, 135, 0.65); color: var(--peach); }
+  .key.st-blue { background: rgba(137, 180, 250, 0.20); border-color: rgba(137, 180, 250, 0.65); color: var(--blue); }
+  .key.st-grey { background: #222332; border-color: rgba(255,255,255,0.08); color: var(--overlay0); }
+  .key.mod-lit { box-shadow: 0 0 0 2px var(--mauve); color: var(--mauve); }
+
+  .arrow-cluster {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    grid-template-rows: 22px 22px;
+    gap: 2px;
+    flex: 3.1;
+  }
+  .arrow-cluster .key { height: auto; font-size: 10.5px; padding: 0; }
+  .arrow-up { grid-column: 2; grid-row: 1; }
+  .arrow-left { grid-column: 1; grid-row: 2; }
+  .arrow-down { grid-column: 2; grid-row: 2; }
+  .arrow-right { grid-column: 3; grid-row: 2; }
+
+  .key-inspector {
+    background: var(--base);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .inspector-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+    gap: 10px;
+  }
+  .inspector-card {
+    background: var(--mantle);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  /* C. View-by-view Mockups */
+  .view-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(380px, 1fr));
+    gap: 16px;
+  }
+  .view-card {
+    background: var(--base);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .view-card-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+  }
+  .view-card-head h3 { font-size: 15px; font-weight: 650; }
+  .notch-mock {
+    background: #07070b;
+    border: 1px solid rgba(255,255,255,0.12);
+    border-radius: 16px;
+    padding: 14px;
+    position: relative;
+    min-height: 152px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .mock-tile-row {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+    gap: 8px;
+  }
+  .mock-tile {
+    background: rgba(255,255,255,0.08);
+    border: 1px solid rgba(255,255,255,0.12);
+    border-radius: 12px;
+    padding: 10px;
+    font-size: 11.5px;
+    position: relative;
+  }
+  .mock-tile.focus-proposed {
+    border-color: var(--mauve);
+    box-shadow: 0 0 0 2px rgba(203, 166, 247, 0.35);
+  }
+  .mock-tile.mouse-only {
+    border-style: dashed;
+    border-color: rgba(250, 179, 135, 0.55);
+  }
+  .hint-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 10px;
+    font-weight: 600;
+    padding: 2px 6px;
+    border-radius: 5px;
+    margin-top: 6px;
+  }
+  .hint-chip.current { background: rgba(166, 227, 161, 0.16); color: var(--green); }
+  .hint-chip.broken { background: rgba(243, 139, 168, 0.18); color: var(--red); }
+  .hint-chip.missing { background: rgba(250, 179, 135, 0.18); color: var(--peach); }
+  .hint-chip.proposed { background: rgba(137, 180, 250, 0.20); color: var(--blue); }
+  .annotation-list {
+    font-size: 12px;
+    color: var(--subtext0);
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    padding-left: 16px;
+  }
+
+  /* D. Comparison Table */
+  .table-filters {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+  .search-input {
+    background: var(--base);
+    border: 1px solid var(--border);
+    color: var(--text);
+    font-family: var(--font-sans);
+    font-size: 13px;
+    padding: 7px 12px;
+    border-radius: 9px;
+    min-width: 240px;
+    outline: none;
+  }
+  .search-input:focus { border-color: var(--mauve); }
+  select.filter-select {
+    background: var(--base);
+    border: 1px solid var(--border);
+    color: var(--text);
+    font-family: var(--font-sans);
+    font-size: 12.5px;
+    padding: 7px 10px;
+    border-radius: 9px;
+    outline: none;
+  }
+  .table-wrap {
+    overflow-x: auto;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12.5px;
+  }
+  th {
+    background: var(--base);
+    color: var(--subtext0);
+    font-weight: 600;
+    text-align: left;
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--border);
+    white-space: nowrap;
+  }
+  td {
+    padding: 10px 12px;
+    border-bottom: 1px solid rgba(255,255,255,0.05);
+    vertical-align: top;
+  }
+  tr:hover td { background: rgba(255,255,255,0.025); }
+  .status-pill {
+    display: inline-block;
+    font-size: 11px;
+    font-weight: 600;
+    padding: 2px 8px;
+    border-radius: 999px;
+    white-space: nowrap;
+  }
+  .st-functional { background: rgba(166, 227, 161, 0.16); color: var(--green); }
+  .st-partial { background: rgba(249, 226, 175, 0.16); color: var(--yellow); }
+  .st-broken { background: rgba(243, 139, 168, 0.18); color: var(--red); }
+  .st-missing { background: rgba(250, 179, 135, 0.16); color: var(--peach); }
+
+  /* E. Interactive Notch Demo */
+  .demo-stage {
+    background: linear-gradient(180deg, #0b0c12 0%, #151624 100%);
+    border: 1px solid var(--border-strong);
+    border-radius: 18px;
+    padding: 20px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 14px;
+    outline: none;
+  }
+  .demo-stage:focus-within { border-color: var(--mauve); }
+  .sim-notch {
+    width: 100%;
+    max-width: 720px;
+    background: #000;
+    border: 1px solid rgba(203, 166, 247, 0.35);
+    border-radius: 10px 10px 24px 24px;
+    padding: 16px;
+    box-shadow: 0 20px 50px rgba(0,0,0,0.65);
+    transition: all 0.25s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  .sim-notch.closed {
+    max-width: 240px;
+    border-radius: 0 0 16px 16px;
+    padding: 8px 16px;
+  }
+  .sim-dock {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    background: #0c0c12;
+    border: 1px solid rgba(255,255,255,0.1);
+    border-radius: 999px;
+    padding: 4px 6px;
+  }
+  .sim-dock-btn {
+    border: none;
+    background: transparent;
+    color: var(--subtext0);
+    font-size: 11px;
+    font-weight: 600;
+    padding: 5px 10px;
+    border-radius: 999px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+  }
+  .sim-dock-btn.active { background: #fff; color: #000; }
+  .sim-items {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+    gap: 10px;
+    margin-top: 10px;
+  }
+  .sim-item {
+    background: rgba(255,255,255,0.08);
+    border: 1.5px solid rgba(255,255,255,0.12);
+    border-radius: 14px;
+    padding: 12px;
+    cursor: pointer;
+    transition: all 0.14s ease;
+  }
+  .sim-item.focused {
+    border-color: var(--mauve);
+    box-shadow: 0 0 0 3px rgba(203, 166, 247, 0.28);
+    background: rgba(203, 166, 247, 0.10);
+  }
+  .sim-log {
+    width: 100%;
+    max-width: 720px;
+    background: var(--base);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 10px 14px;
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    color: var(--subtext1);
+    max-height: 110px;
+    overflow-y: auto;
+  }
+
+  /* F. Conflict Map */
+  .conflict-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+    gap: 12px;
+  }
+  .conflict-card {
+    background: var(--base);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .conflict-card.verified { border-left: 3px solid var(--red); }
+  .conflict-card.potential { border-left: 3px solid var(--peach); }
+  .conflict-card.safe { border-left: 3px solid var(--green); }
+
+  /* G. Proposed Settings Mockup */
+  .settings-mock {
+    background: #1c1c26;
+    border: 1px solid var(--border-strong);
+    border-radius: 14px;
+    overflow: hidden;
+    display: grid;
+    grid-template-columns: 190px 1fr;
+    min-height: 340px;
+  }
+  @media (max-width: 720px) { .settings-mock { grid-template-columns: 1fr; } }
+  .settings-sidebar {
+    background: rgba(17, 17, 27, 0.65);
+    border-right: 1px solid var(--border);
+    padding: 14px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .settings-nav-item {
+    padding: 7px 10px;
+    border-radius: 8px;
+    font-size: 12.5px;
+    color: var(--subtext0);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .settings-nav-item.active { background: rgba(203, 166, 247, 0.16); color: var(--text); font-weight: 600; }
+  .settings-body { padding: 18px 22px; display: flex; flex-direction: column; gap: 14px; }
+  .settings-group {
+    background: rgba(255,255,255,0.04);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    overflow: hidden;
+  }
+  .settings-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 10px 14px;
+    border-bottom: 1px solid rgba(255,255,255,0.06);
+    gap: 12px;
+    font-size: 12.5px;
+  }
+  .settings-row:last-child { border-bottom: none; }
+  .shortcut-recorder {
+    background: var(--base);
+    border: 1px solid var(--border-strong);
+    border-radius: 7px;
+    padding: 4px 10px;
+    font-size: 12px;
+    color: var(--text);
+    cursor: pointer;
+  }
+  .shortcut-recorder.recording { border-color: var(--mauve); color: var(--mauve); }
+
+  /* H. Roadmap */
+  .roadmap-list {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .phase-card {
+    background: var(--base);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .phase-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .callout {
+    background: rgba(249, 226, 175, 0.08);
+    border: 1px solid rgba(249, 226, 175, 0.3);
+    border-radius: 12px;
+    padding: 14px 16px;
+    font-size: 12.5px;
+    color: var(--subtext1);
+  }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="topbar-inner">
+    <div class="brand">
+      <div class="brand-notch"><span class="brand-dot"></span><span class="brand-dot"></span></div>
+      <span>CatNotch · Keyboard &amp; Accessibility Audit</span>
+    </div>
+    <nav class="nav-pills">
+      <a class="nav-pill" href="#dashboard">A. Dashboard</a>
+      <a class="nav-pill" href="#keyboard">B. Keyboard</a>
+      <a class="nav-pill" href="#views">C. View Audit</a>
+      <a class="nav-pill" href="#table">D. Comparison</a>
+      <a class="nav-pill" href="#demo">E. Live Demo</a>
+      <a class="nav-pill" href="#conflicts">F. Conflicts</a>
+      <a class="nav-pill" href="#settings">G. Settings UI</a>
+      <a class="nav-pill" href="#roadmap">H. Roadmap</a>
+    </nav>
+  </div>
+</header>
+
+<main class="container">
+  <div class="hero">
+    <div>
+      <h1>CatNotch Keyboard Shortcut &amp; Accessibility Audit</h1>
+      <p>Read-only source audit of <code>macos/CatNotch/</code> and <code>macos/CatNotchCore/</code>. Evaluates global Carbon hotkeys, local <code>NSEvent</code> monitors, SwiftUI focus management, mouse-only <code>.onTapGesture</code> surfaces, macOS system/IDE conflicts, and VoiceOver readiness.</p>
+      <div class="badge-row">
+        <span class="badge mauve">Catppuccin Mocha · Native macOS 14+</span>
+        <span class="badge green">Spec 0031 Baseline Verified</span>
+        <span class="badge red">No Edit/File Menu in mainMenu</span>
+        <span class="badge orange">9 Mouse-Only .onTapGesture Targets</span>
+      </div>
+    </div>
+    <div class="callout" style="max-width: 390px;">
+      <strong>Runtime Verification Scope:</strong> Static analysis verified all bindings, monitors, and UI trees in Swift source. Carbon hotkey collisions with third-party apps, field-editor <code>⌘C/⌘V</code> routing without an Edit menu, VoiceOver traversal order, and multi-display <code>keyHandoffPanel</code> focus restoration require runtime verification on macOS.
+    </div>
+  </div>
+
+  <!-- A. AUDIT DASHBOARD -->
+  <section id="dashboard" class="panel">
+    <div class="section-head">
+      <div>
+        <div class="section-kicker">Section A</div>
+        <h2>Audit Dashboard</h2>
+      </div>
+      <div class="section-sub">All metrics computed directly from the audited shortcut &amp; interaction dataset below</div>
+    </div>
+    <div class="metrics-grid" id="metrics-grid"></div>
+    <div class="priority-bars" id="priority-bars"></div>
+  </section>
+
+  <!-- B. INTERACTIVE KEYBOARD VISUALIZATION -->
+  <section id="keyboard" class="panel">
+    <div class="section-head">
+      <div>
+        <div class="section-kicker">Section B</div>
+        <h2>Interactive MacBook Keyboard Visualization</h2>
+      </div>
+      <div class="section-sub">Toggle modifiers or filter by view, then click any key to inspect bindings</div>
+    </div>
+
+    <div class="controls-bar">
+      <div class="segmented" id="kb-view-filter"></div>
+      <div class="segmented" id="kb-scope-filter">
+        <button class="seg-btn active" data-scope="all">All Scopes</button>
+        <button class="seg-btn" data-scope="global">Global</button>
+        <button class="seg-btn" data-scope="contextual">Contextual</button>
+      </div>
+    </div>
+
+    <div class="controls-bar">
+      <div class="mod-toggles">
+        <span style="font-size:12px; color:var(--subtext0); font-weight:600;">Modifiers:</span>
+        <button class="mod-btn" data-mod="cmd">⌘ Cmd</button>
+        <button class="mod-btn" data-mod="shift">⇧ Shift</button>
+        <button class="mod-btn" data-mod="opt">⌥ Option</button>
+        <button class="mod-btn" data-mod="ctrl">⌃ Control</button>
+        <button class="mod-btn" id="mod-clear" style="border-style:dashed;">Clear</button>
+      </div>
+      <div class="kb-legend">
+        <span class="legend-item"><span class="swatch" style="background:var(--green)"></span>Existing Functional</span>
+        <span class="legend-item"><span class="swatch" style="background:var(--red)"></span>Broken / Conflicting</span>
+        <span class="legend-item"><span class="swatch" style="background:var(--peach)"></span>Missing Essential</span>
+        <span class="legend-item"><span class="swatch" style="background:var(--blue)"></span>Recommended Addition</span>
+        <span class="legend-item"><span class="swatch" style="background:#383a52"></span>Unassigned</span>
+      </div>
+    </div>
+
+    <div class="kb-shell">
+      <div class="kb-grid" id="kb-grid"></div>
+    </div>
+
+    <div class="key-inspector" id="key-inspector">
+      <div style="font-size:13px; color:var(--subtext0);">Click any key on the keyboard above to inspect its current and proposed bindings.</div>
+    </div>
+  </section>
+
+  <!-- C. VIEW-BY-VIEW VISUAL AUDIT -->
+  <section id="views" class="panel">
+    <div class="section-head">
+      <div>
+        <div class="section-kicker">Section C</div>
+        <h2>View-by-View Visual Audit</h2>
+      </div>
+      <div class="segmented" id="view-mode-toggle">
+        <button class="seg-btn active" data-mode="current">Current Implementation</button>
+        <button class="seg-btn" data-mode="proposed">Proposed Keyboard UX</button>
+      </div>
+    </div>
+    <div class="view-grid" id="view-grid"></div>
+  </section>
+
+  <!-- D. SHORTCUT COMPARISON TABLE -->
+  <section id="table" class="panel">
+    <div class="section-head">
+      <div>
+        <div class="section-kicker">Section D</div>
+        <h2>Shortcut Comparison Table</h2>
+      </div>
+      <div class="section-sub" id="table-count"></div>
+    </div>
+    <div class="table-filters">
+      <input type="text" class="search-input" id="tbl-search" placeholder="Search action, shortcut, file, or notes...">
+      <select class="filter-select" id="tbl-priority">
+        <option value="all">All Priorities</option>
+        <option value="P0">P0 — Broken / Critical</option>
+        <option value="P1">P1 — Essential</option>
+        <option value="P2">P2 — Productivity</option>
+        <option value="P3">P3 — Power-User</option>
+      </select>
+      <select class="filter-select" id="tbl-status">
+        <option value="all">All Statuses</option>
+        <option value="functional">Functional</option>
+        <option value="partial">Partial</option>
+        <option value="broken">Broken</option>
+        <option value="missing">Missing</option>
+      </select>
+      <select class="filter-select" id="tbl-scope">
+        <option value="all">All Scopes</option>
+        <option value="Global">Global</option>
+        <option value="Notch">Notch</option>
+        <option value="View">View-Specific</option>
+        <option value="Settings">Settings</option>
+      </select>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Action</th>
+            <th>Current Shortcut</th>
+            <th>Proposed Shortcut</th>
+            <th>Scope</th>
+            <th>Status</th>
+            <th>Priority</th>
+            <th>Conflict Risk</th>
+            <th>Effort</th>
+          </tr>
+        </thead>
+        <tbody id="tbl-body"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- E. INTERACTIVE KEYBOARD NAVIGATION DEMO -->
+  <section id="demo" class="panel">
+    <div class="section-head">
+      <div>
+        <div class="section-kicker">Section E</div>
+        <h2>Interactive Keyboard Navigation Demo</h2>
+      </div>
+      <div class="section-sub">Click inside the stage below and press real keys (isolated simulation — does not touch CatNotch)</div>
+    </div>
+    <div class="controls-bar">
+      <div style="display:flex; gap:8px; flex-wrap:wrap; font-size:12px; color:var(--subtext1);">
+        <span>Try:</span>
+        <span class="kbd-combo"><kbd>⌘</kbd><kbd>⌥</kbd><kbd>.</kbd></span> Toggle
+        <span class="kbd-combo"><kbd>⌘</kbd><kbd>1</kbd>–<kbd>6</kbd></span> Pages
+        <span class="kbd-combo"><kbd>←</kbd><kbd>→</kbd></span> Switch
+        <span class="kbd-combo"><kbd>⇥</kbd></span> Focus
+        <span class="kbd-combo"><kbd>␣</kbd>/<kbd>↩</kbd></span> Activate
+        <span class="kbd-combo"><kbd>⌘</kbd><kbd>/</kbd></span> Cheat Sheet
+        <span class="kbd-combo"><kbd>⎋</kbd></span> Dismiss
+      </div>
+      <button class="mod-btn" id="demo-toggle-btn">Toggle Notch (⌘⌥.)</button>
+    </div>
+    <div class="demo-stage" id="demo-stage" tabindex="0">
+      <div class="sim-notch" id="sim-notch"></div>
+      <div class="sim-dock" id="sim-dock"></div>
+      <div class="sim-log" id="sim-log">Stage ready. Click here or press keys to test proposed keyboard navigation.</div>
+    </div>
+  </section>
+
+  <!-- F. CONFLICT MAP -->
+  <section id="conflicts" class="panel">
+    <div class="section-head">
+      <div>
+        <div class="section-kicker">Section F</div>
+        <h2>Conflict Map</h2>
+      </div>
+      <div class="section-sub">Verified vs. potential collisions with macOS, Terminal, VS Code, Finder, and AI tools</div>
+    </div>
+    <div class="conflict-grid" id="conflict-grid"></div>
+  </section>
+
+  <!-- G. PROPOSED SETTINGS UI -->
+  <section id="settings" class="panel">
+    <div class="section-head">
+      <div>
+        <div class="section-kicker">Section G</div>
+        <h2>Proposed Settings UI &amp; Customization Evaluation</h2>
+      </div>
+      <div class="section-sub">Minimal global rebinding + conflict detection inside <code>SettingsWindow.swift</code></div>
+    </div>
+    <div class="settings-mock">
+      <div class="settings-sidebar">
+        <div class="settings-nav-item">⚙ General</div>
+        <div class="settings-nav-item">🖌 Appearance</div>
+        <div class="settings-nav-item">🐾 Companion</div>
+        <div class="settings-nav-item">⏱ Focus timer</div>
+        <div class="settings-nav-item">📅 Calendar</div>
+        <div class="settings-nav-item">🧭 AI apps</div>
+        <div class="settings-nav-item active">⌨ Shortcuts (Proposed)</div>
+      </div>
+      <div class="settings-body">
+        <div style="font-size:13px; font-weight:650;">Global Shortcuts</div>
+        <div class="settings-group">
+          <div class="settings-row">
+            <div>
+              <div><strong>Toggle Notch</strong></div>
+              <div style="font-size:11px; color:var(--subtext0);">Opens on pointer display and takes keyboard focus</div>
+            </div>
+            <button class="shortcut-recorder" id="rec-toggle" onclick="toggleRecord(this)">⌘ ⌥ .</button>
+          </div>
+          <div class="settings-row">
+            <div>
+              <div><strong>Open Settings</strong></div>
+              <div style="font-size:11px; color:var(--subtext0);">Shows CatNotch Settings window</div>
+            </div>
+            <button class="shortcut-recorder" id="rec-settings" onclick="toggleRecord(this)">⌘ ⌥ ,</button>
+          </div>
+        </div>
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+          <span style="font-size:11.5px; color:var(--subtext0);">In-Notch shortcuts (<code>⌘1–6</code>, <code>Tab</code>, <code>Esc</code>, <code>⌘/</code>) stay fixed for consistency.</span>
+          <button class="mod-btn" onclick="resetMockShortcuts()">Restore Defaults</button>
+        </div>
+        <div class="callout">
+          <strong>Architecture Recommendation:</strong> Allow rebinding only the 2 global Carbon hotkeys (with <code>RegisterEventHotKey</code> conflict status feedback), add an interactive <code>⌘/</code> cheat sheet, and keep contextual in-Notch bindings fixed to avoid settings bloat.
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- H. IMPLEMENTATION ROADMAP -->
+  <section id="roadmap" class="panel">
+    <div class="section-head">
+      <div>
+        <div class="section-kicker">Section H</div>
+        <h2>Implementation Roadmap</h2>
+      </div>
+      <div class="section-sub">Ordered by user impact, dependency chain, and minimal code footprint</div>
+    </div>
+    <div class="roadmap-list" id="roadmap-list"></div>
+  </section>
+</main>
+
+<script>
+const AUDIT_ITEMS = [
+  // EXISTING
+  {
+    id: "ex-toggle",
+    action: "Toggle Notch open/close & take keyboard focus",
+    current: "⌘⌥.",
+    proposed: "⌘⌥. (customizable)",
+    keys: ["."],
+    mods: ["cmd", "opt"],
+    scope: "Global",
+    view: "global",
+    status: "functional",
+    priority: "P2",
+    conflictRisk: "Low (potential third-party hotkey collision)",
+    effort: "Low",
+    file: "AppDelegate.swift:43, NotchPanel.swift:275-282",
+    notes: "Carbon hotkey id 2. Works across apps. Not discoverable in UI or customizable."
+  },
+  {
+    id: "ex-settings",
+    action: "Open Settings window",
+    current: "⌘⌥,",
+    proposed: "⌘⌥, (global) + ⌘, (in-Notch)",
+    keys: [","],
+    mods: ["cmd", "opt"],
+    scope: "Global",
+    view: "global",
+    status: "functional",
+    priority: "P1",
+    conflictRisk: "Low",
+    effort: "Low",
+    file: "AppDelegate.swift:42, SettingsWindow.swift:72-79",
+    notes: "Carbon hotkey id 1. Standard ⌘, is missing when Notch or Settings is key."
+  },
+  {
+    id: "ex-quit",
+    action: "Quit CatNotch",
+    current: "⌘Q (Settings only)",
+    proposed: "⌘Q (Settings & key Notch)",
+    keys: ["q"],
+    mods: ["cmd"],
+    scope: "Settings",
+    view: "settings",
+    status: "partial",
+    priority: "P2",
+    conflictRisk: "None (standard macOS)",
+    effort: "Low",
+    file: "SettingsWindow.swift:62-69",
+    notes: "Only works while SettingsWindow is open because installMainMenu() is called lazily there."
+  },
+  {
+    id: "ex-esc-close",
+    action: "Close open Notch / cancel tile drag",
+    current: "⎋ (and ⌘⎋ on drag)",
+    proposed: "⎋ (blur field first, then close; also dismiss peek)",
+    keys: ["esc"],
+    mods: [],
+    scope: "Notch",
+    view: "home",
+    status: "broken",
+    priority: "P0",
+    conflictRisk: "Verified Conflict (bare ⎋ hijacked globally on hover)",
+    effort: "Medium",
+    file: "NotchController.swift:102-120, NotchPanel.swift:268,321",
+    notes: "1) GlobalShortcut registers bare Esc while hovering, stealing Esc from Vim/IDEs. 2) Blocked when model.peek is true. 3) Closes whole Notch instead of blurring focused TextField."
+  },
+  {
+    id: "ex-arrows-nav",
+    action: "Switch Notch sections (Prev / Next)",
+    current: "← / →",
+    proposed: "← / → (only when key) or ⌘[ / ⌘]",
+    keys: ["left", "right"],
+    mods: [],
+    scope: "Notch",
+    view: "home",
+    status: "broken",
+    priority: "P0",
+    conflictRisk: "Verified Conflict (bare ←/→ hijacked globally on hover)",
+    effort: "Medium",
+    file: "NotchController.swift:112-120, NotchKeys.swift:26-28",
+    notes: "GlobalShortcut registers bare Left/Right arrows while open by hover (wantsHoverKeys), breaking arrow keys in Terminal/VS Code if pointer rests near top."
+  },
+  {
+    id: "ex-opt-arrows",
+    action: "Force switch sections on Calendar",
+    current: "⌥← / ⌥→",
+    proposed: "⌥← / ⌥→ (keep)",
+    keys: ["left", "right"],
+    mods: ["opt"],
+    scope: "View",
+    view: "calendar",
+    status: "functional",
+    priority: "P2",
+    conflictRisk: "Low (only when NotchPanel is key)",
+    effort: "None",
+    file: "NotchKeys.swift:27, NotchController.swift:148",
+    notes: "Works when NotchPanel is key; not shown in UI."
+  },
+  {
+    id: "ex-cal-days",
+    action: "Calendar day selection & ±1 / ±7 day navigation",
+    current: "↓ (today) + ←↑↓→",
+    proposed: "↓ + ←↑↓→ + ↩ (open/add) + T (Today)",
+    keys: ["up", "down", "left", "right"],
+    mods: [],
+    scope: "View",
+    view: "calendar",
+    status: "functional",
+    priority: "P2",
+    conflictRisk: "Low (only when NotchPanel is key)",
+    effort: "Low",
+    file: "NotchKeys.swift:29-30,41-52, NotchPanel.swift:333",
+    notes: "Leaves Calendar clears selection. No keyboard way to jump to Today, change month, or open an event."
+  },
+  {
+    id: "ex-enter-submit",
+    action: "Submit task or AI question card",
+    current: "↩",
+    proposed: "↩ (work on hover-opened card too)",
+    keys: ["enter"],
+    mods: [],
+    scope: "View",
+    view: "ai-strip",
+    status: "partial",
+    priority: "P0",
+    conflictRisk: "None",
+    effort: "Low",
+    file: "NotchBody.swift:372, CalendarViews.swift:168, ClaudeViews.swift:507,546",
+    notes: "Works in TextFields. On ClaudeStrip.card, .onAppear { cardFocused = true } fails if opened via hover (non-key panel). Also sendFocused at line 235 is unused."
+  },
+  {
+    id: "ex-cmd-drag",
+    action: "Reorder Home tiles / Multi-select Files (Hybrid)",
+    current: "⌘+Drag / ⌘+Click",
+    proposed: "Keep hybrid + add keyboard Space/Arrows reorder",
+    keys: [],
+    mods: ["cmd"],
+    scope: "View",
+    view: "files",
+    status: "partial",
+    priority: "P2",
+    conflictRisk: "None",
+    effort: "Medium",
+    file: "NotchBody.swift:813, FilesViews.swift:124,183,428",
+    notes: "Requires mouse. Keyboard-only users cannot reorder Home tiles or multi-select shelf files."
+  },
+
+  // MISSING ESSENTIAL & CATNOTCH SPECIFIC
+  {
+    id: "ms-edit-menu",
+    action: "Copy / Paste / Cut / Select All / Undo / Redo in TextFields",
+    current: "None (No Edit menu)",
+    proposed: "⌘C / ⌘V / ⌘X / ⌘A / ⌘Z / ⇧⌘Z",
+    keys: ["c", "v", "x", "a", "z"],
+    mods: ["cmd"],
+    scope: "Notch",
+    view: "desk",
+    status: "broken",
+    priority: "P0",
+    conflictRisk: "None (standard Edit menu)",
+    effort: "Low",
+    file: "SettingsWindow.swift:62-69",
+    notes: "NSApp.mainMenu only has Quit CatNotch. Standard Edit shortcuts in SwiftUI TextFields fail or beep without Edit menu items (verify at runtime)."
+  },
+  {
+    id: "ms-cmd-w",
+    action: "Close Settings window",
+    current: "None (No File menu)",
+    proposed: "⌘W",
+    keys: ["w"],
+    mods: ["cmd"],
+    scope: "Settings",
+    view: "settings",
+    status: "broken",
+    priority: "P0",
+    conflictRisk: "None (standard File menu)",
+    effort: "Low",
+    file: "SettingsWindow.swift:62-69",
+    notes: "SettingsWindow has .closable styleMask, but NSApp.mainMenu lacks File > Close (⌘W)."
+  },
+  {
+    id: "ms-tab",
+    action: "Move keyboard focus forward / backward",
+    current: "None (no focus rings / .onTapGesture)",
+    proposed: "⇥ / ⇧⇥",
+    keys: ["tab"],
+    mods: [],
+    scope: "Notch",
+    view: "home",
+    status: "missing",
+    priority: "P1",
+    conflictRisk: "None",
+    effort: "High",
+    file: "NotchBody.swift:708, CompanionView.swift:140, NotchMotion.swift:212",
+    notes: "9 .onTapGesture views are unfocusable; Buttons lack focus rings. Only 3 TextFields show notchFocusBorder."
+  },
+  {
+    id: "ms-space-enter",
+    action: "Activate focused tile, button, or task",
+    current: "None on .onTapGesture views",
+    proposed: "␣ / ↩",
+    keys: ["space", "enter"],
+    mods: [],
+    scope: "Notch",
+    view: "home",
+    status: "missing",
+    priority: "P1",
+    conflictRisk: "None",
+    effort: "Medium",
+    file: "NotchBody.swift:708, CompanionView.swift:72,140, CalendarViews.swift:418",
+    notes: "Replace .onTapGesture with Button or .focusable() + .onKeyPress(.space / .return)."
+  },
+  {
+    id: "ms-sections",
+    action: "Jump directly to Notch sections (Home..AI)",
+    current: "None",
+    proposed: "⌘1 – ⌘6 (and ⌘0 for Home)",
+    keys: ["1", "2", "3", "4", "5", "6"],
+    mods: ["cmd"],
+    scope: "Notch",
+    view: "home",
+    status: "missing",
+    priority: "P1",
+    conflictRisk: "Low (only when NotchPanel is key)",
+    effort: "Low",
+    file: "NotchController.swift:135-149, NotchLook.swift:63",
+    notes: "Direct jump to Home (1), Focus (2), Calendar (3), Reminders (4), Files (5), AI Sessions (6)."
+  },
+  {
+    id: "ms-cmd-comma",
+    action: "Open Settings from Notch",
+    current: "None (only global ⌘⌥,)",
+    proposed: "⌘,",
+    keys: [","],
+    mods: ["cmd"],
+    scope: "Notch",
+    view: "home",
+    status: "missing",
+    priority: "P1",
+    conflictRisk: "None (standard macOS)",
+    effort: "Low",
+    file: "SettingsWindow.swift:62-69, NotchController.swift:135",
+    notes: "Standard macOS Settings shortcut when CatNotch is active or NotchPanel is key."
+  },
+  {
+    id: "ms-cheatsheet",
+    action: "Show keyboard shortcut cheat sheet",
+    current: "None",
+    proposed: "⌘/",
+    keys: ["/"],
+    mods: ["cmd"],
+    scope: "Notch",
+    view: "home",
+    status: "missing",
+    priority: "P2",
+    conflictRisk: "Low (in-Notch only)",
+    effort: "Medium",
+    file: "NotchBody.swift",
+    notes: "Lightweight overlay inside the open Notch listing contextual shortcuts."
+  },
+  {
+    id: "ms-pin",
+    action: "Pin / unlock open Notch",
+    current: "None (click lock icon only)",
+    proposed: "⌘L",
+    keys: ["l"],
+    mods: ["cmd"],
+    scope: "Notch",
+    view: "home",
+    status: "missing",
+    priority: "P2",
+    conflictRisk: "Low (in-Notch only)",
+    effort: "Low",
+    file: "NotchBody.swift:1079-1099",
+    notes: "Toggles model.locked without needing to aim at the 24pt dock lock icon."
+  },
+  {
+    id: "ms-focus-timer",
+    action: "Start / pause & reset Focus timer",
+    current: "None",
+    proposed: "␣ (toggle) / ⌘R (reset)",
+    keys: ["space", "r"],
+    mods: ["cmd"],
+    scope: "View",
+    view: "desk",
+    status: "missing",
+    priority: "P1",
+    conflictRisk: "Low (contextual to Focus & tasks)",
+    effort: "Low",
+    file: "NotchBody.swift:249-263",
+    notes: "Quickly start/pause focus session or reset without mouse."
+  },
+  {
+    id: "ms-task-new",
+    action: "Focus 'What needs doing' task input",
+    current: "None (click field)",
+    proposed: "⌘N",
+    keys: ["n"],
+    mods: ["cmd"],
+    scope: "View",
+    view: "desk",
+    status: "missing",
+    priority: "P1",
+    conflictRisk: "None",
+    effort: "Low",
+    file: "NotchBody.swift:367-370",
+    notes: "Focuses inputFocused on Desk or DayPane."
+  },
+  {
+    id: "ms-delete",
+    action: "Delete selected task or remove selected file",
+    current: "None (hover × button only)",
+    proposed: "⌫ (Delete)",
+    keys: ["backspace"],
+    mods: [],
+    scope: "View",
+    view: "files",
+    status: "missing",
+    priority: "P1",
+    conflictRisk: "None (when item focused, not typing)",
+    effort: "Medium",
+    file: "NotchBody.swift:332, FilesViews.swift:94",
+    notes: "In FileTile, × button only renders on hover (if let onRemove, hovering), completely blocking keyboard/VoiceOver users."
+  },
+  {
+    id: "ms-media",
+    action: "Play/Pause, Next/Prev track & seek",
+    current: "None",
+    proposed: "␣ (Play/Pause), ⌘→ / ⌘← (Next/Prev)",
+    keys: ["space", "left", "right"],
+    mods: ["cmd"],
+    scope: "View",
+    view: "home",
+    status: "missing",
+    priority: "P2",
+    conflictRisk: "None (contextual to NowPlayingCard)",
+    effort: "Low",
+    file: "NotchBody.swift:589-642",
+    notes: "TrackProgress scrubbing (line 562) also lacks keyboard/VoiceOver adjustable action."
+  },
+  {
+    id: "ms-ai-approve",
+    action: "Approve / Deny AI permission request",
+    current: "None",
+    proposed: "⌘↩ (Allow) / ⌘⌫ (Deny) — key Notch only",
+    keys: ["enter", "backspace"],
+    mods: ["cmd"],
+    scope: "View",
+    view: "ai-strip",
+    status: "missing",
+    priority: "P1",
+    conflictRisk: "Safe (requires Notch key + ⌘ modifier to prevent accidental approval)",
+    effort: "Low",
+    file: "ClaudeViews.swift:355-361",
+    notes: "Never bind bare Enter/Space to Allow on permissions to prevent accidental AI tool execution."
+  },
+  {
+    id: "ms-ai-focus-app",
+    action: "Focus terminal/IDE for AI session or request",
+    current: "None",
+    proposed: "⌘O (or ↩ on selected session row)",
+    keys: ["o"],
+    mods: ["cmd"],
+    scope: "View",
+    view: "ai-sessions",
+    status: "missing",
+    priority: "P2",
+    conflictRisk: "None",
+    effort: "Low",
+    file: "ClaudeViews.swift:166, 357",
+    notes: "Jumps directly to the session's terminal, VS Code, Codex, or Antigravity window."
+  },
+  {
+    id: "ms-files-select",
+    action: "Select all / Expand / Quick Look file",
+    current: "None",
+    proposed: "⌘A (Select All), ␣ (Quick Look), ⌘E (Show All)",
+    keys: ["a", "space", "e"],
+    mods: ["cmd"],
+    scope: "View",
+    view: "files",
+    status: "missing",
+    priority: "P2",
+    conflictRisk: "None",
+    effort: "Medium",
+    file: "FilesViews.swift:199-208, 346",
+    notes: "Currently only mouse box-drag, ⌘-click, or header icon clicks work."
+  },
+  {
+    id: "ms-cal-month",
+    action: "Previous / Next month & Jump to Today",
+    current: "None",
+    proposed: "⌘← / ⌘→ (Month), T (Today)",
+    keys: ["left", "right", "t"],
+    mods: ["cmd"],
+    scope: "View",
+    view: "calendar",
+    status: "missing",
+    priority: "P3",
+    conflictRisk: "None",
+    effort: "Low",
+    file: "CalendarViews.swift:199-233",
+    notes: "Optional power-user navigation for MonthGrid."
+  },
+  {
+    id: "ms-search",
+    action: "Search / Filter tasks, reminders, or sessions",
+    current: "None (no search UI exists)",
+    proposed: "⌘F (if search bar added later)",
+    keys: ["f"],
+    mods: ["cmd"],
+    scope: "View",
+    view: "desk",
+    status: "missing",
+    priority: "P3",
+    conflictRisk: "None",
+    effort: "High",
+    file: "NotchBody.swift, ClaudeViews.swift",
+    notes: "No search UI currently exists in CatNotch; recommended only if list sizes grow."
+  }
+];
+
+// A. Render Dashboard Metrics
+function renderDashboard() {
+  const totalExisting = AUDIT_ITEMS.filter(i => i.status === "functional" || i.status === "partial" || (i.id.startsWith("ex-"))).length;
+  const brokenOrConflict = AUDIT_ITEMS.filter(i => i.status === "broken").length;
+  const missingEssential = AUDIT_ITEMS.filter(i => i.status === "missing" && (i.priority === "P0" || i.priority === "P1")).length;
+  const conflictCount = AUDIT_ITEMS.filter(i => i.conflictRisk.toLowerCase().includes("conflict")).length;
+  const functionalCount = AUDIT_ITEMS.filter(i => i.status === "functional").length;
+  const coveragePct = Math.round((functionalCount / AUDIT_ITEMS.length) * 100);
+
+  const cards = [
+    { label: "Existing Shortcuts / Bindings", value: totalExisting, note: "Includes 2 global Carbon hotkeys + 2 hybrid", color: "var(--green)" },
+    { label: "Broken / Conflicting", value: brokenOrConflict, note: "Hover hijack, missing Edit/File menu, peek Esc", color: "var(--red)" },
+    { label: "Missing Essential (P0–P1)", value: missingEssential, note: "Tab focus, Space/Enter, Cmd+1–6, Delete", color: "var(--peach)" },
+    { label: "Verified Conflicts", value: conflictCount, note: "Global bare Esc / ← / → on hover", color: "var(--red)" },
+    { label: "Full Keyboard Coverage", value: coveragePct + "%", note: `${functionalCount} of ${AUDIT_ITEMS.length} audited flows fully working`, color: "var(--blue)" }
+  ];
+
+  document.getElementById("metrics-grid").innerHTML = cards.map(c => `
+    <div class="metric-card">
+      <div class="metric-label">${c.label}</div>
+      <div class="metric-value" style="color:${c.color}">${c.value}</div>
+      <div class="metric-note">${c.note}</div>
+    </div>
+  `).join("");
+
+  const priorities = [
+    { p: "P0", label: "P0 — Broken & Critical", color: "var(--red)" },
+    { p: "P1", label: "P1 — Essential Navigation", color: "var(--peach)" },
+    { p: "P2", label: "P2 — Productivity", color: "var(--blue)" },
+    { p: "P3", label: "P3 — Power-User", color: "var(--mauve)" }
+  ];
+  document.getElementById("priority-bars").innerHTML = priorities.map(pr => {
+    const count = AUDIT_ITEMS.filter(i => i.priority === pr.p).length;
+    const pct = Math.round((count / AUDIT_ITEMS.length) * 100);
+    return `
+      <div class="pbar">
+        <div class="pbar-top"><span>${pr.label}</span><span style="color:${pr.color}">${count} items</span></div>
+        <div class="pbar-track"><div class="pbar-fill" style="width:${pct}%; background:${pr.color}"></div></div>
+      </div>
+    `;
+  }).join("");
+}
+
+// B. Interactive MacBook Keyboard
+const KB_ROWS = [
+  [
+    { id: "esc", label: "⎋", sub: "esc", cls: "fn-row w-15" },
+    { id: "f1", label: "F1", cls: "fn-row" }, { id: "f2", label: "F2", cls: "fn-row" },
+    { id: "f3", label: "F3", cls: "fn-row" }, { id: "f4", label: "F4", cls: "fn-row" },
+    { id: "f5", label: "F5", cls: "fn-row" }, { id: "f6", label: "F6", cls: "fn-row" },
+    { id: "f7", label: "F7", cls: "fn-row" }, { id: "f8", label: "F8", cls: "fn-row" },
+    { id: "f9", label: "F9", cls: "fn-row" }, { id: "f10", label: "F10", cls: "fn-row" },
+    { id: "f11", label: "F11", cls: "fn-row" }, { id: "f12", label: "F12", cls: "fn-row" }
+  ],
+  [
+    { id: "`", label: "`" }, { id: "1", label: "1" }, { id: "2", label: "2" }, { id: "3", label: "3" },
+    { id: "4", label: "4" }, { id: "5", label: "5" }, { id: "6", label: "6" }, { id: "7", label: "7" },
+    { id: "8", label: "8" }, { id: "9", label: "9" }, { id: "0", label: "0" }, { id: "-", label: "-" },
+    { id: "=", label: "=" }, { id: "backspace", label: "⌫", sub: "delete", cls: "w-15" }
+  ],
+  [
+    { id: "tab", label: "⇥", sub: "tab", cls: "w-15" },
+    { id: "q", label: "Q" }, { id: "w", label: "W" }, { id: "e", label: "E" }, { id: "r", label: "R" },
+    { id: "t", label: "T" }, { id: "y", label: "Y" }, { id: "u", label: "U" }, { id: "i", label: "I" },
+    { id: "o", label: "O" }, { id: "p", label: "P" }, { id: "[", label: "[" }, { id: "]", label: "]" },
+    { id: "\\", label: "\\" }
+  ],
+  [
+    { id: "caps", label: "⇪", cls: "w-175" },
+    { id: "a", label: "A" }, { id: "s", label: "S" }, { id: "d", label: "D" }, { id: "f", label: "F" },
+    { id: "g", label: "G" }, { id: "h", label: "H" }, { id: "j", label: "J" }, { id: "k", label: "K" },
+    { id: "l", label: "L" }, { id: ";", label: ";" }, { id: "'", label: "'" },
+    { id: "enter", label: "↩", sub: "return", cls: "w-175" }
+  ],
+  [
+    { id: "shift-l", label: "⇧", sub: "shift", cls: "w-225", mod: "shift" },
+    { id: "z", label: "Z" }, { id: "x", label: "X" }, { id: "c", label: "C" }, { id: "v", label: "V" },
+    { id: "b", label: "B" }, { id: "n", label: "N" }, { id: "m", label: "M" }, { id: ",", label: "," },
+    { id: ".", label: "." }, { id: "/", label: "/" },
+    { id: "shift-r", label: "⇧", sub: "shift", cls: "w-225", mod: "shift" }
+  ],
+  [
+    { id: "fn", label: "fn" },
+    { id: "ctrl-l", label: "⌃", sub: "control", mod: "ctrl" },
+    { id: "opt-l", label: "⌥", sub: "option", mod: "opt" },
+    { id: "cmd-l", label: "⌘", sub: "command", cls: "w-125", mod: "cmd" },
+    { id: "space", label: "␣", sub: "space", cls: "w-5" },
+    { id: "cmd-r", label: "⌘", sub: "command", cls: "w-125", mod: "cmd" },
+    { id: "opt-r", label: "⌥", sub: "option", mod: "opt" },
+    { id: "arrows", isArrowCluster: true }
+  ]
+];
+
+const VIEWS_FILTER = [
+  { id: "all", label: "All Views" },
+  { id: "global", label: "Global" },
+  { id: "home", label: "Home" },
+  { id: "desk", label: "Focus & Tasks" },
+  { id: "calendar", label: "Calendar" },
+  { id: "files", label: "Files" },
+  { id: "ai-strip", label: "AI Strip" },
+  { id: "ai-sessions", label: "AI Sessions" },
+  { id: "settings", label: "Settings" }
+];
+
+let kbState = { view: "all", scope: "all", mods: new Set(), selectedKey: null };
+
+function matchesFilters(item) {
+  if (kbState.view !== "all" && item.view !== kbState.view) return false;
+  if (kbState.scope === "global" && item.scope !== "Global") return false;
+  if (kbState.scope === "contextual" && item.scope === "Global") return false;
+  if (kbState.mods.size > 0) {
+    for (const m of kbState.mods) {
+      if (!item.mods.includes(m)) return false;
+    }
+  }
+  return true;
+}
+
+function keyStatus(keyId) {
+  const hits = AUDIT_ITEMS.filter(i => i.keys.includes(keyId) && matchesFilters(i));
+  if (hits.length === 0) return { cls: "st-grey", hits };
+  if (hits.some(i => i.status === "broken")) return { cls: "st-red", hits };
+  if (hits.some(i => i.status === "missing" && (i.priority === "P0" || i.priority === "P1"))) return { cls: "st-orange", hits };
+  if (hits.some(i => i.status === "functional" || i.status === "partial")) return { cls: "st-green", hits };
+  return { cls: "st-blue", hits };
+}
+
+function renderKeyboard() {
+  const grid = document.getElementById("kb-grid");
+  grid.innerHTML = KB_ROWS.map(row => `
+    <div class="kb-row">
+      ${row.map(k => {
+        if (k.isArrowCluster) {
+          const dirs = [
+            { id: "up", label: "↑", cls: "arrow-up" },
+            { id: "left", label: "←", cls: "arrow-left" },
+            { id: "down", label: "↓", cls: "arrow-down" },
+            { id: "right", label: "→", cls: "arrow-right" }
+          ];
+          return `<div class="arrow-cluster">${dirs.map(d => {
+            const st = keyStatus(d.id);
+            const sel = kbState.selectedKey === d.id ? "selected" : "";
+            return `<button class="key ${d.cls} ${st.cls} ${sel}" data-key="${d.id}" title="${st.hits.map(h => h.action).join(' | ') || 'Unassigned'}">${d.label}</button>`;
+          }).join("")}</div>`;
+        }
+        const st = keyStatus(k.id);
+        const modLit = k.mod && kbState.mods.has(k.mod) ? "mod-lit" : "";
+        const sel = kbState.selectedKey === k.id ? "selected" : "";
+        return `<button class="key ${k.cls || ""} ${st.cls} ${modLit} ${sel}" data-key="${k.id}" data-mod-key="${k.mod || ""}" title="${st.hits.map(h => h.action).join(' | ') || 'Unassigned'}">
+          <span>${k.label}</span>${k.sub ? `<span class="sub">${k.sub}</span>` : ""}
+        </button>`;
+      }).join("")}
+    </div>
+  `).join("");
+
+  grid.querySelectorAll(".key").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const modKey = btn.getAttribute("data-mod-key");
+      if (modKey) {
+        if (kbState.mods.has(modKey)) kbState.mods.delete(modKey); else kbState.mods.add(modKey);
+        syncModButtons();
+        renderKeyboard();
+        return;
+      }
+      kbState.selectedKey = btn.getAttribute("data-key");
+      renderKeyboard();
+      renderKeyInspector();
+    });
+  });
+}
+
+function renderKeyInspector() {
+  const el = document.getElementById("key-inspector");
+  if (!kbState.selectedKey) return;
+  const st = keyStatus(kbState.selectedKey);
+  if (st.hits.length === 0) {
+    el.innerHTML = `<div><strong>Key:</strong> <kbd>${kbState.selectedKey.toUpperCase()}</kbd> — <span style="color:var(--subtext0)">Unassigned under current filters.</span></div>`;
+    return;
+  }
+  el.innerHTML = `
+    <div style="display:flex; align-items:center; gap:8px;">
+      <strong>Key Inspector:</strong> <kbd>${kbState.selectedKey.toUpperCase()}</kbd>
+      <span style="font-size:12px; color:var(--subtext0)">(${st.hits.length} matching item${st.hits.length > 1 ? "s" : ""})</span>
+    </div>
+    <div class="inspector-list">
+      ${st.hits.map(h => `
+        <div class="inspector-card">
+          <div style="display:flex; justify-content:space-between; gap:8px;">
+            <strong>${h.action}</strong>
+            <span class="status-pill st-${h.status}">${h.status.toUpperCase()} · ${h.priority}</span>
+          </div>
+          <div style="font-size:12px; color:var(--subtext1);">Current: <code>${h.current}</code> → Proposed: <code>${h.proposed}</code></div>
+          <div style="font-size:11.5px; color:var(--subtext0);">${h.notes}</div>
+          <div style="font-size:11px; color:var(--overlay0);">Source: <code>${h.file}</code></div>
+        </div>
+      `).join("")}
+    </div>
+  `;
+}
+
+function syncModButtons() {
+  document.querySelectorAll(".mod-btn[data-mod]").forEach(b => {
+    b.classList.toggle("active", kbState.mods.has(b.getAttribute("data-mod")));
+  });
+}
+
+// Init Keyboard Controls
+document.getElementById("kb-view-filter").innerHTML = VIEWS_FILTER.map((v, i) =>
+  `<button class="seg-btn ${i === 0 ? "active" : ""}" data-view="${v.id}">${v.label}</button>`
+).join("");
+document.getElementById("kb-view-filter").addEventListener("click", e => {
+  const btn = e.target.closest(".seg-btn");
+  if (!btn) return;
+  document.querySelectorAll("#kb-view-filter .seg-btn").forEach(b => b.classList.remove("active"));
+  btn.classList.add("active");
+  kbState.view = btn.getAttribute("data-view");
+  renderKeyboard();
+  renderKeyInspector();
+});
+document.getElementById("kb-scope-filter").addEventListener("click", e => {
+  const btn = e.target.closest(".seg-btn");
+  if (!btn) return;
+  document.querySelectorAll("#kb-scope-filter .seg-btn").forEach(b => b.classList.remove("active"));
+  btn.classList.add("active");
+  kbState.scope = btn.getAttribute("data-scope");
+  renderKeyboard();
+  renderKeyInspector();
+});
+document.querySelectorAll(".mod-btn[data-mod]").forEach(btn => {
+  btn.addEventListener("click", () => {
+    const m = btn.getAttribute("data-mod");
+    if (kbState.mods.has(m)) kbState.mods.delete(m); else kbState.mods.add(m);
+    syncModButtons();
+    renderKeyboard();
+    renderKeyInspector();
+  });
+});
+document.getElementById("mod-clear").addEventListener("click", () => {
+  kbState.mods.clear();
+  syncModButtons();
+  renderKeyboard();
+  renderKeyInspector();
+});
+
+// C. View-by-View Visual Audit
+const VIEW_AUDITS = [
+  {
+    title: "1. Home & Dock (ViewSwitcher)",
+    file: "NotchBody.swift:747-957, 1040-1139",
+    currentMock: `
+      <div class="mock-tile-row">
+        <div class="mock-tile mouse-only"><strong>CompanionTile</strong><br>Tap to unfold day<span class="hint-chip missing">.onTapGesture only</span></div>
+        <div class="mock-tile mouse-only"><strong>TasksTile</strong><br>Tap tile → Desk<span class="hint-chip missing">.onTapGesture only</span></div>
+        <div class="mock-tile"><strong>NowPlayingCard</strong><br>⏮ ⏯ ⏭ + Scrub<span class="hint-chip missing">No media keys / scrub</span></div>
+      </div>
+      <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:4px;">
+        <span class="hint-chip broken">Hover: ←/→/⎋ hijacked globally</span>
+        <span class="hint-chip current">Key: ←/→ switch dock</span>
+      </div>`,
+    proposedMock: `
+      <div class="mock-tile-row">
+        <div class="mock-tile focus-proposed"><strong>CompanionTile</strong><br>Button + Focus Ring<span class="hint-chip proposed">␣ / ↩ Toggle day</span></div>
+        <div class="mock-tile"><strong>TasksTile</strong><br>Button + Focus Ring<span class="hint-chip proposed">⌘2 Jump to Desk</span></div>
+        <div class="mock-tile"><strong>NowPlayingCard</strong><br>⏮ ⏯ ⏭<span class="hint-chip proposed">␣ Play · ⌘←/→ Track</span></div>
+      </div>
+      <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:4px;">
+        <span class="hint-chip proposed">⌘1–6 Direct section</span>
+        <span class="hint-chip proposed">⌘L Lock · ⌘/ Cheat Sheet</span>
+      </div>`,
+    notes: [
+      "CompanionTile, CompanionCat, CompanionPhoto, TasksTile, and NextEventCard all use .onTapGesture — invisible to Tab and VoiceOver.",
+      "Home tile reordering requires ⌘+Drag (NotchBody.swift:813); no keyboard alternative."
+    ]
+  },
+  {
+    title: "2. Focus & Tasks",
+    file: "NotchBody.swift:222-451",
+    currentMock: `
+      <div class="mock-tile-row">
+        <div class="mock-tile"><strong>FocusTile</strong><br>Start / Reset<span class="hint-chip missing">Mouse click only</span></div>
+        <div class="mock-tile"><strong>TasksList</strong><br>TextField + Rows<span class="hint-chip current">↩ Submits draft</span><span class="hint-chip broken">⌘C/V/A broken (no Edit menu)</span></div>
+      </div>`,
+    proposedMock: `
+      <div class="mock-tile-row">
+        <div class="mock-tile focus-proposed"><strong>FocusTile</strong><br>Start / Reset<span class="hint-chip proposed">␣ Start/Pause · ⌘R Reset</span></div>
+        <div class="mock-tile"><strong>TasksList</strong><br>TextField + Rows<span class="hint-chip proposed">⌘N Input · ↑↓ Row · ␣ Toggle · ⌫ Del</span></div>
+      </div>`,
+    notes: [
+      "TasksList TextField has .notchFocusBorder, but lacks Edit menu support for ⌘C/⌘V/⌘A/⌘Z.",
+      "Task rows cannot be navigated, toggled, or deleted with ↑/↓/Space/Delete."
+    ]
+  },
+  {
+    title: "3. Calendar & Reminders",
+    file: "CalendarViews.swift:54-392, NotchKeys.swift",
+    currentMock: `
+      <div class="mock-tile-row">
+        <div class="mock-tile"><strong>MonthGrid</strong><br>7×6 Days<span class="hint-chip current">↓ Today · ←↑↓→ Move</span><span class="hint-chip missing">No Month/Today keys</span></div>
+        <div class="mock-tile"><strong>DayPane / Reminders</strong><br>Events + Tasks<span class="hint-chip missing">No row focus / Join key</span></div>
+      </div>`,
+    proposedMock: `
+      <div class="mock-tile-row">
+        <div class="mock-tile focus-proposed"><strong>MonthGrid</strong><br>7×6 Days<span class="hint-chip proposed">T Today · ⌘←/→ Month</span></div>
+        <div class="mock-tile"><strong>DayPane / Reminders</strong><br>Events + Tasks<span class="hint-chip proposed">⇥ Row · ↩ Open/Join</span></div>
+      </div>`,
+    notes: [
+      "Calendar day grid has the best existing keyboard support (Spec 0031), but Today button and Prev/Next month chevrons are mouse-only.",
+      "RemindersPage has no keyboard row navigation or activation."
+    ]
+  },
+  {
+    title: "4. Files & Screenshots",
+    file: "FilesViews.swift:73-527",
+    currentMock: `
+      <div class="mock-tile-row">
+        <div class="mock-tile mouse-only"><strong>ShelfWell</strong><br>FileTile × N<span class="hint-chip missing">× only renders on hover</span></div>
+        <div class="mock-tile mouse-only"><strong>ScreenshotsCard</strong><br>⌘-Click / Box Drag<span class="hint-chip missing">No ⌘A / ⌫ / Quick Look</span></div>
+      </div>`,
+    proposedMock: `
+      <div class="mock-tile-row">
+        <div class="mock-tile focus-proposed"><strong>ShelfWell</strong><br>Focusable Tiles<span class="hint-chip proposed">␣ Quick Look · ↩ Open · ⌫ Remove</span></div>
+        <div class="mock-tile"><strong>ScreenshotsCard</strong><br>Grid / Row<span class="hint-chip proposed">⌘A Select All · ⌘E Show All</span></div>
+      </div>`,
+    notes: [
+      "Critical VoiceOver/Keyboard gap: FileTile remove button is gated by `if let onRemove, hovering` (line 94), making it unreachable without a mouse.",
+      "FileTile uses .onTapGesture instead of Button."
+    ]
+  },
+  {
+    title: "5. AI Sessions & Request Strip",
+    file: "ClaudeViews.swift:59-555",
+    currentMock: `
+      <div class="mock-tile-row">
+        <div class="mock-tile"><strong>Permission Strip</strong><br>Terminal · Deny · Allow<span class="hint-chip broken">⎋ blocked on peek</span><span class="hint-chip missing">No Allow/Deny keys</span></div>
+        <div class="mock-tile"><strong>Question Card</strong><br>Options + TextField<span class="hint-chip partial">↩ Next/Send (key only)</span></div>
+      </div>`,
+    proposedMock: `
+      <div class="mock-tile-row">
+        <div class="mock-tile focus-proposed"><strong>Permission Strip</strong><br>Terminal · Deny · Allow<span class="hint-chip proposed">⌘↩ Allow · ⌘⌫ Deny · ⌘O Focus</span></div>
+        <div class="mock-tile"><strong>Question Card</strong><br>Options + TextField<span class="hint-chip proposed">1–4 Pick · ↩ Send · ⎋ Fold</span></div>
+      </div>`,
+    notes: [
+      "Esc does not dismiss peeking requests (NotchPanel.swift:321).",
+      "sendFocused (@FocusState, line 235) is attached at line 532 but never used.",
+      "Safe approval design: require ⌘ modifier (⌘↩ / ⌘⌫) and key panel so accidental typing never approves a tool."
+    ]
+  },
+  {
+    title: "6. Settings Window & Main Menu",
+    file: "SettingsWindow.swift:45-225",
+    currentMock: `
+      <div class="mock-tile-row">
+        <div class="mock-tile"><strong>NSApp.mainMenu</strong><br>Only "Quit CatNotch"<span class="hint-chip broken">No ⌘W · No Edit menu</span></div>
+        <div class="mock-tile"><strong>Swatch / Character</strong><br>Custom Buttons<span class="hint-chip missing">No custom focus rings</span></div>
+      </div>`,
+    proposedMock: `
+      <div class="mock-tile-row">
+        <div class="mock-tile focus-proposed"><strong>NSApp.mainMenu</strong><br>App + File + Edit<span class="hint-chip proposed">⌘W Close · ⌘C/V/A/Z</span></div>
+        <div class="mock-tile"><strong>Shortcuts Section</strong><br>Global Hotkey Recorder<span class="hint-chip proposed">Rebind ⌘⌥. / ⌘⌥,</span></div>
+      </div>`,
+    notes: [
+      "Standard SwiftUI Form controls work with Tab, but SwatchButton and CharacterPickerButton lack visible focus rings.",
+      "Adding standard File (⌘W) and Edit (⌘X/C/V/A/Z) menus fixes both Settings and Notch TextFields."
+    ]
+  }
+];
+
+let currentViewMode = "current";
+function renderViews() {
+  document.getElementById("view-grid").innerHTML = VIEW_AUDITS.map(v => `
+    <div class="view-card">
+      <div class="view-card-head">
+        <h3>${v.title}</h3>
+        <code>${v.file}</code>
+      </div>
+      <div class="notch-mock">
+        ${currentViewMode === "current" ? v.currentMock : v.proposedMock}
+      </div>
+      <ul class="annotation-list">
+        ${v.notes.map(n => `<li>${n}</li>`).join("")}
+      </ul>
+    </div>
+  `).join("");
+}
+document.getElementById("view-mode-toggle").addEventListener("click", e => {
+  const btn = e.target.closest(".seg-btn");
+  if (!btn) return;
+  document.querySelectorAll("#view-mode-toggle .seg-btn").forEach(b => b.classList.remove("active"));
+  btn.classList.add("active");
+  currentViewMode = btn.getAttribute("data-mode");
+  renderViews();
+});
+
+// D. Shortcut Comparison Table
+function formatKeycaps(str) {
+  if (!str || str.startsWith("None")) return `<span style="color:var(--overlay0)">${str}</span>`;
+  return `<span class="kbd-combo">${str.split(" ").map(tok =>
+    ["⌘","⌥","⌃","⇧","⎋","↩","⇥","⌫","␣","←","→","↑","↓"].some(s => tok.includes(s)) && tok.length <= 6
+      ? `<kbd>${tok}</kbd>` : tok
+  ).join(" ")}</span>`;
+}
+
+function renderTable() {
+  const q = document.getElementById("tbl-search").value.toLowerCase();
+  const pr = document.getElementById("tbl-priority").value;
+  const st = document.getElementById("tbl-status").value;
+  const sc = document.getElementById("tbl-scope").value;
+
+  const filtered = AUDIT_ITEMS.filter(i => {
+    if (pr !== "all" && i.priority !== pr) return false;
+    if (st !== "all" && i.status !== st) return false;
+    if (sc !== "all" && i.scope !== sc) return false;
+    if (q && !(i.action + " " + i.current + " " + i.proposed + " " + i.file + " " + i.notes).toLowerCase().includes(q)) return false;
+    return true;
+  });
+
+  document.getElementById("table-count").textContent = `Showing ${filtered.length} of ${AUDIT_ITEMS.length} items`;
+  document.getElementById("tbl-body").innerHTML = filtered.map(i => `
+    <tr>
+      <td><strong>${i.action}</strong><div style="font-size:11px; color:var(--overlay0); margin-top:2px;"><code>${i.file}</code></div></td>
+      <td>${formatKeycaps(i.current)}</td>
+      <td>${formatKeycaps(i.proposed)}</td>
+      <td>${i.scope}</td>
+      <td><span class="status-pill st-${i.status}">${i.status}</span></td>
+      <td><strong>${i.priority}</strong></td>
+      <td style="font-size:12px; color:var(--subtext1);">${i.conflictRisk}</td>
+      <td style="white-space:nowrap;">${i.effort}</td>
+    </tr>
+  `).join("");
+}
+["tbl-search", "tbl-priority", "tbl-status", "tbl-scope"].forEach(id => {
+  document.getElementById(id).addEventListener("input", renderTable);
+  document.getElementById(id).addEventListener("change", renderTable);
+});
+
+// E. Interactive Keyboard Navigation Demo
+const DEMO_PAGES = [
+  { id: "home", label: "Home", key: "1", items: [
+    { title: "Companion", desc: "Day wave: Folded", action: "Toggled Day wave" },
+    { title: "Tasks Tile", desc: "2 open tasks", action: "Jumped to Focus & Tasks" },
+    { title: "Now Playing", desc: "Lofi Beats · Paused", action: "Toggled Play/Pause" },
+    { title: "AI Usage", desc: "Claude 5h: 34% used", action: "Refreshed AI usage" }
+  ]},
+  { id: "desk", label: "Focus & Tasks", key: "2", items: [
+    { title: "Focus Timer", desc: "25:00 · Idle", action: "Started / Paused Focus Timer" },
+    { title: "Reset Timer", desc: "Reset to 25:00", action: "Reset Focus Timer" },
+    { title: "Task: Audit keys", desc: "[ ] Open", action: "Toggled task completion" },
+    { title: "Task: Write report", desc: "[✓] Done", action: "Toggled task completion" }
+  ]},
+  { id: "calendar", label: "Calendar", key: "3", items: [
+    { title: "Today (Dec 16)", desc: "2 events", action: "Selected Today" },
+    { title: "Design Sync", desc: "10:00 – 10:30 · Join", action: "Joined meeting link" },
+    { title: "Prev / Next Month", desc: "December 2026", action: "Switched month" }
+  ]},
+  { id: "reminders", label: "Reminders", key: "4", items: [
+    { title: "Ship v2.1 notes", desc: "Today, 5:00 PM", action: "Opened in Reminders.app" },
+    { title: "Review PR #42", desc: "Tomorrow", action: "Opened in Reminders.app" }
+  ]},
+  { id: "files", label: "Files", key: "5", items: [
+    { title: "architecture.pdf", desc: "Shelf · 1.2 MB", action: "Quick Look previewed architecture.pdf" },
+    { title: "Screenshot 21.04", desc: "Screenshots · PNG", action: "Quick Look previewed Screenshot" }
+  ]},
+  { id: "claude", label: "AI Sessions", key: "6", items: [
+    { title: "catNotch (Claude)", desc: "Needs input · Allow Bash?", action: "Approved once (⌘↩)" },
+    { title: "website (Codex)", desc: "Working · Editing index", action: "Focused Codex window" }
+  ]}
+];
+
+let demo = { open: true, pageIdx: 0, focusIdx: 0, cheatsheet: false };
+
+function logDemo(msg) {
+  const log = document.getElementById("sim-log");
+  const time = new Date().toLocaleTimeString([], { hour12: false, hour: "2-digit", minute: "2-digit", second: "2-digit" });
+  log.innerHTML = `<div>[${time}] ${msg}</div>` + log.innerHTML;
+}
+
+function renderDemo() {
+  const notch = document.getElementById("sim-notch");
+  const dock = document.getElementById("sim-dock");
+  notch.classList.toggle("closed", !demo.open);
+
+  if (!demo.open) {
+    notch.innerHTML = `<div style="display:flex; justify-content:space-between; align-items:center; font-size:11px; color:var(--subtext1);">
+      <span>🐾 25:00</span><span>9:05 PM</span>
+    </div>`;
+    dock.style.display = "none";
+    return;
+  }
+
+  dock.style.display = "inline-flex";
+  dock.innerHTML = DEMO_PAGES.map((p, idx) => `
+    <button class="sim-dock-btn ${idx === demo.pageIdx ? "active" : ""}" onclick="demoSwitch(${idx})">
+      <span>${p.label}</span><span style="opacity:0.55; font-size:10px;">⌘${p.key}</span>
+    </button>
+  `).join("");
+
+  if (demo.cheatsheet) {
+    notch.innerHTML = `
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+        <strong style="color:var(--mauve);">Keyboard Shortcuts Cheat Sheet (⌘/)</strong>
+        <span style="font-size:11px; color:var(--subtext0);">Press ⎋ or ⌘/ to close</span>
+      </div>
+      <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(210px, 1fr)); gap:8px; font-size:12px;">
+        <div><kbd>⌘</kbd><kbd>⌥</kbd><kbd>.</kbd> Toggle Notch</div>
+        <div><kbd>⌘</kbd><kbd>1</kbd>–<kbd>6</kbd> Jump to Section</div>
+        <div><kbd>←</kbd> <kbd>→</kbd> Previous / Next Section</div>
+        <div><kbd>⇥</kbd> / <kbd>⇧</kbd><kbd>⇥</kbd> Move Focus</div>
+        <div><kbd>␣</kbd> / <kbd>↩</kbd> Activate Item</div>
+        <div><kbd>⎋</kbd> Dismiss / Close</div>
+      </div>`;
+    return;
+  }
+
+  const page = DEMO_PAGES[demo.pageIdx];
+  notch.innerHTML = `
+    <div style="display:flex; justify-content:space-between; align-items:center;">
+      <strong style="font-size:13px; color:var(--mauve);">${page.label}</strong>
+      <span style="font-size:11px; color:var(--subtext0);">Focus: Item ${demo.focusIdx + 1} of ${page.items.length}</span>
+    </div>
+    <div class="sim-items">
+      ${page.items.map((it, idx) => `
+        <div class="sim-item ${idx === demo.focusIdx ? "focused" : ""}" onclick="demoActivate(${idx})">
+          <div style="font-weight:600; font-size:12.5px;">${it.title}</div>
+          <div style="font-size:11px; color:var(--subtext0); margin-top:3px;">${it.desc}</div>
+        </div>
+      `).join("")}
+    </div>`;
+}
+
+function demoSwitch(idx) {
+  demo.pageIdx = idx;
+  demo.focusIdx = 0;
+  demo.cheatsheet = false;
+  logDemo(`Switched to <strong>${DEMO_PAGES[idx].label}</strong>`);
+  renderDemo();
+}
+
+function demoActivate(idx) {
+  demo.focusIdx = idx;
+  const item = DEMO_PAGES[demo.pageIdx].items[idx];
+  logDemo(`Activated <strong>${item.title}</strong> → ${item.action}`);
+  renderDemo();
+}
+
+document.getElementById("demo-toggle-btn").addEventListener("click", () => {
+  demo.open = !demo.open;
+  logDemo(demo.open ? "Opened simulated Notch" : "Closed simulated Notch");
+  renderDemo();
+});
+
+document.getElementById("demo-stage").addEventListener("keydown", e => {
+  const key = e.key;
+  if (e.metaKey && e.altKey && key === ".") {
+    e.preventDefault();
+    demo.open = !demo.open;
+    logDemo(`Pressed ⌘⌥. → ${demo.open ? "Opened" : "Closed"} Notch`);
+    renderDemo();
+    return;
+  }
+  if (!demo.open) return;
+
+  if (e.metaKey && key === "/") {
+    e.preventDefault();
+    demo.cheatsheet = !demo.cheatsheet;
+    logDemo("Toggled ⌘/ Cheat Sheet");
+    renderDemo();
+    return;
+  }
+  if (key === "Escape") {
+    e.preventDefault();
+    if (demo.cheatsheet) { demo.cheatsheet = false; logDemo("Esc → Closed Cheat Sheet"); }
+    else { demo.open = false; logDemo("Esc → Dismissed Notch"); }
+    renderDemo();
+    return;
+  }
+  if (e.metaKey && ["1","2","3","4","5","6"].includes(key)) {
+    e.preventDefault();
+    demoSwitch(Number(key) - 1);
+    return;
+  }
+  if (key === "ArrowRight") {
+    e.preventDefault();
+    demoSwitch(Math.min(DEMO_PAGES.length - 1, demo.pageIdx + 1));
+    return;
+  }
+  if (key === "ArrowLeft") {
+    e.preventDefault();
+    demoSwitch(Math.max(0, demo.pageIdx - 1));
+    return;
+  }
+  const len = DEMO_PAGES[demo.pageIdx].items.length;
+  if (key === "Tab" || key === "ArrowDown") {
+    e.preventDefault();
+    demo.focusIdx = e.shiftKey ? (demo.focusIdx - 1 + len) % len : (demo.focusIdx + 1) % len;
+    logDemo(`Focus → ${DEMO_PAGES[demo.pageIdx].items[demo.focusIdx].title}`);
+    renderDemo();
+    return;
+  }
+  if (key === "ArrowUp") {
+    e.preventDefault();
+    demo.focusIdx = (demo.focusIdx - 1 + len) % len;
+    logDemo(`Focus → ${DEMO_PAGES[demo.pageIdx].items[demo.focusIdx].title}`);
+    renderDemo();
+    return;
+  }
+  if (key === " " || key === "Enter") {
+    e.preventDefault();
+    demoActivate(demo.focusIdx);
+  }
+});
+
+// F. Conflict Map
+const CONFLICTS = [
+  {
+    type: "verified",
+    combo: "Bare ⎋, ←, → (Global on hover)",
+    affected: "Vim/Neovim, VS Code, Terminal, Finder, macOS Dialogs",
+    detail: "Verified in NotchController.swift:115-119. GlobalShortcut registers unmodified Esc/Left/Right whenever pointer hovers open Notch, stealing keys from the frontmost app.",
+    fix: "Remove global unmodified hotkeys; only handle arrows/Esc when NotchPanel is key (or via explicit ⌘⌥. toggle)."
+  },
+  {
+    type: "verified",
+    combo: "⌘C / ⌘V / ⌘A / ⌘Z / ⌘W",
+    affected: "CatNotch TextFields & SettingsWindow",
+    detail: "Verified in SettingsWindow.swift:62-69. installMainMenu() only adds Quit CatNotch (⌘Q), omitting standard Edit and File > Close menus.",
+    fix: "Add standard Edit and File > Close (⌘W) items to NSApp.mainMenu."
+  },
+  {
+    type: "potential",
+    combo: "⌘⌥. and ⌘⌥, (Global Carbon)",
+    affected: "Third-party launchers, IDE extensions, or custom macOS shortcuts",
+    detail: "AppDelegate.swift:42-43 hardcodes both. GlobalShortcut.swift:34 logs a warning and silently fails if another app registered them first.",
+    fix: "Keep defaults (minimal conflict with macOS/Xcode/VS Code), but expose rebinding + conflict status in Settings."
+  },
+  {
+    type: "potential",
+    combo: "⌘N / ⌘R / ⌘L / ⌘1–6",
+    affected: "Terminal, VS Code, Finder, Chrome, Claude Code",
+    detail: "If registered globally, these would collide with New Window, Reload, Location Bar, and Tab switching in every app.",
+    fix: "Scope strictly to NotchController.keyDown when NotchPanel.isKeyWindow == true (contextual, zero global impact)."
+  },
+  {
+    type: "safe",
+    combo: "⌘↩ (Allow) / ⌘⌫ (Deny) on AI Strip",
+    affected: "Claude Code, Codex, Antigravity",
+    detail: "Unmodified Enter/Space could accidentally approve destructive shell commands if focus lands on Allow.",
+    fix: "Require ⌘ modifier + key NotchPanel so AI approvals are always intentional."
+  }
+];
+
+function renderConflicts() {
+  document.getElementById("conflict-grid").innerHTML = CONFLICTS.map(c => `
+    <div class="conflict-card ${c.type}">
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+        <strong>${c.combo}</strong>
+        <span class="badge ${c.type === "verified" ? "red" : c.type === "potential" ? "orange" : "green"}">
+          ${c.type === "verified" ? "Verified" : c.type === "potential" ? "Potential" : "Safe Design"}
+        </span>
+      </div>
+      <div style="font-size:12px; color:var(--subtext1);"><strong>Affected:</strong> ${c.affected}</div>
+      <div style="font-size:12px; color:var(--subtext0);">${c.detail}</div>
+      <div style="font-size:12px; color:var(--green);"><strong>Safer Alternative:</strong> ${c.fix}</div>
+    </div>
+  `).join("");
+}
+
+// G. Settings Recorder Mock
+function toggleRecord(btn) {
+  const isRec = btn.classList.toggle("recording");
+  btn.textContent = isRec ? "Press shortcut…" : (btn.id === "rec-toggle" ? "⌘ ⌥ ." : "⌘ ⌥ ,");
+}
+function resetMockShortcuts() {
+  const t = document.getElementById("rec-toggle");
+  const s = document.getElementById("rec-settings");
+  t.classList.remove("recording"); s.classList.remove("recording");
+  t.textContent = "⌘ ⌥ ."; s.textContent = "⌘ ⌥ ,";
+}
+
+// H. Implementation Roadmap
+const ROADMAP = [
+  {
+    phase: "Phase 1 · Essential Fixes (P0)",
+    effort: "1–2 days",
+    deps: "None",
+    files: "NotchController.swift, NotchPanel.swift, SettingsWindow.swift, ClaudeViews.swift",
+    items: [
+      "Remove global unmodified Esc/Left/Right hover hijacking (syncHoverKeys); handle Esc on peek/banner too.",
+      "Add standard File (⌘W) and Edit (⌘X/C/V/A/Z/⇧Z) menus to NSApp.mainMenu.",
+      "Make Esc blur a focused TextField before closing the Notch; fix ClaudeStrip.card Enter when opened via hover & remove dead sendFocused."
+    ]
+  },
+  {
+    phase: "Phase 2 · Basic Keyboard Navigation (P1)",
+    effort: "2–3 days",
+    deps: "Phase 1",
+    files: "NotchBody.swift, CompanionView.swift, CalendarViews.swift, FilesViews.swift, NotchMotion.swift",
+    items: [
+      "Replace all 9 .onTapGesture views with Button or .focusable() + .onKeyPress(.space / .return) and extend notchFocusBorder to all focusable controls.",
+      "Always render FileTile remove button for accessibility (not gated on hovering) and support ⌫ Delete.",
+      "Add ⌘1–6 section switching, ⌘, for Settings, and ⌘N for new task input."
+    ]
+  },
+  {
+    phase: "Phase 3 · Feature-Specific Shortcuts (P2)",
+    effort: "2 days",
+    deps: "Phase 2",
+    files: "NotchController.swift, NotchKeys.swift, ClaudeViews.swift, FilesViews.swift",
+    items: [
+      "Focus Timer: ␣ (Start/Pause), ⌘R (Reset); Media: ␣ (Play/Pause), ⌘←/⌘→ (Prev/Next).",
+      "AI Approvals: ⌘↩ (Allow), ⌘⌫ (Deny), ⌘O (Focus terminal/IDE); Notch Pin: ⌘L.",
+      "Files: ⌘A (Select All), ␣ (Quick Look), ⌘E (Show All)."
+    ]
+  },
+  {
+    phase: "Phase 4 · Discoverability & Customization (P2/P3)",
+    effort: "1–2 days",
+    deps: "Phase 3",
+    files: "SettingsWindow.swift, GlobalShortcut.swift, NotchBody.swift",
+    items: [
+      "Add ⌘/ interactive cheat sheet overlay inside the open Notch and shortcut hints in .help() tooltips.",
+      "Add Shortcuts section in SettingsWindow for rebinding the 2 global hotkeys with RegisterEventHotKey conflict feedback and Restore Defaults."
+    ]
+  },
+  {
+    phase: "Phase 5 · Optional Power-User Improvements (P3)",
+    effort: "1–2 days",
+    deps: "Phase 2",
+    files: "CalendarViews.swift, NotchBody.swift",
+    items: [
+      "Calendar month switching (⌘←/⌘→) and jump to Today (T).",
+      "Keyboard Home tile reordering (move left/right when focused) and accessibilityAdjustableAction on TrackProgress."
+    ]
+  }
+];
+
+function renderRoadmap() {
+  document.getElementById("roadmap-list").innerHTML = ROADMAP.map(r => `
+    <div class="phase-card">
+      <div class="phase-head">
+        <strong>${r.phase}</strong>
+        <div style="display:flex; gap:8px;">
+          <span class="badge blue">Effort: ${r.effort}</span>
+          <span class="badge">Deps: ${r.deps}</span>
+        </div>
+      </div>
+      <div style="font-size:12px; color:var(--overlay0);">Files: <code>${r.files}</code></div>
+      <ul class="annotation-list">${r.items.map(i => `<li>${i}</li>`).join("")}</ul>
+    </div>
+  `).join("");
+}
+
+// Initial Render
+renderDashboard();
+renderKeyboard();
+renderViews();
+renderTable();
+renderDemo();
+renderConflicts();
+renderRoadmap();
+</script>
+</body>
+</html>
