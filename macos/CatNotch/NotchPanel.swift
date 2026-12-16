@@ -57,7 +57,7 @@ final class NotchPanel {
     private var leaveExpired = false // the pointer stopped past the reach for long enough
     private var lastOpenSize = CGSize.zero
     private var resizedAt = Date.distantPast
-    /// Told when whether this Notch wants the bare arrow keys may have changed (see `wantsHoverKeys`).
+    /// Told when drag-escape hot key state may have changed.
     var onKeysChanged: () -> Void = {}
     var onHomeOrderChanged: (([HomeTile]) -> Void)?
 
@@ -117,7 +117,7 @@ final class NotchPanel {
         update()
     }
 
-    /// The panel frame for an open size of `open`. The window is never shorter than the tallest page (Claude with six
+    /// The panel frame for an open size of `open`. The window is never shorter than the tallest page (Claude with five
     /// sessions) needs, so switching pages never resizes it in the middle of SwiftUI's own update: that laid the new page
     /// out in the old window for a frame and left the Notch off the top of the screen (Calendar, then Claude). It only
     /// grows past that for something taller (a request strip), and follows it back down once it is gone.
@@ -177,7 +177,7 @@ final class NotchPanel {
         if model.homeOrder != data.homeOrder { model.homeOrder = data.homeOrder }
         if model.pagesOff != data.pagesOff {
             model.pagesOff = data.pagesOff
-            if data.pagesOff.contains(model.page) { withAnimation(notchPageSpring) { model.page = .home } } // the page it was on is gone
+            if data.pagesOff.contains(model.page) { withAnimation(NotchMotion.page(reduceMotion: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)) { model.page = .home } } // the page it was on is gone
         }
     }
 
@@ -248,7 +248,7 @@ final class NotchPanel {
         model.pointerInside = inside && near // the pointer itself, not the beat the Notch waits before letting go
         let open = inside || waiting || pinned || model.locked
         model.fileDrag = fileDrag && inside
-        if inside && fileDrag && model.page != .files { withAnimation(notchPageSpring) { model.page = .files } }
+        if inside && fileDrag && model.page != .files { withAnimation(NotchMotion.page(reduceMotion: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)) { model.page = .files } }
         // Open, the panel takes the mouse only over the Notch: the margin that keeps it open must let clicks through.
         // The request alone draws no dock and no apps tray, so their room must not catch clicks either.
         var hitArea = model.hover
@@ -263,9 +263,6 @@ final class NotchPanel {
     // MARK: keyboard (spec 0031)
 
     var isKey: Bool { panel.isKeyWindow }
-    /// Open by hover, without the keyboard: the keys are still the app in front's, so the controller takes the bare
-    /// arrows as hot keys for as long as this holds. Once the panel is key (a click, the shortcut) the key monitor has them.
-    var wantsHoverKeys: Bool { model.isOpen && !model.peek && !panel.isKeyWindow }
     var isDraggingHomeTile: Bool { model.draggingHomeTile != nil }
     func holds(_ point: CGPoint) -> Bool { screen?.frame.contains(point) ?? false }
     /// A field is being typed in: the keys are the field's, except Esc.
@@ -318,18 +315,36 @@ final class NotchPanel {
 
     /// Routes a key to what it means on the current page. False means it is not ours and goes on to its owner.
     func handle(key: NotchKey, option: Bool) -> Bool {
-        guard model.isOpen, !model.peek else { return false }
-        if key == .escape, model.draggingHomeTile != nil, let cancel = model.cancelHomeTileDrag {
-            cancel()
+        guard model.isOpen else { return false }
+        if key == .escape {
+            switch NotchKeys.escapeAction(draggingTile: model.draggingHomeTile != nil, typing: typing, peeking: model.peek) {
+            case .cancelTileDrag:
+                model.cancelHomeTileDrag?()
+            case .blurTextField:
+                panel.makeFirstResponder(nil)
+            case .dismissPeek:
+                if claude.finished != nil {
+                    claude.dismissFinished()
+                } else if claude.open {
+                    claude.shut = true
+                    claude.open = false
+                } else if let first = claude.requests.first {
+                    claude.answer(first.id, .pass)
+                } else {
+                    dismiss()
+                }
+            case .closeNotch:
+                dismiss()
+            }
             return true
         }
-        if typing && key != .escape { return false }
+        guard !model.peek, !typing else { return false }
         switch NotchKeys.action(for: key, option: option, page: model.page, daySelected: model.calendarDay != nil) {
         case nil: return false
         case .close?: dismiss()
         case .section(let step)?:
             let next = NotchKeys.page(from: model.page, step: step, among: NotchPage.shown(calendar: agenda.showCalendar, off: model.pagesOff))
-            withAnimation(notchPageSpring) { model.page = next }
+            withAnimation(NotchMotion.page(reduceMotion: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)) { model.page = next }
         case .day(let key)?: model.calendarDay = NotchKeys.day(from: model.calendarDay, key: key, now: Date())
         }
         return true

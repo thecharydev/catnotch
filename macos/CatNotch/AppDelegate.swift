@@ -11,7 +11,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let store = CatNotchStore.standard()
     private lazy var focus = FocusModel(store: store)
     private lazy var tasks = TaskModel(store: store)
-    private lazy var nowPlaying = NowPlayingModel()
+    private lazy var nowPlaying = NowPlayingModel(store: store)
     private lazy var agenda = AgendaModel(store: store)
     private lazy var shelf = ShelfModel(store: store)
     private lazy var screenshots = ScreenshotModel()
@@ -30,6 +30,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        SettingsWindow.installMainMenu()
         notch = NotchController(store: store, focus: focus, tasks: tasks, nowPlaying: nowPlaying, agenda: agenda, shelf: shelf, screenshots: screenshots, system: system, usage: usage, claude: claude, update: update)
         claude.onUsageTurnEnd = { [weak usage] provider, transcript in usage?.handleTurnEnd(provider, transcriptPath: transcript) }
         claude.start()

@@ -16,8 +16,23 @@ public enum NotchKeyAction: Equatable, Sendable {
     case day(NotchKey)
 }
 
+/// What Escape does in the open Notch, in priority order: cancel an active interaction before closing.
+public enum NotchEscapeAction: Equatable, Sendable {
+    case cancelTileDrag
+    case blurTextField
+    case dismissPeek
+    case closeNotch
+}
+
 /// Spec 0031: the keyboard's meaning on each page. Pure; the panel only routes events here.
 public enum NotchKeys {
+    /// Escape cancels the active interaction (tile drag, focused text field, or peek banner/card) before closing the Notch.
+    public static func escapeAction(draggingTile: Bool, typing: Bool, peeking: Bool) -> NotchEscapeAction {
+        if draggingTile { return .cancelTileDrag }
+        if typing { return .blurTextField }
+        if peeking { return .dismissPeek }
+        return .closeNotch
+    }
     /// `daySelected`: a day is chosen on the Calendar. Until one is, arrows only switch sections, so landing on Calendar
     /// does not change what they do; Down chooses today and the arrows then move the day.
     public static func action(for key: NotchKey, option: Bool, page: NotchPage, daySelected: Bool = false) -> NotchKeyAction? {

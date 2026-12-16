@@ -4,23 +4,6 @@ import CatNotchCore
 
 private let waitingColor = Color(red: 0.98, green: 0.75, blue: 0.14) // amber #fbbf24: waiting for you
 
-/// Hover state plus the hand cursor for anything that clicks. A request answered under the pointer leaves with the pointer
-/// still on it, so the cursor is put back when the view goes away, or it would stay a hand.
-private struct Hovering<Content: View>: View {
-    @ViewBuilder var content: (Bool) -> Content
-    @State private var on = false
-
-    var body: some View {
-        content(on)
-            .onHover { inside in
-                guard inside != on else { return }
-                on = inside
-                if inside { HandCursor.enter() } else { HandCursor.leave() }
-            }
-            .onDisappear { if on { on = false; HandCursor.leave() } }
-    }
-}
-
 extension ClaudeRequest {
     /// The height of the strip for this request, which the Notch is sized from. `open` is the hovered state:
     /// a permission shows its whole command, a question its card (the Electron `claudeStripHeight`).
@@ -37,6 +20,7 @@ struct ClaudeFinishedBanner: View {
     let title: String
     let accent: Color
     var claude: ClaudeModel
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         HStack(spacing: 8) {
@@ -46,6 +30,7 @@ struct ClaudeFinishedBanner: View {
         .frame(maxWidth: .infinity, minHeight: NotchLayout.claudeFinished)
         .onHover { claude.holdFinished($0) }
         .onDisappear { claude.holdFinished(false) }
+        .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(y: -8)))
         .accessibilityElement(children: .combine)
     }
 }
@@ -55,9 +40,19 @@ private struct PulsingDot: View {
     let color: Color
     let still: Bool
     @State private var dim = false
+
     var body: some View {
         Circle().fill(color).frame(width: 7, height: 7).opacity(still || !dim ? 1 : 0.35)
-            .onAppear { if !still { withAnimation(.easeInOut(duration: 0.8).repeatForever(autoreverses: true)) { dim = true } } }
+            .onAppear { sync() }
+            .onChange(of: still) { sync() }
+    }
+
+    private func sync() {
+        if still {
+            withAnimation(.easeOut(duration: 0.12)) { dim = false }
+        } else {
+            withAnimation(.easeInOut(duration: 0.8).repeatForever(autoreverses: true)) { dim = true }
+        }
     }
 }
 
@@ -82,14 +77,12 @@ struct ClaudeSessionsPage: View {
         }
     }
 
-    private func button(_ symbol: String, _ title: String, action: @escaping () -> Void) -> some View {
-        Hovering { hover in
-            Button(action: action) {
-                Image(systemName: symbol).font(.system(size: 10, weight: .semibold)).foregroundStyle(.white.opacity(hover ? 0.9 : 0.45))
-                    .frame(width: 22, height: 22).background(Circle().fill(.white.opacity(hover ? 0.12 : 0))).contentShape(Circle())
-            }
-            .buttonStyle(.plain).help(title).accessibilityLabel(title)
+    private func button(_ symbol: String, _ title: String, destructive: Bool = false, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol).font(.system(size: 10, weight: .semibold)).foregroundStyle(.white.opacity(0.65))
+                .frame(width: 22, height: 22).background(Circle().fill(.white.opacity(0.08))).contentShape(Circle())
         }
+        .buttonStyle(.tactile(.icon, destructive: destructive)).help(title).accessibilityLabel(title)
     }
 
     /// The state as a glyph (spec 0042): one clock, `tick` counts 0.15 s steps, drives every looping one. Reduce Motion: still.
@@ -109,27 +102,20 @@ struct ClaudeSessionsPage: View {
     }
 
     private func row(_ s: ClaudeSession, tick: Int) -> some View {
-        HStack(spacing: 8) {
-            glyph(s.state, tick: tick)
-                .frame(width: 14, height: 14).animation(reduceMotion ? nil : .spring(duration: 0.3), value: s.state)
-                .help(label(s.state)).accessibilityLabel(label(s.state))
-            VStack(alignment: .leading, spacing: 1) {
-                HStack(spacing: 6) {
-                    Text(s.title).font(.system(size: 11, weight: .semibold)).lineLimit(1)
-                    if s.project != s.title { Text(s.project).font(.system(size: 10)).foregroundStyle(.white.opacity(0.4)).lineLimit(1).fixedSize() }
+        SessionRow(
+            session: s,
+            accent: accent,
+            badge: Self.badge[s.source],
+            stateLabel: label(s.state),
+            glyph: { AnyView(glyph(s.state, tick: tick)) },
+            onFocus: { claude.focus(s.id) },
+            onArchive: {
+                withAnimation(NotchMotion.springList(reduceMotion: reduceMotion)) {
+                    claude.archive(s.id)
                 }
-                Text(s.activity.isEmpty ? (s.last.isEmpty ? "" : "You: \(s.last)") : s.activity)
-                    .font(.system(size: 10)).foregroundStyle(.white.opacity(s.activity.isEmpty ? 0.45 : 0.6)).lineLimit(1)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            if let badge = Self.badge[s.source] {
-                Text(badge).font(.system(size: 9, weight: .semibold)).foregroundStyle(.white.opacity(0.7))
-                    .padding(.horizontal, 6).padding(.vertical, 1).background(Capsule().fill(.white.opacity(0.1)))
-            }
-            button("arrow.up.forward.app", "Go to its window") { claude.focus(s.id) }
-            button("xmark", "Hide until it has news") { claude.archive(s.id) }
-        }
-        .frame(height: NotchLayout.claudeRow)
+        )
+        .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.96)))
     }
 
     var body: some View {
@@ -142,17 +128,85 @@ struct ClaudeSessionsPage: View {
             .foregroundStyle(accent).frame(height: NotchLayout.claudeHeading, alignment: .top)
             if sessions.isEmpty {
                 Text("No AI sessions yet. Start Claude Code in a terminal or VS Code, or a conversation in Antigravity or Codex.").font(.system(size: 11)).foregroundStyle(.white.opacity(0.5))
+                    .transition(.opacity)
             } else {
                 // One clock for every row, stopped when the page is not showing or motion is off.
                 TimelineView(.animation(minimumInterval: 0.15, paused: !visible || reduceMotion)) { timeline in
                     let tick = Int(timeline.date.timeIntervalSinceReferenceDate / 0.15)
-                    ScrollView { VStack(spacing: 0) { ForEach(sessions) { row($0, tick: tick) } } }.scrollIndicators(.never)
+                    ScrollView {
+                        VStack(spacing: 0) {
+                            ForEach(sessions) { row($0, tick: tick) }
+                        }
+                        .animation(NotchMotion.springList(reduceMotion: reduceMotion), value: sessions.map(\.id))
+                    }
+                    .scrollIndicators(.never)
                 }
             }
         }
+        .animation(NotchMotion.micro(reduceMotion: reduceMotion), value: sessions.isEmpty)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .onAppear { visible = true }
         .onDisappear { visible = false; claude.markSeen() } // "Done" stays until you have looked at the list
+    }
+}
+
+private struct SessionRow: View {
+    let session: ClaudeSession
+    let accent: Color
+    let badge: String?
+    let stateLabel: String
+    let glyph: () -> AnyView
+    let onFocus: () -> Void
+    let onArchive: () -> Void
+    @State private var hovering = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Button(action: onFocus) {
+                HStack(spacing: 8) {
+                    glyph()
+                        .frame(width: 14, height: 14)
+                        .animation(reduceMotion ? nil : .spring(duration: 0.3), value: session.state)
+                        .help(stateLabel).accessibilityLabel(stateLabel)
+                    VStack(alignment: .leading, spacing: 1) {
+                        HStack(spacing: 6) {
+                            Text(session.title).font(.system(size: 11, weight: .semibold)).lineLimit(1)
+                            if session.project != session.title {
+                                Text(session.project).font(.system(size: 10)).foregroundStyle(.white.opacity(0.4)).lineLimit(1).fixedSize()
+                            }
+                        }
+                        Text(session.activity.isEmpty ? (session.last.isEmpty ? "" : "You: \(session.last)") : session.activity)
+                            .font(.system(size: 10)).foregroundStyle(.white.opacity(session.activity.isEmpty ? 0.45 : 0.6)).lineLimit(1)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    if let badge {
+                        Text(badge).font(.system(size: 9, weight: .semibold)).foregroundStyle(.white.opacity(0.7))
+                            .padding(.horizontal, 6).padding(.vertical, 1).background(Capsule().fill(.white.opacity(0.1)))
+                    }
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.interactiveRow(cornerRadius: 6, baseOpacity: 0, hoverOpacity: 0))
+            .help("Go to \(session.title)")
+
+            Button(action: onFocus) {
+                Image(systemName: "arrow.up.forward.app").font(.system(size: 10, weight: .semibold)).foregroundStyle(.white.opacity(hovering ? 0.85 : 0.55))
+                    .frame(width: 22, height: 22).background(Circle().fill(.white.opacity(0.08))).contentShape(Circle())
+            }
+            .buttonStyle(.tactile(.icon)).help("Go to its window").accessibilityLabel("Go to its window")
+
+            Button(action: onArchive) {
+                Image(systemName: "xmark").font(.system(size: 10, weight: .semibold)).foregroundStyle(.white.opacity(hovering ? 0.85 : 0.55))
+                    .frame(width: 22, height: 22).background(Circle().fill(.white.opacity(0.08))).contentShape(Circle())
+            }
+            .buttonStyle(.tactile(.icon, destructive: true)).help("Hide until it has news").accessibilityLabel("Hide until it has news")
+        }
+        .padding(.horizontal, 6)
+        .frame(height: NotchLayout.claudeRow)
+        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(.white.opacity(hovering ? 0.07 : 0)))
+        .animation(NotchMotion.micro(reduceMotion: reduceMotion), value: hovering)
+        .onHover { hovering = $0 }
     }
 }
 
@@ -174,10 +228,10 @@ struct ClaudeStrip: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var showSource = false
     @State private var step = 0
+    @State private var stepDirection: CGFloat = 1
     @State private var picked: [String: [String]] = [:]
     @State private var typed: [String: String] = [:]
     @FocusState private var typing: Bool
-    @FocusState private var sendFocused: Bool
     @FocusState private var cardFocused: Bool // the card itself, so Enter lands even when no field or button has focus
 
     private var open: Bool { claude.open }
@@ -190,11 +244,21 @@ struct ClaudeStrip: View {
         Group {
             switch request.kind {
             case .permission(let tool, let text): permission(tool: tool, text: text)
-            case .question(let questions): if request.app == .codex { notice(questions[0]) } else if open { card(questions) } else { strip(questions) }
+            case .question(let questions):
+                if request.app == .codex {
+                    notice(questions[0])
+                } else if open {
+                    card(questions).transition(.opacity)
+                } else {
+                    strip(questions).transition(.opacity)
+                }
             }
         }
         .padding(.horizontal, 4)
         .frame(maxWidth: .infinity, minHeight: height, maxHeight: height, alignment: .top)
+        .clipped()
+        .animation(NotchMotion.swap(reduceMotion: reduceMotion), value: open)
+        .animation(NotchMotion.micro(reduceMotion: reduceMotion), value: showSource)
         .background(PointerOver { on in
             claude.hold(request.id, on, .hover)
             if isPermission, !on { claude.open = false } // leaving a permission folds the command; a question's card stays
@@ -202,7 +266,7 @@ struct ClaudeStrip: View {
             if !isPermission, !on { claude.shut = false }
         })
         .onChange(of: working) { claude.hold(request.id, working, .typing) }
-        .transition(reduceMotion ? .identity : .opacity.combined(with: .offset(y: -10)))
+        .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(y: -10)))
         .accessibilityElement(children: .contain)
     }
 
@@ -225,27 +289,22 @@ struct ClaudeStrip: View {
     }
 
     private func icon(_ symbol: String, _ label: String, size: CGFloat = 26, action: @escaping () -> Void) -> some View {
-        Hovering { hover in
-            Button(action: action) {
-                Image(systemName: symbol).font(.system(size: 11, weight: .semibold)).foregroundStyle(.white.opacity(hover ? 1 : 0.7))
-                    .frame(width: size, height: size).background(Circle().fill(.white.opacity(hover ? 0.16 : 0.08))).contentShape(Circle())
-            }
-            .buttonStyle(.plain).help(label).accessibilityLabel(label)
+        Button(action: action) {
+            Image(systemName: symbol).font(.system(size: 11, weight: .semibold)).foregroundStyle(.white.opacity(0.85))
+                .frame(width: size, height: size).background(Circle().fill(.white.opacity(0.08))).contentShape(Circle())
         }
+        .buttonStyle(.tactile(.icon)).help(label).accessibilityLabel(label)
     }
 
-    private func pill(_ title: String, solid: Bool = false, inset: CGFloat = 16, action: @escaping () -> Void) -> some View {
-        Hovering { hover in
-            Button(action: action) {
-                Text(title).font(.system(size: 11, weight: solid ? .semibold : .medium)).lineLimit(1)
-                    .foregroundStyle(solid ? .black : .white.opacity(hover ? 1 : 0.7))
-                    .padding(.horizontal, inset).frame(height: 26)
-                    .background(Capsule().fill(solid ? AnyShapeStyle(accent) : AnyShapeStyle(.white.opacity(hover ? 0.16 : 0.08))))
-                    .brightness(solid && hover ? 0.1 : 0)
-                    .contentShape(Capsule())
-            }
-            .buttonStyle(.plain)
+    private func pill(_ title: String, solid: Bool = false, destructive: Bool = false, inset: CGFloat = 16, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title).font(.system(size: 11, weight: solid ? .semibold : .medium)).lineLimit(1)
+                .foregroundStyle(solid ? .black : .white.opacity(0.85))
+                .padding(.horizontal, inset).frame(height: 26)
+                .background(Capsule().fill(solid ? AnyShapeStyle(accent) : AnyShapeStyle(.white.opacity(0.10))))
+                .contentShape(Capsule())
         }
+        .buttonStyle(.tactile(.pill, destructive: destructive))
     }
 
     private var sourceLines: some View {
@@ -271,6 +330,7 @@ struct ClaudeStrip: View {
 
             if showSource {
                 sourceLines.frame(maxHeight: .infinity)
+                    .transition(.opacity)
             } else {
                 if open {
                     ScrollView {
@@ -278,22 +338,23 @@ struct ClaudeStrip: View {
                             .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 10).padding(.vertical, 6)
                     }
                     .frame(height: 108).background(RoundedRectangle(cornerRadius: 8).fill(.black.opacity(0.4)))
+                    .transition(.opacity)
                 } else {
-                    Hovering { hover in
-                        Button { claude.open = true } label: {
-                            Text(text.components(separatedBy: "\n")[0]).font(.system(size: 11, design: .monospaced)).lineLimit(1).truncationMode(.tail)
-                                .foregroundStyle(.white).frame(maxWidth: .infinity, alignment: .leading)
-                                .padding(.horizontal, 8).frame(height: 26)
-                                .background(RoundedRectangle(cornerRadius: 8).fill(.black.opacity(hover ? 0.55 : 0.4))).contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain).accessibilityLabel("Show the whole command")
+                    Button { claude.open = true } label: {
+                        Text(text.components(separatedBy: "\n")[0]).font(.system(size: 11, design: .monospaced)).lineLimit(1).truncationMode(.tail)
+                            .foregroundStyle(.white).frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.horizontal, 8).frame(height: 26)
+                            .contentShape(Rectangle())
                     }
+                    .buttonStyle(.interactiveRow(cornerRadius: 8, baseOpacity: 0.4, hoverOpacity: 0.55, tint: .black))
+                    .accessibilityLabel("Show the whole command")
                     .onHover { if $0 { claude.open = true } }
+                    .transition(.opacity)
                 }
                 HStack(spacing: 8) {
                     Spacer(minLength: 0)
                     if request.app != .antigravity { icon("terminal", request.app == .codex ? "Ask in Codex" : "Ask in terminal") { claude.answer(request.id, .pass) } }
-                    pill(request.app == .antigravity ? "Decline" : "Deny") { claude.answer(request.id, .deny) }
+                    pill(request.app == .antigravity ? "Decline" : "Deny", destructive: true) { claude.answer(request.id, .deny) }
                     if request.always { pill("Always allow") { claude.answer(request.id, .always) }.help("Allow, and don't ask again for this") }
                     pill(request.app == .antigravity ? "Approve once" : "Allow", solid: true) { claude.answer(request.id, .allow) }
                 }
@@ -386,7 +447,12 @@ struct ClaudeStrip: View {
             })
         let next = {
             guard ready else { return }
-            if !last { step = part + 1 } else if allReady { send(questions) } // Enter moves on, or sends once Send is lit
+            if !last {
+                stepDirection = 1
+                withAnimation(NotchMotion.swap(reduceMotion: reduceMotion)) { step = part + 1 }
+            } else if allReady {
+                send(questions)
+            } // Enter moves on, or sends once Send is lit
         }
         return VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
@@ -401,52 +467,67 @@ struct ClaudeStrip: View {
             .foregroundStyle(accent)
             if showSource {
                 sourceLines.frame(maxHeight: .infinity)
+                    .transition(.opacity)
             } else {
-                ScrollView {
-                    (Text(q.question).font(.system(size: 13, weight: .semibold))
-                     + Text(questions.count > 1 ? "  \(part + 1)/\(questions.count)" : "").font(.system(size: 10, weight: .medium)).foregroundColor(.white.opacity(0.6)))
-                        .lineSpacing(2).frame(maxWidth: .infinity, alignment: .leading)
-                }
-                .scrollIndicators(.automatic).frame(height: NotchLayout.claudeQuestionText(q))
-                ScrollView {
-                    VStack(spacing: 4) {
-                        ForEach(q.options, id: \.label) { option in
-                            Hovering { hover in
-                            Button {
-                                cardFocused = true // a plain button takes no focus on a click, which left Enter with nowhere to go
-                                if q.multiSelect {
-                                    picked[q.question] = chosen.contains(option.label) ? chosen.filter { $0 != option.label } : chosen + [option.label]
-                                } else {
-                                    picked[q.question] = [option.label]
-                                    typed[q.question] = ""
+                VStack(alignment: .leading, spacing: 8) {
+                    ScrollView {
+                        (Text(q.question).font(.system(size: 13, weight: .semibold))
+                         + Text(questions.count > 1 ? "  \(part + 1)/\(questions.count)" : "").font(.system(size: 10, weight: .medium)).foregroundColor(.white.opacity(0.6)))
+                            .lineSpacing(2).frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .scrollIndicators(.automatic).frame(height: NotchLayout.claudeQuestionText(q))
+                    ScrollView {
+                        VStack(spacing: 4) {
+                            ForEach(q.options, id: \.label) { option in
+                                let isChosen = chosen.contains(option.label)
+                                Button {
+                                    cardFocused = true // a plain button takes no focus on a click, which left Enter with nowhere to go
+                                    if q.multiSelect {
+                                        picked[q.question] = isChosen ? chosen.filter { $0 != option.label } : chosen + [option.label]
+                                    } else {
+                                        picked[q.question] = [option.label]
+                                        typed[q.question] = ""
+                                    }
+                                } label: {
+                                    VStack(alignment: .leading, spacing: 0) {
+                                        Text(option.label).font(.system(size: 11, weight: .semibold))
+                                        if !option.description.isEmpty { Text(option.description).font(.system(size: 11)).foregroundStyle(.white.opacity(0.55)).multilineTextAlignment(.leading) }
+                                    }
+                                    .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 10).padding(.vertical, 4)
+                                    .contentShape(Rectangle())
                                 }
-                            } label: {
-                                VStack(alignment: .leading, spacing: 0) {
-                                    Text(option.label).font(.system(size: 11, weight: .semibold))
-                                    if !option.description.isEmpty { Text(option.description).font(.system(size: 11)).foregroundStyle(.white.opacity(0.55)).multilineTextAlignment(.leading) }
-                                }
-                                .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 10).padding(.vertical, 4)
-                                .background(RoundedRectangle(cornerRadius: 8).fill(chosen.contains(option.label) ? accent.opacity(hover ? 0.45 : 0.33) : .white.opacity(hover ? 0.14 : 0.08)))
-                                .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityAddTraits(chosen.contains(option.label) ? .isSelected : [])
+                                .buttonStyle(.interactiveRow(cornerRadius: 8, baseOpacity: isChosen ? 0.33 : 0.08, hoverOpacity: isChosen ? 0.45 : 0.14, tint: isChosen ? accent : .white))
+                                .accessibilityAddTraits(isChosen ? .isSelected : [])
                             }
                         }
                     }
+                    .scrollIndicators(.automatic).frame(height: NotchLayout.claudeOptionsHeight(q))
+                    TextField("Or type your own answer", text: text).textFieldStyle(.plain).font(.system(size: 11)).focused($typing)
+                        .onSubmit(next).accessibilityLabel("Your own answer")
+                        .padding(.horizontal, 8).frame(height: 26)
+                        .background(RoundedRectangle(cornerRadius: 8).fill(.white.opacity(0.08)))
+                        .notchFocusBorder(focused: typing, accent: accent, cornerRadius: 8)
                 }
-                .scrollIndicators(.automatic).frame(height: NotchLayout.claudeOptionsHeight(q))
-                TextField("Or type your own answer", text: text).textFieldStyle(.plain).font(.system(size: 11)).focused($typing)
-                    .onSubmit(next).accessibilityLabel("Your own answer")
-                    .padding(.horizontal, 8).frame(height: 26)
-                    .background(RoundedRectangle(cornerRadius: 8).fill(.white.opacity(0.08))
-                        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(.white.opacity(typing ? 0.4 : 0.15))))
+                .id(part)
+                .transition(reduceMotion ? .opacity : .asymmetric(
+                    insertion: .offset(x: 16 * stepDirection).combined(with: .opacity),
+                    removal: .offset(x: -16 * stepDirection).combined(with: .opacity)
+                ))
                 HStack(spacing: 6) {
-                    if part > 0 { pill("Back") { step = part - 1 } }
-                    pill(last ? "Send" : "Next", solid: true) {
-                        if last { send(questions) } else { step = part + 1 }
+                    if part > 0 {
+                        pill("Back") {
+                            stepDirection = -1
+                            withAnimation(NotchMotion.swap(reduceMotion: reduceMotion)) { step = part - 1 }
+                        }
                     }
-                    .focusable().focused($sendFocused)
+                    pill(last ? "Send" : "Next", solid: true) {
+                        if last {
+                            send(questions)
+                        } else {
+                            stepDirection = 1
+                            withAnimation(NotchMotion.swap(reduceMotion: reduceMotion)) { step = part + 1 }
+                        }
+                    }
                     .overlay(Capsule().strokeBorder(.white.opacity(0.9), lineWidth: 1.5).padding(-3).opacity(last && allReady ? 1 : 0)) // lit: Enter sends
                     .animation(.easeOut(duration: 0.15), value: last && allReady)
                     .opacity((last ? allReady : ready) ? 1 : 0.4).disabled(!(last ? allReady : ready))
@@ -457,8 +538,12 @@ struct ClaudeStrip: View {
         }
         .frame(maxHeight: .infinity, alignment: .center)
         .focusable().focused($cardFocused).focusEffectDisabled()
-        .onAppear { cardFocused = true }
-        .onChange(of: step) { cardFocused = true } // a new part: Enter still moves on
+        .onAppear { if NSApp.keyWindow is NSPanel { cardFocused = true } }
+        .onChange(of: step) { if NSApp.keyWindow is NSPanel { cardFocused = true } } // a new part: Enter still moves on
+        .onChange(of: typing) { if !typing, NSApp.keyWindow is NSPanel { cardFocused = true } }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { note in
+            if note.object is NSPanel, !typing { cardFocused = true }
+        }
         // Enter moves on to the next part, or sends from the last (Send is ringed once every part has an answer).
         .onKeyPress(.return) {
             next()
