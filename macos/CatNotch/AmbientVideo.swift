@@ -61,8 +61,12 @@ struct AmbientVideo: NSViewRepresentable {
 
         func stop() {
             player.pause()
+            playerLayer.player = nil
             player.replaceCurrentItem(with: nil)
-            if let ended { NotificationCenter.default.removeObserver(ended) }
+            if let ended {
+                NotificationCenter.default.removeObserver(ended)
+                self.ended = nil
+            }
         }
 
         /// The CSS filter chain of the Electron app, in Core Image: hue turn, saturation, a touch dimmer, more contrast.

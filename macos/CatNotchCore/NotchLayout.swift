@@ -94,11 +94,11 @@ public enum NotchLayout {
         return min(claudeCardMax, chrome + parts)
     }
 
-    /// The Claude page (spec 0033): a heading and a row a session, up to six rows and then it scrolls; an empty list keeps one
+    /// The Claude page (spec 0033): a heading and a row a session, up to five rows and then it scrolls; an empty list keeps one
     /// row's room for its sentence.
     public static let claudeHeading: CGFloat = 26
     public static let claudeRow: CGFloat = 40 // two lines: the title, and the tool or your last message
-    public static let claudeRowsMax = 6
+    public static let claudeRowsMax = 5
     public static func claudeSessionsContent(count: Int) -> CGSize {
         let rows = CGFloat(max(1, min(count, claudeRowsMax)))
         let width: CGFloat = claudeWidth - 2 * side

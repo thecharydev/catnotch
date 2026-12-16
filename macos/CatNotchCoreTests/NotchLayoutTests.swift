@@ -77,3 +77,13 @@ import Testing
     #expect(NotchLayout.pageTransition(isOpen: true, wasOpen: true, from: .home, to: .desk, reduceMotion: true) == .crossfade)
     #expect(NotchLayout.pageTransition(isOpen: true, wasOpen: true, from: .desk, to: .home, reduceMotion: true) == .crossfade)
 }
+
+@Test func claudeSessionsCapsAtFiveVisibleRows() {
+    #expect(NotchLayout.claudeRowsMax == 5)
+    let empty = NotchLayout.claudeSessionsContent(count: 0)
+    let five = NotchLayout.claudeSessionsContent(count: 5)
+    let many = NotchLayout.claudeSessionsContent(count: 12)
+    #expect(empty.height == NotchLayout.claudeHeading + NotchLayout.claudeRow)
+    #expect(five.height == NotchLayout.claudeHeading + 5 * NotchLayout.claudeRow)
+    #expect(many == five)
+}

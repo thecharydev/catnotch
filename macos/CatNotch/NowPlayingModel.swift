@@ -27,6 +27,7 @@ final class NowPlayingModel {
     private let clock = ContinuousClock()
     private var startedAt: ContinuousClock.Instant?
     private var stopped = false
+    private var enabled: Bool
     private var artSource: Data?
 
     private static let perl = URL(fileURLWithPath: "/usr/bin/perl")
@@ -34,12 +35,16 @@ final class NowPlayingModel {
     private static let script = dir?.appendingPathComponent("mediaremote-adapter.pl")
     private static let framework = dir?.appendingPathComponent("MediaRemoteAdapter.framework")
 
-    init() {
+    init(store: CatNotchStore) {
+        enabled = store.data.showMusic
         // Lives as long as the app; the adapter must not outlive it.
         _ = NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.stop() }
         }
-        start()
+        _ = store.observe { [weak self] next in
+            MainActor.assumeIsolated { self?.setEnabled(next.showMusic) }
+        }
+        if enabled { start() }
     }
 
     func send(_ key: Transport) {
@@ -59,6 +64,28 @@ final class NowPlayingModel {
     func stop() {
         stopped = true
         process?.terminate()
+        process = nil
+    }
+
+    private func setEnabled(_ on: Bool) {
+        guard enabled != on else { return }
+        enabled = on
+        if on {
+            start()
+        } else {
+            process?.terminate()
+            process = nil
+            expiryTimer?.cancel()
+            expiryTimer = nil
+            stream.reset()
+            tracker = NowPlayingTracker()
+            restartPolicy = NowPlayingRestartPolicy()
+            startedAt = nil
+            current = nil
+            art = nil
+            tint = .gray
+            artSource = nil
+        }
     }
 
     private func adapter(_ arguments: String...) -> Process? {
@@ -73,7 +100,7 @@ final class NowPlayingModel {
     }
 
     private func start() {
-        guard !stopped, let p = adapter("stream", "--micros", "--debounce=100") else { return }
+        guard enabled, !stopped, process == nil, let p = adapter("stream", "--micros", "--debounce=100") else { return }
         let pipe = Pipe()
         p.standardOutput = pipe
         guard (try? p.run()) != nil else { return }
@@ -101,6 +128,7 @@ final class NowPlayingModel {
     }
 
     private func feed(_ line: String) {
+        guard enabled else { return }
         if stream.feed(line) { publish() }
     }
 

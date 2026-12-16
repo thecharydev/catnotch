@@ -188,6 +188,8 @@ private struct FocusRing: View {
     let fraction: Double
     let width: CGFloat
     var color = Color.white
+    var running = true
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         ZStack {
@@ -196,7 +198,7 @@ private struct FocusRing: View {
                 .stroke(color, style: StrokeStyle(lineWidth: width, lineCap: .round))
                 .rotationEffect(.degrees(-90))
         }
-        .animation(.linear(duration: 1), value: fraction) // one tick a second, so it glides rather than steps
+        .animation(reduceMotion ? .easeOut(duration: 0.14) : (running ? .linear(duration: 1) : .easeOut(duration: 0.25)), value: fraction)
     }
 }
 
@@ -220,6 +222,7 @@ private struct ClosedFocus: View {
 private struct FocusTile: View {
     var focus: FocusModel
     @Environment(\.companionAccent) private var accent
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var time: String {
         switch focus.phase {
@@ -232,26 +235,35 @@ private struct FocusTile: View {
     var body: some View {
         let today = focus.today
         HStack(spacing: 16) {
-            FocusRing(fraction: focus.phase == .idle ? 1 : focus.progress, width: 6, color: accent)
+            FocusRing(fraction: focus.phase == .idle ? 1 : focus.progress, width: 6, color: accent, running: focus.phase == .running)
                 .opacity(focus.phase == .idle ? 0.35 : 1)
                 .frame(width: 58, height: 58)
             VStack(alignment: .leading, spacing: 4) {
                 Text(focus.phase.title.uppercased()).font(.system(size: 10, weight: .semibold)).tracking(0.8).foregroundStyle(.white.opacity(0.55))
                 Text(time).font(.system(size: 26, weight: .semibold).monospacedDigit()).foregroundStyle(focus.phase == .idle ? .white : accent)
+                    .contentTransition(.numericText(countsDown: true))
+                    .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: time)
                 Text(today.sessions == 0 ? "No sessions today" : "Today: \(today.sessions) \(today.sessions == 1 ? "session" : "sessions"), \(Int(today.minutes)) min")
                     .font(.system(size: 11)).foregroundStyle(.white.opacity(0.55))
             }
             VStack(spacing: 6) {
-                Button(action: focus.toggle) {
+                Button {
+                    withAnimation(NotchMotion.micro(reduceMotion: reduceMotion)) { focus.toggle() }
+                } label: {
                     Text(focus.phase.action).font(.system(size: 12, weight: .semibold)).foregroundStyle(focus.phase == .running ? .white : .black)
                         .frame(width: 64).padding(.vertical, 6).background(Capsule().fill(focus.phase == .running ? .white.opacity(0.1) : accent))
                 }
                 if focus.phase != .idle {
-                    Button("Reset", action: focus.reset).font(.system(size: 11)).foregroundStyle(.white.opacity(0.6))
+                    Button("Reset") {
+                        withAnimation(NotchMotion.micro(reduceMotion: reduceMotion)) { focus.reset() }
+                    }
+                    .font(.system(size: 11)).foregroundStyle(.white.opacity(0.6))
+                    .transition(reduceMotion ? .opacity : .scale(scale: 0.9).combined(with: .opacity))
                 }
             }
-            .buttonStyle(.lively)
+            .buttonStyle(.tactile(.pill))
         }
+        .animation(NotchMotion.micro(reduceMotion: reduceMotion), value: focus.phase)
     }
 }
 
@@ -285,57 +297,65 @@ private struct TaskCheckbox: View {
 /// One task: the whole row ticks it, the cross (on hover) removes it.
 struct TaskRow: View {
     @Environment(\.companionAccent) private var accent
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let task: StoreTask
     var tasks: TaskModel
     @State private var hovering = false
 
     var body: some View {
         HStack(spacing: 9) {
-            TaskCheckbox(done: task.done, hovering: hovering, accent: accent, size: 15)
-            Text(task.label)
-                .font(.system(size: 12.5))
-                .lineLimit(2)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .foregroundStyle(.white.opacity(task.done ? 0.35 : 0.9))
-                .strikethrough(task.done)
-            if let dueLabel = task.dueLabel() {
-                Text(dueLabel)
-                    .font(.system(size: 10, weight: .medium))
-                    .foregroundStyle(.white.opacity(task.done ? 0.28 : 0.6))
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 2)
-                    .background(Capsule().fill(.white.opacity(task.done ? 0.04 : 0.09)))
+            Button {
+                withAnimation(NotchMotion.list(reduceMotion: reduceMotion)) { tasks.toggle(task.id) }
+            } label: {
+                HStack(spacing: 9) {
+                    TaskCheckbox(done: task.done, hovering: hovering, accent: accent, size: 15)
+                    Text(task.label)
+                        .font(.system(size: 12.5))
+                        .lineLimit(2)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .foregroundStyle(.white.opacity(task.done ? 0.35 : 0.9))
+                        .strikethrough(task.done)
+                    if let dueLabel = task.dueLabel() {
+                        Text(dueLabel)
+                            .font(.system(size: 10, weight: .medium))
+                            .foregroundStyle(.white.opacity(task.done ? 0.28 : 0.6))
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(Capsule().fill(.white.opacity(task.done ? 0.04 : 0.09)))
+                    }
+                }
+                .contentShape(Rectangle())
             }
-            Button { tasks.remove(task.id) } label: {
+            .buttonStyle(.interactiveRow(cornerRadius: 6, baseOpacity: 0, hoverOpacity: 0))
+            .accessibilityLabel("\(task.label), \(task.done ? "done" : "not done")")
+
+            Button {
+                withAnimation(NotchMotion.list(reduceMotion: reduceMotion)) { tasks.remove(task.id) }
+            } label: {
                 Image(systemName: "xmark")
                     .font(.system(size: 9.5, weight: .semibold))
                     .frame(width: 18, height: 18)
             }
-            .buttonStyle(.lively)
+            .buttonStyle(.tactile(.icon, destructive: true))
             .foregroundStyle(.white.opacity(hovering ? 0.8 : 0.28))
             .accessibilityLabel("Delete task")
         }
         .padding(.vertical, 5)
         .padding(.horizontal, 7)
         .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(.white.opacity(hovering ? 0.07 : 0)))
-        .contentShape(Rectangle())
-        .onTapGesture {
-            withAnimation(.easeOut(duration: 0.18)) { tasks.toggle(task.id) }
-        }
-        .animation(.easeOut(duration: 0.15), value: hovering)
-        .animation(.easeOut(duration: 0.18), value: task.done)
+        .animation(NotchMotion.micro(reduceMotion: reduceMotion), value: hovering)
+        .animation(NotchMotion.list(reduceMotion: reduceMotion), value: task.done)
         .onHover { hovering = $0 }
-        .pointerCursor()
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isButton)
-        .accessibilityLabel("\(task.label), \(task.done ? "done" : "not done")")
     }
 }
 
 /// The task list: a framed input bar, the open tasks, and completed tasks below.
 private struct TasksList: View {
+    @Environment(\.companionAccent) private var accent
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var tasks: TaskModel
     @State private var draft = ""
+    @FocusState private var inputFocused: Bool
 
     var body: some View {
         let open = tasks.open, done = tasks.done
@@ -347,8 +367,14 @@ private struct TasksList: View {
                 TextField("What needs doing", text: $draft)
                     .textFieldStyle(.plain)
                     .font(.system(size: 13))
+                    .focused($inputFocused)
                     .onChange(of: draft) { if draft.count > StoreData.taskMaxLength { draft = String(draft.prefix(StoreData.taskMaxLength)) } }
-                    .onSubmit { tasks.add(draft); draft = "" }
+                    .onSubmit {
+                        withAnimation(NotchMotion.list(reduceMotion: reduceMotion)) {
+                            tasks.add(draft)
+                            draft = ""
+                        }
+                    }
                 if !open.isEmpty {
                     Text("\(open.count)")
                         .font(.system(size: 10.5, weight: .semibold).monospacedDigit())
@@ -357,29 +383,26 @@ private struct TasksList: View {
                         .padding(.vertical, 2)
                         .background(Capsule().fill(.white.opacity(0.12)))
                         .overlay(Capsule().strokeBorder(.white.opacity(0.12)))
+                        .contentTransition(.numericText(value: Double(open.count)))
                 }
                 if !done.isEmpty {
                     Button {
-                        withAnimation(.easeOut(duration: 0.18)) { tasks.clearDone() }
+                        withAnimation(NotchMotion.list(reduceMotion: reduceMotion)) { tasks.clearDone() }
                     } label: {
                         Image(systemName: "trash")
                             .font(.system(size: 11, weight: .medium))
                             .foregroundStyle(.white.opacity(0.45))
                             .frame(width: 20, height: 20)
                     }
-                    .buttonStyle(.lively)
-                    .pointerCursor()
+                    .buttonStyle(.tactile(.icon, destructive: true))
                     .help("Clear \(done.count) completed")
                     .accessibilityLabel("Clear completed tasks")
                 }
             }
             .padding(.horizontal, 10)
             .padding(.vertical, 6)
-            .background(
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .fill(.white.opacity(0.07))
-                    .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(.white.opacity(0.12)))
-            )
+            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(.white.opacity(0.07)))
+            .notchFocusBorder(focused: inputFocused, accent: accent, cornerRadius: 10)
 
             if open.isEmpty && done.isEmpty {
                 VStack(spacing: 4) {
@@ -394,10 +417,14 @@ private struct TasksList: View {
                         .foregroundStyle(.white.opacity(0.32))
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .transition(.opacity)
             } else {
                 ScrollView {
                     LazyVStack(spacing: 1) {
-                        ForEach(open, id: \.id) { TaskRow(task: $0, tasks: tasks) }
+                        ForEach(open, id: \.id) {
+                            TaskRow(task: $0, tasks: tasks)
+                                .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.97)))
+                        }
                         if !done.isEmpty {
                             if !open.isEmpty {
                                 Rectangle()
@@ -405,14 +432,21 @@ private struct TasksList: View {
                                     .frame(height: 1)
                                     .padding(.vertical, 5)
                                     .padding(.horizontal, 4)
+                                    .transition(.opacity)
                             }
-                            ForEach(done, id: \.id) { TaskRow(task: $0, tasks: tasks) }
+                            ForEach(done, id: \.id) {
+                                TaskRow(task: $0, tasks: tasks)
+                                    .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.97)))
+                            }
                         }
                     }
+                    .animation(NotchMotion.list(reduceMotion: reduceMotion), value: open.map(\.id))
+                    .animation(NotchMotion.list(reduceMotion: reduceMotion), value: done.map(\.id))
                 }
                 .scrollIndicators(.never)
             }
         }
+        .animation(NotchMotion.list(reduceMotion: reduceMotion), value: open.isEmpty && done.isEmpty)
     }
 }
 
@@ -437,15 +471,17 @@ private struct Art: View {
 }
 
 /// The closed Notch's art: it swells and eases back while audio plays. Read off the clock rather than a repeatForever
-/// animation (that shared the wing resize's transaction and slid the art sideways); a scale never touches layout.
+/// animation (that shared the wing resize's transaction and slid the art sideways); pauses when Reduce Motion is enabled.
 private struct PulsingArt: View {
     let image: NSImage?
     let tint: Color
     var playing = true
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !playing)) { context in // paused: no frames at all
-            let wave = playing ? (1 - cos(context.date.timeIntervalSinceReferenceDate * 2 * .pi / 1.2)) / 2 : 0
+        let active = playing && !reduceMotion
+        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !active)) { context in // paused: no frames at all
+            let wave = active ? (1 - cos(context.date.timeIntervalSinceReferenceDate * 2 * .pi / 1.2)) / 2 : 0
             Art(image: image, size: 16, radius: 4)
                 .scaleEffect(1 + 0.18 * wave)
                 .shadow(color: tint.opacity(0.35 + 0.5 * wave), radius: 2 + 3 * wave) // a glow in the art's colour that breathes with the swell
@@ -496,33 +532,40 @@ private struct TrackProgress: View {
     var onSeek: (TimeInterval) -> Void
     @State private var scrub: Double?
     @State private var hovering = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         TimelineView(.animation(minimumInterval: 0.25, paused: !track.isPlaying || scrub != nil)) { context in
             let fraction = scrub ?? track.fraction(at: context.date)
             let elapsed = fraction * track.duration
+            let thumbVisible = hovering || scrub != nil
+            let fillAnimation: Animation? = (track.isPlaying && scrub == nil && !reduceMotion) ? .linear(duration: 0.25) : nil
             VStack(spacing: 1) {
                 GeometryReader { geo in
-                    let height: CGFloat = hovering || scrub != nil ? 6 : 4
+                    let height: CGFloat = thumbVisible ? 6 : 4
                     ZStack(alignment: .leading) {
                         Capsule().fill(.white.opacity(0.22))
-                        Capsule().fill(Color.accentColor).frame(width: max(height, geo.size.width * fraction))
+                        Capsule().fill(Color.accentColor)
+                            .frame(width: max(height, geo.size.width * fraction))
+                            .animation(fillAnimation, value: fraction)
                         // The dot sits at the playhead while the pointer is on the bar or dragging.
                         Circle().fill(.white).frame(width: 12, height: 12).shadow(color: .black.opacity(0.3), radius: 2)
+                            .scaleEffect(thumbVisible || reduceMotion ? 1 : 0.6)
                             .offset(x: min(max(0, geo.size.width * fraction - 6), geo.size.width - 12))
-                            .opacity(hovering || scrub != nil ? 1 : 0)
+                            .opacity(thumbVisible ? 1 : 0)
+                            .animation(fillAnimation, value: fraction)
                     }
                     .frame(height: height)
                     .frame(maxHeight: .infinity)
                     .contentShape(Rectangle())
+                    .pointerCursor()
                     .gesture(DragGesture(minimumDistance: 0)
                         .onChanged { scrub = min(1, max(0, $0.location.x / geo.size.width)) }
                         .onEnded { value in
                             onSeek(min(1, max(0, value.location.x / geo.size.width)) * track.duration)
                             scrub = nil
                         })
-                    .animation(.easeOut(duration: 0.15), value: height)
-                    .animation(.easeOut(duration: 0.15), value: hovering)
+                    .animation(NotchMotion.micro(reduceMotion: reduceMotion), value: thumbVisible)
                 }
                 .frame(height: 14)
                 .background(PointerOver { hovering = $0 })
@@ -545,29 +588,35 @@ private struct TrackProgress: View {
 /// the artist, the controls and the progress bar. Neutral glass with only a hint of the art's colour.
 private struct NowPlayingCard: View {
     var nowPlaying: NowPlayingModel
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private func control(_ symbol: String, _ label: String, _ key: Transport) -> some View {
         Button { nowPlaying.send(key) } label: {
             Image(systemName: symbol).font(.system(size: 20, weight: .semibold))
                 .frame(width: 40, height: 28).contentShape(Rectangle())
         }
-        .buttonStyle(.lively).accessibilityLabel(label)
+        .buttonStyle(.tactile(.icon)).accessibilityLabel(label)
     }
 
     var body: some View {
         Group {
             if let track = nowPlaying.current {
+                let trackKey = track.title + "|" + track.artist
                 HStack(spacing: 12) {
                     Art(image: nowPlaying.art, size: 104, radius: 10)
+                        .id(trackKey)
+                        .transition(.opacity)
                     VStack(spacing: 4) {
                         HStack(alignment: .top) {
                             VStack(alignment: .leading, spacing: 1) {
                                 Text(track.title).font(.system(size: 14, weight: .semibold)).lineLimit(1)
                                 Text(track.artist).font(.system(size: 12)).foregroundStyle(.white.opacity(0.65)).lineLimit(1)
                             }
+                            .id(trackKey)
+                            .transition(.opacity)
                             Spacer(minLength: 4)
                             Image(systemName: "waveform").font(.system(size: 11))
-                                .symbolEffect(.variableColor.iterative, isActive: track.isPlaying)
+                                .symbolEffect(.variableColor.iterative, isActive: track.isPlaying && !reduceMotion)
                                 .foregroundStyle(.white.opacity(0.5)).accessibilityHidden(true)
                         }
                         HStack(spacing: 8) {
@@ -579,6 +628,7 @@ private struct NowPlayingCard: View {
                         if track.duration > 0 { TrackProgress(track: track, onSeek: nowPlaying.seek) } else { Spacer(minLength: 0) }
                     }
                 }
+                .animation(reduceMotion ? .easeOut(duration: 0.12) : .easeOut(duration: 0.2), value: trackKey)
             } else {
                 VStack(spacing: 6) {
                     Image(systemName: "music.note").font(.system(size: 26)).foregroundStyle(.white.opacity(0.35)).accessibilityHidden(true)
@@ -588,7 +638,7 @@ private struct NowPlayingCard: View {
             }
         }
         .homeTile(width: NotchLayout.musicWidth, tint: nowPlaying.current == nil ? nil : nowPlaying.tint)
-        .animation(.easeInOut(duration: 0.4), value: nowPlaying.tint)
+        .animation(reduceMotion ? .easeOut(duration: 0.16) : .easeInOut(duration: 0.4), value: nowPlaying.tint)
     }
 }
 
@@ -603,11 +653,14 @@ private struct HomeTileDragState {
 /// A compact Home tile showing the top open tasks with 1-click completion; tapping the tile opens Focus & tasks.
 private struct TasksTile: View {
     @Environment(\.companionAccent) private var accent
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var model: NotchModel
     var tasks: TaskModel
+    @State private var hovering = false
 
     var body: some View {
         let open = tasks.open
+        let shown = Array(open.prefix(3))
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 6) {
                 Text("Tasks")
@@ -620,6 +673,7 @@ private struct TasksTile: View {
                         .padding(.horizontal, 6)
                         .padding(.vertical, 1.5)
                         .background(Capsule().fill(.white.opacity(0.12)))
+                        .contentTransition(.numericText(value: Double(open.count)))
                 }
                 Spacer(minLength: 0)
             }
@@ -634,18 +688,24 @@ private struct TasksTile: View {
                         .foregroundStyle(.white.opacity(0.55))
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .transition(.opacity)
             } else {
                 VStack(alignment: .leading, spacing: 3) {
-                    ForEach(open.prefix(3), id: \.id) { task in
+                    ForEach(shown, id: \.id) { task in
                         TasksTileRow(task: task, tasks: tasks)
+                            .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.96)))
                     }
                     Spacer(minLength: 0)
                 }
+                .animation(NotchMotion.list(reduceMotion: reduceMotion), value: shown.map(\.id))
             }
         }
-        .homeTile(width: NotchLayout.tasksWidth)
+        .animation(NotchMotion.list(reduceMotion: reduceMotion), value: open.isEmpty)
+        .homeTile(width: NotchLayout.tasksWidth, hovering: hovering)
+        .animation(NotchMotion.micro(reduceMotion: reduceMotion), value: hovering)
         .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .onTapGesture { withAnimation(notchPageSpring) { model.page = .desk } }
+        .onHover { hovering = $0 }
+        .onTapGesture { withAnimation(NotchMotion.page(reduceMotion: reduceMotion)) { model.page = .desk } }
         .pointerCursor()
         .help("Open Focus & tasks")
     }
@@ -653,38 +713,39 @@ private struct TasksTile: View {
 
 private struct TasksTileRow: View {
     @Environment(\.companionAccent) private var accent
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let task: StoreTask
     var tasks: TaskModel
     @State private var hovering = false
 
     var body: some View {
-        HStack(spacing: 7) {
-            TaskCheckbox(done: false, hovering: hovering, accent: accent, size: 13)
-            Text(task.label)
-                .font(.system(size: 12))
-                .lineLimit(1)
-                .truncationMode(.tail)
-                .foregroundStyle(.white.opacity(0.88))
-            Spacer(minLength: 0)
+        Button {
+            withAnimation(NotchMotion.list(reduceMotion: reduceMotion)) { tasks.toggle(task.id) }
+        } label: {
+            HStack(spacing: 7) {
+                TaskCheckbox(done: false, hovering: hovering, accent: accent, size: 13)
+                Text(task.label)
+                    .font(.system(size: 12))
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .foregroundStyle(.white.opacity(0.88))
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 6)
+            .padding(.vertical, 4)
+            .contentShape(Rectangle())
         }
-        .padding(.horizontal, 6)
-        .padding(.vertical, 4)
-        .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(.white.opacity(hovering ? 0.08 : 0)))
-        .contentShape(Rectangle())
-        .onTapGesture {
-            withAnimation(.easeOut(duration: 0.18)) { tasks.toggle(task.id) }
-        }
-        .animation(.easeOut(duration: 0.14), value: hovering)
+        .buttonStyle(.interactiveRow(cornerRadius: 7, baseOpacity: 0, hoverOpacity: 0.08))
         .onHover { hovering = $0 }
-        .pointerCursor()
+        .animation(NotchMotion.micro(reduceMotion: reduceMotion), value: hovering)
         .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isButton)
         .accessibilityLabel("Complete \(task.label)")
     }
 }
 
 /// The Home row of reorderable tiles (`Companion`, `Tasks`, `Now Playing`, `AI Usage`), or the fallback clock when all are hidden.
 private struct HomeTilesRow: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var model: NotchModel
     var focus: FocusModel
     var tasks: TaskModel
@@ -764,7 +825,7 @@ private struct HomeTilesRow: View {
                     gap: NotchLayout.gap
                 )
                 if step.targetIndex != currentIndex {
-                    withAnimation(Self.swapSpring) {
+                    withAnimation(reduceMotion ? .easeOut(duration: 0.14) : Self.swapSpring) {
                         model.homeOrder = HomeTileOrder.move(model.homeOrder, tile: tile, toVisibleIndex: step.targetIndex, visible: visible)
                         drag.offset = step.offset
                     }
@@ -801,7 +862,7 @@ private struct HomeTilesRow: View {
     private func finishDrag(restore: [HomeTile]?) {
         let finalOrder = model.homeOrder
         let previousOrder = drag.preOrder
-        withAnimation(Self.swapSpring) {
+        withAnimation(reduceMotion ? .easeOut(duration: 0.14) : Self.swapSpring) {
             if let restore { model.homeOrder = restore }
             drag.tile = nil
             drag.offset = 0
@@ -835,12 +896,12 @@ private struct HomeTilesRow: View {
                                         .allowsHitTesting(false)
                                 }
                             }
-                            .scaleEffect(isDragging ? 1.03 : isReadyToDrag ? 1.012 : 1)
+                            .scaleEffect(reduceMotion ? 1 : (isDragging ? 1.03 : isReadyToDrag ? 1.012 : 1))
                             .shadow(color: .black.opacity(isDragging ? 0.35 : 0), radius: 10, y: 4)
                             .offset(x: isDragging ? drag.offset : 0)
                             .zIndex(isDragging ? 1 : 0)
-                            .animation(.easeOut(duration: 0.14), value: isReadyToDrag)
-                            .animation(Self.swapSpring, value: isDragging)
+                            .animation(NotchMotion.micro(reduceMotion: reduceMotion), value: isReadyToDrag)
+                            .animation(reduceMotion ? .easeOut(duration: 0.14) : Self.swapSpring, value: isDragging)
                             .onHover { inside in
                                 if inside {
                                     hoveredTile = tile
@@ -906,7 +967,7 @@ private struct AppsTray: View {
         VStack(spacing: 14) {
             ForEach(system.apps.prefix(2)) { app in
                 Button { system.launch(app) } label: { Image(nsImage: app.icon).resizable().frame(width: 32, height: 32).frame(width: 34, height: 34) }
-                    .buttonStyle(.lively).help(app.name).accessibilityLabel("Open \(app.name)")
+                    .buttonStyle(.tactile(.icon)).help(app.name).accessibilityLabel("Open \(app.name)")
             }
         }
         .padding(.horizontal, 4).padding(.top, 8).padding(.bottom, 6)
@@ -918,10 +979,10 @@ private struct AppsTray: View {
 
 /// The Notch's two springs, the Electron version's (stiffness 224/damping 24 and 195/28) and Vibe Notch's: a soft,
 /// slightly bouncy open and a critically damped close, so it settles without overshooting its edge.
-let notchOpenSpring = Animation.spring(response: 0.42, dampingFraction: 0.8)
-let notchCloseSpring = Animation.spring(response: 0.30, dampingFraction: 1)
+let notchOpenSpring = NotchMotion.openSpring
+let notchCloseSpring = NotchMotion.closeSpring
 /// Moving between pages, and the Notch resizing to fit one: open, as in Electron where a resize uses the open spring.
-let notchPageSpring = notchOpenSpring
+let notchPageSpring = NotchMotion.pageSpring
 
 /// Directional horizontal slide for switching Pages while open. Reads `direction` dynamically during the transition phase
 /// so rapid reversals always move the incoming and outgoing Pages along the same axis.
@@ -962,8 +1023,14 @@ private func notchSwitchTransition(reduceMotion: Bool, direction: @escaping @Mai
 }
 
 /// What the dock and the apps tray come in with: a beat after the Notch (Electron's 0.04s and 0.06s), and out fast.
-private func chromeTransition(delay: Double, anchor: UnitPoint, offset: CGSize) -> AnyTransition {
-    .asymmetric(
+private func chromeTransition(delay: Double, anchor: UnitPoint, offset: CGSize, reduceMotion: Bool) -> AnyTransition {
+    if reduceMotion {
+        return .asymmetric(
+            insertion: .opacity.animation(.easeOut(duration: 0.15)),
+            removal: .opacity.animation(.easeOut(duration: 0.12))
+        )
+    }
+    return .asymmetric(
         insertion: .scale(scale: 0.92, anchor: anchor).combined(with: .offset(offset)).combined(with: .opacity)
             .animation(notchOpenSpring.delay(delay)),
         removal: .scale(scale: 0.94, anchor: anchor).combined(with: .opacity).animation(.easeOut(duration: 0.12)))
@@ -986,17 +1053,23 @@ private struct ViewSwitcher: View {
     var body: some View {
         HStack(spacing: 3) {
             ForEach(pages, id: \.self) { item in
-                Button { withAnimation(notchPageSpring) { page = item } } label: {
+                Button { withAnimation(NotchMotion.page(reduceMotion: reduceMotion)) { page = item } } label: {
                     Image(systemName: item.symbol)
                         .font(.system(size: 11, weight: .semibold))
                         .foregroundStyle(item == page ? .black : .white.opacity(0.6))
                         .frame(width: 24, height: 24)
                         .background {
-                            if item == page { Circle().fill(.white).matchedGeometryEffect(id: "highlight", in: highlight) }
+                            if item == page {
+                                if reduceMotion {
+                                    Circle().fill(.white).transition(.opacity)
+                                } else {
+                                    Circle().fill(.white).matchedGeometryEffect(id: "highlight", in: highlight)
+                                }
+                            }
                         }
                         .contentShape(Circle())
                 }
-                .buttonStyle(.lively)
+                .buttonStyle(.tactile(.icon))
                 .help(item.label)
                 .accessibilityLabel(item.label)
                 .accessibilityAddTraits(item == page ? .isSelected : [])
@@ -1020,7 +1093,7 @@ private struct ViewSwitcher: View {
                     }
                     .contentShape(Circle())
             }
-            .buttonStyle(.lively)
+            .buttonStyle(.tactile(.icon))
             .help(locked ? "Unlock" : "Keep open")
             .accessibilityLabel(locked ? "Unlock" : "Keep open")
             .accessibilityAddTraits(locked ? .isSelected : [])
@@ -1032,7 +1105,7 @@ private struct ViewSwitcher: View {
                         .frame(width: 24, height: 24)
                         .contentShape(Circle())
                 }
-                .buttonStyle(.lively)
+                .buttonStyle(.tactile(.icon))
                 .help(updateInstalled ? "Update installed — restart to use it" : "Update available")
                 .accessibilityLabel(updateInstalled ? "Update installed, restart to use it" : "Update available")
             }
@@ -1043,7 +1116,7 @@ private struct ViewSwitcher: View {
                     .frame(width: 24, height: 24)
                     .contentShape(Circle())
             }
-            .buttonStyle(.lively)
+            .buttonStyle(.tactile(.icon))
             .help("Settings")
             .accessibilityLabel("Settings")
             // Quit sits at the dock's end, like the Electron version's power button.
@@ -1054,7 +1127,7 @@ private struct ViewSwitcher: View {
                     .frame(width: 24, height: 24)
                     .contentShape(Circle())
             }
-            .buttonStyle(.lively)
+            .buttonStyle(.tactile(.icon))
             .help("Quit CatNotch")
             .accessibilityLabel("Quit CatNotch")
         }
@@ -1135,13 +1208,13 @@ struct NotchView: View {
         let top = model.isOpen ? NotchLayout.openEar : NotchLayout.ear
         let shape = NotchShape(topCornerRadius: top, bottomCornerRadius: model.isOpen ? 24 : 14)
         let frameSize = CGSize(width: size.width + 2 * top, height: size.height)
-        let spring = model.isOpen ? notchOpenSpring : notchCloseSpring
+        let spring = model.isOpen ? NotchMotion.open(reduceMotion: reduceMotion) : NotchMotion.close(reduceMotion: reduceMotion)
         let resizeCurve = NotchLayout.resizeCurve(
             isOpen: model.isOpen, page: model.page, previousPage: lastPage ?? model.page,
             stripHeight: stripHeight, previousStripHeight: lastStripHeight)
         let openResizeSpring: Animation? = switch resizeCurve {
-        case .open: notchPageSpring
-        case .close: notchCloseSpring
+        case .open: NotchMotion.page(reduceMotion: reduceMotion)
+        case .close: NotchMotion.close(reduceMotion: reduceMotion)
         case nil: nil
         }
         VStack(spacing: 4) {
@@ -1155,24 +1228,30 @@ struct NotchView: View {
             }
 
             // The ambient glow along the bottom of Home while music plays, in the companion's colour. It is only made while
-            // it shows, so a closed Notch or another page has no player running.
-            let ambient = model.isOpen && !stripOnly && model.page == .home && model.ambientVideo && nowPlaying.isPlaying
+            // it shows, so a closed Notch or another page has no player running; Reduce Motion shows a static gradient.
+            let ambient = model.isOpen && !stripOnly && model.page == .home && model.ambientVideo && model.showMusic && nowPlaying.isPlaying
             Group {
                 if ambient {
-                    AmbientVideo(shift: AmbientShift(accent: model.accent))
-                        .frame(width: frameSize.width, height: size.height * 0.9)
-                        .frame(width: frameSize.width, height: size.height, alignment: .bottom)
-                        .clipShape(shape)
-                        .allowsHitTesting(false)
-                        .transition(.opacity)
+                    Group {
+                        if reduceMotion {
+                            LinearGradient(colors: [.clear, Color(hex: model.accent).opacity(0.18)], startPoint: .top, endPoint: .bottom)
+                        } else {
+                            AmbientVideo(shift: AmbientShift(accent: model.accent))
+                        }
+                    }
+                    .frame(width: frameSize.width, height: size.height * 0.9)
+                    .frame(width: frameSize.width, height: size.height, alignment: .bottom)
+                    .clipShape(shape)
+                    .allowsHitTesting(false)
+                    .transition(.opacity)
                 }
             }
-            .animation(.easeOut(duration: 0.8), value: ambient)
+            .animation(reduceMotion ? .easeOut(duration: 0.2) : .easeOut(duration: 0.8), value: ambient)
 
             if model.isOpen {
                 VStack(spacing: NotchLayout.gap) {
                     if let request { ClaudeStrip(request: request, count: claude.requests.count, accent: Color(hex: model.accent), claude: claude).id(request.id) }
-                    if let finished { ClaudeFinishedBanner(title: finished.title, accent: Color(hex: model.accent), claude: claude) }
+                    if let finished { ClaudeFinishedBanner(title: finished.title, accent: Color(hex: model.accent), claude: claude).id(finished.id) }
                     if !stripOnly {
                         let pageSize = pageContent()
                         ZStack(alignment: .top) {
@@ -1184,6 +1263,8 @@ struct NotchView: View {
                         .frame(width: pageSize.width, height: pageSize.height, alignment: .top)
                     }
                 }
+                .animation(NotchMotion.swap(reduceMotion: reduceMotion), value: request?.id)
+                .animation(NotchMotion.micro(reduceMotion: reduceMotion), value: finished?.id)
                 .foregroundStyle(.white)
                 .padding(.horizontal, NotchLayout.side).padding(.bottom, NotchLayout.bottom)
                 .padding(.top, closed.height + NotchLayout.topGap)
@@ -1195,7 +1276,7 @@ struct NotchView: View {
                 // The Electron Notch's closed bar: what is happening on the left, inset from the edge (8pt on a hardware notch,
                 // 20pt on the pill); the time on the right. Nothing is drawn inside the cutout.
                 let left: ClosedLeft = system.headphones != nil ? .headphones : focus.phase == .running ? .focus : model.closedCompanion ? .companion : model.closedClock ? .clock : .none
-                let rightClock = model.closedClock && left != .clock && left != .headphones && !nowPlaying.hasTrack // the clock moves over when the left has something else
+                let rightClock = model.closedClock && left != .clock && left != .headphones && !(model.showMusic && nowPlaying.hasTrack) // the clock moves over when the left has something else
                 ZStack {
                     Group {
                         switch left {
@@ -1215,12 +1296,15 @@ struct NotchView: View {
                     .transition(.opacity)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     HStack(spacing: 8) {
-                        if rightClock { ClosedClock() }
-                        if nowPlaying.hasTrack { PulsingArt(image: nowPlaying.art, tint: nowPlaying.tint, playing: nowPlaying.isPlaying) } // the art on the right, swelling and easing back while playing, still when paused
+                        if rightClock { ClosedClock().transition(.opacity) }
+                        if model.showMusic && nowPlaying.hasTrack { PulsingArt(image: nowPlaying.art, tint: nowPlaying.tint, playing: nowPlaying.isPlaying).transition(.opacity) } // the art on the right, swelling and easing back while playing, still when paused
                     }
                     .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { rightWidth = $0 }
                     .frame(maxWidth: .infinity, alignment: .trailing)
                 }
+                .animation(reduceMotion ? .linear(duration: 0.12) : .easeOut(duration: 0.18), value: left)
+                .animation(reduceMotion ? .linear(duration: 0.12) : .easeOut(duration: 0.18), value: rightClock)
+                .animation(reduceMotion ? .linear(duration: 0.12) : .easeOut(duration: 0.18), value: nowPlaying.hasTrack)
                 .padding(.horizontal, model.cutout > 0 ? NotchLayout.closedInset : NotchLayout.closedInsetPill)
                 .frame(width: size.width, height: closed.height)
             }
@@ -1239,7 +1323,7 @@ struct NotchView: View {
             model.wing = wing
             if model.cutout > 0 { model.hover.closed.width = model.cutout + 2 * wing }
         }
-        .animation(model.isOpen ? notchPageSpring : notchCloseSpring, value: closed.width)
+        .animation(model.isOpen ? NotchMotion.page(reduceMotion: reduceMotion) : NotchMotion.close(reduceMotion: reduceMotion), value: closed.width)
         .onChange(of: wanted, initial: true) {
             model.hover.open = wanted
             if model.isOpen { model.resized?() }
@@ -1260,7 +1344,7 @@ struct NotchView: View {
             if model.isOpen && !stripOnly && !system.apps.isEmpty {
                 AppsTray(system: system, style: model.style, flavor: model.flavor)
                     .offset(x: 48)
-                    .transition(chromeTransition(delay: 0.06, anchor: .topLeading, offset: CGSize(width: -10, height: 0)))
+                    .transition(chromeTransition(delay: 0.06, anchor: .topLeading, offset: CGSize(width: -10, height: 0), reduceMotion: reduceMotion))
             }
         }
             // The dock hangs under the open Notch as its own pill, like the Electron version, and pops in a beat after it.
@@ -1269,7 +1353,7 @@ struct NotchView: View {
             if model.isOpen && !stripOnly && (!model.locked || model.pointerInside) {
                 ViewSwitcher(page: Bindable(model).page, pages: NotchPage.shown(calendar: agenda.showCalendar, off: model.pagesOff), style: model.style, flavor: model.flavor,
                              locked: Bindable(model).locked, updateIndicator: update.showNotchIndicator, updateInstalled: update.isInstalled, onLock: { model.onLock?() })
-                    .transition(chromeTransition(delay: 0.04, anchor: .top, offset: CGSize(width: 0, height: -10)))
+                    .transition(chromeTransition(delay: 0.04, anchor: .top, offset: CGSize(width: 0, height: -10), reduceMotion: reduceMotion))
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
@@ -1318,7 +1402,7 @@ struct NotchView: View {
                 Task { @MainActor in
                     model.fileDrag = false
                     shelf.add([url])
-                    withAnimation(notchPageSpring) { model.page = .files }
+                    withAnimation(NotchMotion.page(reduceMotion: reduceMotion)) { model.page = .files }
                 }
             }
         }
@@ -1332,7 +1416,7 @@ struct NotchView: View {
     let store = CatNotchStore(directory: dir, legacyDirectory: dir)
     let model = NotchModel(open: CGSize(width: 620, height: 300))
     return NotchView(model: model, focus: FocusModel(store: store), tasks: TaskModel(store: store),
-                     nowPlaying: NowPlayingModel(), agenda: AgendaModel(store: store),
+                     nowPlaying: NowPlayingModel(store: store), agenda: AgendaModel(store: store),
                      shelf: ShelfModel(store: store), screenshots: ScreenshotModel(),
                      system: SystemModel(), usage: UsageModel(store: store), claude: ClaudeModel(store: store), update: UpdateModel(store: store))
         .background(.gray.opacity(0.3))

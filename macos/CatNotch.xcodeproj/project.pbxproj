@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		B00000000000000000000250 /* NotchMotion.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000250 /* NotchMotion.swift */; };
 		B00000000000000000000097 /* SourceInfo.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000097 /* SourceInfo.swift */; };
 		B00000000000000000000096 /* ClaudeViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000096 /* ClaudeViews.swift */; };
 		B00000000000000000000095 /* ClaudeModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000095 /* ClaudeModel.swift */; };
@@ -104,6 +105,7 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		A00000000000000000000250 /* NotchMotion.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotchMotion.swift; sourceTree = "<group>"; };
 		A00000000000000000000097 /* SourceInfo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SourceInfo.swift; sourceTree = "<group>"; };
 		A00000000000000000000096 /* ClaudeViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClaudeViews.swift; sourceTree = "<group>"; };
 		A00000000000000000000095 /* ClaudeModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClaudeModel.swift; sourceTree = "<group>"; };
@@ -247,6 +249,7 @@
 				A00000000000000000000069 /* ShelfModel.swift */,
 				A00000000000000000000042 /* SettingsWindow.swift */,
 				A00000000000000000000041 /* GlobalShortcut.swift */,
+				A00000000000000000000250 /* NotchMotion.swift */,
 				A00000000000000000000097 /* SourceInfo.swift */,
 				A00000000000000000000096 /* ClaudeViews.swift */,
 				A00000000000000000000095 /* ClaudeModel.swift */,
@@ -472,6 +475,7 @@
 				B00000000000000000000069 /* ShelfModel.swift in Sources */,
 				B00000000000000000000042 /* SettingsWindow.swift in Sources */,
 				B00000000000000000000041 /* GlobalShortcut.swift in Sources */,
+				B00000000000000000000250 /* NotchMotion.swift in Sources */,
 				B00000000000000000000097 /* SourceInfo.swift in Sources */,
 				B00000000000000000000096 /* ClaudeViews.swift in Sources */,
 				B00000000000000000000095 /* ClaudeModel.swift in Sources */,

@@ -16,13 +16,14 @@ private let globe: [(lat: Double, lon: Double)] = (0..<9).flatMap { ring -> [(la
 private struct Orb: View {
     let fraction: Double
     let tint: Tint
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         ZStack {
             Circle().fill(tint.color).blur(radius: 8).padding(8).opacity(0.06 + 0.22 * fraction) // light from the filled part
-            // 20 fps is plenty for slow dots; the timeline only runs while the tile is on screen.
-            TimelineView(.animation(minimumInterval: 1 / 20)) { timeline in
-                let t = timeline.date.timeIntervalSinceReferenceDate
+            // 20 fps is plenty for slow dots; the timeline pauses when Reduce Motion is enabled.
+            TimelineView(.animation(minimumInterval: 1 / 20, paused: reduceMotion)) { timeline in
+                let t = reduceMotion ? 0.0 : timeline.date.timeIntervalSinceReferenceDate
                 Canvas { context, size in
                     let projection = Projection(yaw: t * 0.55, tilt: 0.35, cx: size.width / 2, cy: size.height / 2, scale: size.width * 0.44)
                     let unit = size.width / 64
@@ -84,6 +85,7 @@ private struct Gauge: View {
     let scale: CGFloat
     @State private var on = false
     @Environment(\.companionAccent) private var accent
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let used = Int(limit.used.rounded())
@@ -93,7 +95,7 @@ private struct Gauge: View {
         VStack(spacing: 8 * scale) {
             Orb(fraction: limit.used / 100, tint: color)
                 .frame(width: size, height: size)
-                .scaleEffect(on ? 1.04 : 1)
+                .scaleEffect(on && !reduceMotion ? 1.04 : 1)
                 .opacity(note == nil ? 1 : 0.4)
             HStack(alignment: .firstTextBaseline, spacing: 0) { // the percent under the orb, its unit small beside it
                 Text("\(used)").font(.system(size: 17 * max(scale, 0.8), weight: .semibold).monospacedDigit()).tracking(-0.5)
@@ -108,7 +110,7 @@ private struct Gauge: View {
         .frame(width: column)
         .contentShape(Rectangle())
         .background(PointerOver { on = $0 })
-        .animation(.easeOut(duration: 0.15), value: on)
+        .animation(NotchMotion.micro(reduceMotion: reduceMotion), value: on)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(detail(name, limit)), \(used) percent used" + (note.map { ", \($0)" } ?? ""))
     }
@@ -166,7 +168,7 @@ private struct ActivityRing: View {
 
     private func sweep(to value: Double, delay: Double) {
         guard !reduceMotion else { shown = value; return }
-        withAnimation(.timingCurve(0.3, 0, 0.2, 1, duration: 1.4).delay(delay)) { shown = value }
+        withAnimation(.timingCurve(0.3, 0, 0.2, 1, duration: 0.75).delay(delay)) { shown = value }
     }
 }
 
@@ -174,6 +176,7 @@ private struct ActivityRing: View {
 /// a little while the others dim.
 private struct Rings: View {
     @Environment(\.companionAccent) private var accent
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let limits: [Limit]
     let size: CGFloat
     @Binding var active: String?
@@ -183,10 +186,9 @@ private struct Rings: View {
         ZStack {
             ForEach(Array(limits.enumerated()), id: \.element.label) { i, limit in
                 let lit = active == nil || active == limit.ringKey
-                ActivityRing(limit: limit, lead: limits.leads(limit), diameter: size - CGFloat(i) * band * 2 - width, width: width, delay: 0.15 + Double(i) * 0.2)
+                ActivityRing(limit: limit, lead: limits.leads(limit), diameter: size - CGFloat(i) * band * 2 - width, width: width, delay: 0.06 + Double(i) * 0.08)
                     .opacity(lit ? 1 : 0.3)
-                    .scaleEffect(active == limit.ringKey ? 1.03 : 1)
-                    .animation(.spring(duration: 0.25), value: active)
+                    .scaleEffect(active == limit.ringKey && !reduceMotion ? 1.03 : 1)
             }
             // The hovered window's percent in the middle, in its colour: the only place it shows (legends show the reset).
             if let limit = limits.first(where: { $0.ringKey == active }) {
@@ -198,10 +200,10 @@ private struct Rings: View {
                     Text(windowName(limit.label)).font(.system(size: max(6.5, hole * 0.27), weight: .semibold)).foregroundStyle(.white.opacity(0.55))
                 }
                 .lineLimit(1).minimumScaleFactor(0.6).frame(width: hole * 1.7)
-                .transition(.scale(scale: 0.8).combined(with: .opacity))
+                .transition(reduceMotion ? .opacity : .scale(scale: 0.8).combined(with: .opacity))
             }
         }
-        .animation(.snappy(duration: 0.2), value: active)
+        .animation(reduceMotion ? NotchMotion.micro(reduceMotion: true) : .snappy(duration: 0.18), value: active)
         .frame(width: size, height: size)
         .contentShape(Circle())
         .onContinuousHover { phase in
@@ -216,6 +218,7 @@ private struct Rings: View {
 /// never gets cut; the hovered window's detail shows in the middle of the rings instead.
 private struct RingLegend: View {
     @Environment(\.companionAccent) private var accent
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let limit: Limit
     let lead: Bool
     @Binding var active: String?
@@ -231,7 +234,7 @@ private struct RingLegend: View {
         }
         .lineLimit(1)
         .opacity(active == nil || on ? 1 : 0.4)
-        .animation(.snappy(duration: 0.2), value: active)
+        .animation(NotchMotion.micro(reduceMotion: reduceMotion), value: active)
         .contentShape(Rectangle())
         .onHover { inside in if inside { active = limit.ringKey } else if on { active = nil } }
         .accessibilityElement(children: .ignore)
@@ -281,6 +284,7 @@ private struct RingsCard: View {
 /// One window beside the rings: its name in small caps over when it refills (the percent shows in the rings on hover), in its ring's colour.
 private struct WindowStat: View {
     @Environment(\.companionAccent) private var accent
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let limit: Limit
     let lead: Bool
     @Binding var active: String?
@@ -294,7 +298,7 @@ private struct WindowStat: View {
         }
         .lineLimit(1).minimumScaleFactor(0.7)
         .opacity(active == nil || on ? 1 : 0.4)
-        .animation(.snappy(duration: 0.2), value: active)
+        .animation(NotchMotion.micro(reduceMotion: reduceMotion), value: active)
         .contentShape(Rectangle())
         .onHover { inside in if inside { active = limit.ringKey } else if on { active = nil } }
         .accessibilityElement(children: .ignore)
@@ -302,29 +306,54 @@ private struct WindowStat: View {
     }
 }
 
-/// A tool whose reading failed, in place of its orbs: why, and a retry. The arrow turns while it checks.
+/// A tool whose reading failed, in place of its orbs: why, and a retry. The arrow turns clockwise and completes its turn cleanly.
 private struct RetryGauge: View {
     let name: String
     let error: LimitsError
     var usage: UsageModel
-    @State private var busy = false
+    @State private var spinStart: Date?
+    @State private var stopAt: Date?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private static let turnSeconds = 0.7
+    private var busy: Bool { spinStart != nil }
+
+    private func spinAngle(at date: Date) -> Double {
+        guard let spinStart, !reduceMotion else { return 0 }
+        let target = stopAt.map { min(date, $0) } ?? date
+        return (max(0, target.timeIntervalSince(spinStart)) / Self.turnSeconds) * 360
+    }
 
     var body: some View {
         Button {
             guard !busy else { return }
-            busy = true
+            let start = Date()
+            spinStart = start
+            stopAt = nil
             Task {
                 async let turn: Void = (try? await Task.sleep(for: .milliseconds(700))) ?? () // one full turn, so a fast answer still reads as "checked"
                 await usage.refresh(force: true)
                 await turn
-                busy = false
+                if !reduceMotion {
+                    let elapsed = Date().timeIntervalSince(start)
+                    let turns = max(1.0, ceil(elapsed / Self.turnSeconds))
+                    let end = start.addingTimeInterval(turns * Self.turnSeconds)
+                    stopAt = end
+                    let remaining = end.timeIntervalSinceNow
+                    if remaining > 0 { try? await Task.sleep(for: .seconds(remaining)) }
+                }
+                spinStart = nil
+                stopAt = nil
             }
         } label: {
             VStack(spacing: 3) {
-                Image(systemName: "arrow.clockwise").font(.system(size: 15, weight: .semibold)).foregroundStyle(.white.opacity(0.75))
-                    .rotationEffect(.degrees(busy ? 360 : 0))
-                    .animation(busy ? .linear(duration: 0.7).repeatForever(autoreverses: false) : .default, value: busy)
-                    .frame(width: 46, height: 46).background(Circle().fill(.white.opacity(0.1)))
+                TimelineView(.animation(paused: !busy || reduceMotion)) { context in
+                    Image(systemName: "arrow.clockwise").font(.system(size: 15, weight: .semibold)).foregroundStyle(.white.opacity(0.75))
+                        .rotationEffect(.degrees(spinAngle(at: context.date)))
+                        .opacity(reduceMotion && busy ? 0.45 : 1)
+                        .animation(NotchMotion.micro(reduceMotion: reduceMotion), value: busy)
+                }
+                .frame(width: 46, height: 46).background(Circle().fill(.white.opacity(0.1)))
                 VStack(spacing: 3) {
                     Text(name).font(.system(size: 11, weight: .medium)).foregroundStyle(.white.opacity(0.85))
                     Text(busy ? "Checking…" : error == .expired ? "Sign in again" : "Tap to retry")
@@ -333,7 +362,7 @@ private struct RetryGauge: View {
             }
             .frame(maxWidth: .infinity).contentShape(Rectangle())
         }
-        .buttonStyle(.lively)
+        .buttonStyle(.tactile(.card))
         .accessibilityLabel("\(name): \(error == .expired ? "sign in again" : "could not be read"). Check again")
     }
 }
@@ -371,7 +400,7 @@ private struct ReloadButton: View {
             .opacity(reduceMotion && loading ? 0.4 : 1)
             .frame(width: 22, height: 22).contentShape(Circle())
         }
-        .buttonStyle(.lively)
+        .buttonStyle(.tactile(.icon))
         .onChange(of: loading, initial: true) { _, on in
             guard !reduceMotion else { return }
             let now = Date.timeIntervalSinceReferenceDate
@@ -414,6 +443,7 @@ private struct ReloadButton: View {
 
 /// The question asked once before any login is read.
 private struct ConsentBody: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var usage: UsageModel
     @State private var showSource = false
 
@@ -427,9 +457,11 @@ private struct ConsentBody: View {
             // The icon swaps the one line for the whole list: what is read, from where, and where it is sent.
             if showSource {
                 ScrollView { SourceLines(source: .aiUsage, size: 10) }.scrollIndicators(.never)
+                    .transition(.opacity)
             } else {
                 Text(DataSource.aiUsage.summary)
                     .font(.system(size: 11)).foregroundStyle(.white.opacity(0.55)).fixedSize(horizontal: false, vertical: true)
+                    .transition(.opacity)
             }
             Spacer(minLength: 0)
             HStack(spacing: 10) {
@@ -438,8 +470,9 @@ private struct ConsentBody: View {
                 }
                 Button("Not now") { usage.answer(false) }.foregroundStyle(.white.opacity(0.7))
             }
-            .buttonStyle(.lively).font(.system(size: 12, weight: .semibold))
+            .buttonStyle(.tactile(.pill)).font(.system(size: 12, weight: .semibold))
         }
+        .animation(NotchMotion.micro(reduceMotion: reduceMotion), value: showSource)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 }

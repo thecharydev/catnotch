@@ -72,6 +72,7 @@ private struct WheelScrollsSideways: NSViewRepresentable {
 /// With `onRemove`, a cross on its corner appears on hover (the Electron shelf's chip) and grows when pointed at, like the tile.
 private struct FileTile<Menu: View>: View {
     @Environment(\.companionAccent) private var accent
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let url: URL?
     let name: String
     var onRemove: (() -> Void)?
@@ -83,6 +84,7 @@ private struct FileTile<Menu: View>: View {
     @ViewBuilder let menu: Menu
     @State private var hovering = false
     @State private var overCross = false
+    @State private var pressed = false
 
     var body: some View {
         let tile = VStack(spacing: 5) {
@@ -94,11 +96,11 @@ private struct FileTile<Menu: View>: View {
                             Image(systemName: "xmark").font(.system(size: 8, weight: .bold)).foregroundStyle(.white.opacity(overCross ? 1 : 0.85))
                                 .frame(width: 17, height: 17).background(Circle().fill(Color(white: overCross ? 0.28 : 0.17)))
                                 .overlay(Circle().strokeBorder(.white.opacity(0.14)))
-                                .scaleEffect(overCross ? 1.15 : 1)
+                                .scaleEffect(!reduceMotion && overCross ? 1.15 : 1)
                         }
-                        .buttonStyle(.plain).onHover { overCross = $0 }.pointerCursor()
-                        .animation(.spring(duration: 0.25), value: overCross).offset(x: 6, y: -6).accessibilityLabel("Remove \(name)")
-                        .transition(.scale(scale: 0.5).combined(with: .opacity))
+                        .buttonStyle(.tactile(.icon, destructive: true)).onHover { overCross = $0 }
+                        .animation(NotchMotion.micro(reduceMotion: reduceMotion), value: overCross).offset(x: 6, y: -6).accessibilityLabel("Remove \(name)")
+                        .transition(reduceMotion ? .opacity : .scale(scale: 0.5).combined(with: .opacity))
                     }
                 }
             Text(name).font(.system(size: 10, weight: .medium)).foregroundStyle(.white.opacity(0.7))
@@ -106,11 +108,13 @@ private struct FileTile<Menu: View>: View {
         }
         .frame(width: 74)
         .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(.white.opacity(hovering && url != nil ? 0.08 : 0)).padding(.horizontal, -2).padding(.vertical, -4))
-        .scaleEffect(hovering && url != nil ? 1.05 : 1)
-        .animation(.spring(duration: 0.25), value: hovering)
-        .opacity(url == nil ? 0.4 : 1)
+        .scaleEffect(reduceMotion ? 1 : (pressed ? 0.95 : (hovering && url != nil ? 1.05 : 1)))
+        .opacity(url == nil ? 0.4 : (pressed ? 0.80 : 1))
+        .animation(reduceMotion ? NotchMotion.micro(reduceMotion: true) : .spring(duration: 0.25), value: hovering)
+        .animation(NotchMotion.press, value: pressed)
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
+        .onDisappear { pressed = false }
         .help(url == nil ? "\(name) can't be found" : "\(name)\nClick to open, drag out to use it elsewhere"
               + (dragOut == nil ? "" : "\n⌘-click to select, ⌘-drag to take it off the Notch"))
         .contextMenu { menu }
@@ -119,9 +123,20 @@ private struct FileTile<Menu: View>: View {
                 .onTapGesture {
                     if let onCommandClick, NSEvent.modifierFlags.contains(.command) { onCommandClick() } else { NSWorkspace.shared.open(url) }
                 }
+                .simultaneousGesture(
+                    DragGesture(minimumDistance: 0)
+                        .onChanged { value in
+                            let dist = hypot(value.translation.width, value.translation.height)
+                            if dist < 4 { pressed = true } else { pressed = false }
+                        }
+                        .onEnded { _ in pressed = false }
+                )
                 .pointerCursor()
             if let dragOut {
-                clickable.gesture(DragGesture(minimumDistance: 4).onChanged { _ in dragOut() })
+                clickable.gesture(DragGesture(minimumDistance: 4).onChanged { _ in
+                    pressed = false
+                    dragOut()
+                })
             } else {
                 clickable.onDrag { NSItemProvider(contentsOf: url) ?? NSItemProvider() } // the real file, so any app can take it
             }
@@ -140,6 +155,7 @@ private struct FileTile<Menu: View>: View {
 /// and Command-drag or Remove takes them (or all) off the shelf without touching files on disk.
 private struct ShelfWell: View {
     @Environment(\.companionAccent) private var accent
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let shelf: ShelfModel
     let lit: Bool
     @State private var selection: Set<String> = []
@@ -149,7 +165,7 @@ private struct ShelfWell: View {
     private var expanded: Bool { shelf.showAll }
 
     private func remove(_ entries: [ShelfEntry]) {
-        withAnimation(.spring(duration: 0.3)) { shelf.remove(entries) }
+        withAnimation(NotchMotion.springList(reduceMotion: reduceMotion)) { shelf.remove(entries) }
         selection.subtract(entries.map(\.id))
     }
 
@@ -171,7 +187,7 @@ private struct ShelfWell: View {
         }
         .id(entry.id)
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("shelf")) } action: { frames[entry.id] = $0 }
-        .transition(.scale(scale: 0.6).combined(with: .opacity))
+        .transition(reduceMotion ? .opacity : .scale(scale: 0.6).combined(with: .opacity))
     }
 
     var body: some View {
@@ -187,17 +203,20 @@ private struct ShelfWell: View {
                     expanded: expanded,
                     onSelectAll: { selection = Set(ids) },
                     onRemove: { remove(selection.isEmpty ? entries : entries.filter { selection.contains($0.id) }) },
-                    onToggleExpand: { shelf.showAll.toggle() }
+                    onToggleExpand: {
+                        withAnimation(NotchMotion.page(reduceMotion: reduceMotion)) { shelf.showAll.toggle() }
+                    }
                 )
             }
             if entries.isEmpty {
                 VStack(spacing: 5) {
                     Image(systemName: lit ? "arrow.down.circle.fill" : "arrow.down.to.line").font(.system(size: 18, weight: .medium))
-                        .foregroundStyle(lit ? accent : .white.opacity(0.35)).symbolEffect(.bounce, value: lit)
+                        .foregroundStyle(lit ? accent : .white.opacity(0.35)).symbolEffect(.bounce, value: reduceMotion ? false : lit)
                     Text(lit ? "Drop to keep it here" : "Drop files here").font(.system(size: 12, weight: .medium))
                         .foregroundStyle(.white.opacity(lit ? 1 : 0.4))
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .transition(.opacity)
             } else if expanded {
                 ScrollView(.vertical) {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 74, maximum: 74), spacing: 4)], alignment: .leading, spacing: 4) {
@@ -208,6 +227,7 @@ private struct ShelfWell: View {
                     .selectableTiles(space: "shelf", items: ids, frames: frames, selection: $selection, box: $box, accent: accent)
                 }
                 .scrollIndicators(.never)
+                .transition(.opacity)
             } else {
                 ScrollViewReader { proxy in
                     ScrollView(.horizontal) {
@@ -221,7 +241,7 @@ private struct ShelfWell: View {
                     }
                     .scrollIndicators(.never)
                     .onChange(of: entries.last?.id) { _, last in
-                        if let last { withAnimation { proxy.scrollTo(last, anchor: .trailing) } }
+                        if let last { withAnimation(NotchMotion.list(reduceMotion: reduceMotion)) { proxy.scrollTo(last, anchor: .trailing) } }
                     }
                 }
                 .mask(HStack(spacing: 0) { // fades at the edges once there is more than fits
@@ -229,6 +249,7 @@ private struct ShelfWell: View {
                     Color.black
                     LinearGradient(colors: [.black, .clear], startPoint: .leading, endPoint: .trailing).frame(width: 10)
                 })
+                .transition(.opacity)
             }
         }
         .padding(10)
@@ -236,8 +257,9 @@ private struct ShelfWell: View {
         .background(shape.fill(accent.opacity(lit ? 0.14 : 0)))
         // Grey dashes at rest, the accent while a file is on its way in.
         .overlay(shape.strokeBorder(lit ? accent.opacity(0.85) : .white.opacity(0.18), style: StrokeStyle(lineWidth: 1.5, dash: [5, 4])))
-        .animation(.spring(duration: 0.3), value: ids)
-        .animation(.easeOut(duration: 0.2), value: lit)
+        .animation(NotchMotion.springList(reduceMotion: reduceMotion), value: ids)
+        .animation(NotchMotion.swap(reduceMotion: reduceMotion), value: expanded)
+        .animation(NotchMotion.micro(reduceMotion: reduceMotion), value: lit)
         .onChange(of: ids) { _, now in selection.formIntersection(now) }
         .onDisappear { selection = [] }
     }
@@ -288,6 +310,7 @@ private struct ShelfWell: View {
 private struct CardIcon: View {
     let symbol: String
     let help: String
+    var destructive = false
     let action: () -> Void
 
     var body: some View {
@@ -295,7 +318,7 @@ private struct CardIcon: View {
             Image(systemName: symbol).font(.system(size: 10, weight: .semibold)).foregroundStyle(.white.opacity(0.65))
                 .frame(width: 22, height: 22).background(Circle().fill(.white.opacity(0.08)))
         }
-        .buttonStyle(.lively).help(help).accessibilityLabel(help)
+        .buttonStyle(.tactile(.icon, destructive: destructive)).help(help).accessibilityLabel(help)
     }
 }
 
@@ -324,6 +347,7 @@ private struct FilesCardHeader: View {
                 CardIcon(
                     symbol: "trash",
                     help: selectionCount == 0 ? "Remove all from the Notch" : "Remove \(selectionCount) from the Notch",
+                    destructive: true,
                     action: onRemove
                 )
             }
@@ -357,6 +381,7 @@ private extension View {
                 if let rect = box.wrappedValue {
                     Rectangle().fill(accent.opacity(0.15)).overlay(Rectangle().strokeBorder(accent.opacity(0.7)))
                         .frame(width: rect.width, height: rect.height).offset(x: rect.minX, y: rect.minY).allowsHitTesting(false)
+                        .transition(.opacity)
                 }
             }
             .gesture(DragGesture(minimumDistance: 3, coordinateSpace: .named(space))
@@ -366,7 +391,9 @@ private extension View {
                     box.wrappedValue = next
                     selection.wrappedValue = Screenshots.touched(by: next, frames: frames.filter { items.contains($0.key) })
                 }
-                .onEnded { _ in box.wrappedValue = nil })
+                .onEnded { _ in
+                    withAnimation(.easeOut(duration: 0.12)) { box.wrappedValue = nil }
+                })
             .onTapGesture { selection.wrappedValue = [] }
     }
 }
@@ -376,6 +403,7 @@ private extension View {
 /// them (or all) off the card, never off the disk.
 private struct ScreenshotsCard: View {
     @Environment(\.companionAccent) private var accent
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let shelf: ShelfModel
     let screenshots: ScreenshotModel
     @State private var selection: Set<URL> = []
@@ -385,7 +413,7 @@ private struct ScreenshotsCard: View {
     private var expanded: Bool { screenshots.showAll }
 
     private func remove(_ urls: [URL]) {
-        withAnimation(.spring(duration: 0.3)) { screenshots.remove(urls) }
+        withAnimation(NotchMotion.springList(reduceMotion: reduceMotion)) { screenshots.remove(urls) }
         selection.subtract(urls)
     }
 
@@ -405,7 +433,7 @@ private struct ScreenshotsCard: View {
             Button("Move to Trash", role: .destructive) { screenshots.trash(url) }
         }
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("shots")) } action: { frames[url] = $0 }
-        .transition(.scale(scale: 0.6).combined(with: .opacity))
+        .transition(reduceMotion ? .opacity : .scale(scale: 0.6).combined(with: .opacity))
     }
 
     var body: some View {
@@ -419,14 +447,19 @@ private struct ScreenshotsCard: View {
                 expanded: expanded,
                 onSelectAll: { selection = Set(items) },
                 onRemove: { remove(selection.isEmpty ? items : items.filter(selection.contains)) },
-                onToggleExpand: { screenshots.showAll.toggle() }
+                onToggleExpand: {
+                    withAnimation(NotchMotion.page(reduceMotion: reduceMotion)) { screenshots.showAll.toggle() }
+                }
             )
             if screenshots.blocked {
-                VStack(spacing: 6) {
+                VStack(spacing: 8) {
                     Text("CatNotch can't open \(screenshots.folder?.lastPathComponent ?? "your screenshot folder")")
                         .font(.system(size: 11)).foregroundStyle(.white.opacity(0.5)).multilineTextAlignment(.center)
-                    Button("Allow Access…") { screenshots.askForAccess() }
-                    .controlSize(.small)
+                    Button { screenshots.askForAccess() } label: {
+                        Text("Allow Access…").font(.system(size: 11, weight: .semibold)).foregroundStyle(.black)
+                            .padding(.horizontal, 12).padding(.vertical, 5).background(Capsule().fill(accent))
+                    }
+                    .buttonStyle(.tactile(.pill))
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if items.isEmpty {
@@ -441,8 +474,9 @@ private struct ScreenshotsCard: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .selectableTiles(space: "shots", items: items, frames: frames, selection: $selection, box: $box, accent: accent)
                 }
-                .animation(.spring(duration: 0.3), value: items)
+                .animation(NotchMotion.springList(reduceMotion: reduceMotion), value: items)
                 .scrollIndicators(.never)
+                .transition(.opacity)
             } else {
                 ScrollView(.horizontal) {
                     LazyHStack(spacing: 4) { // lazy: a Desktop can hold hundreds, each with a thumbnail to make
@@ -453,8 +487,9 @@ private struct ScreenshotsCard: View {
                     .background(WheelScrollsSideways())
                     .selectableTiles(space: "shots", items: items, frames: frames, selection: $selection, box: $box, accent: accent)
                 }
-                .animation(.spring(duration: 0.3), value: items)
+                .animation(NotchMotion.springList(reduceMotion: reduceMotion), value: items)
                 .scrollIndicators(.never)
+                .transition(.opacity)
             }
         }
         .padding(10)
@@ -463,6 +498,7 @@ private struct ScreenshotsCard: View {
             let card = RoundedRectangle(cornerRadius: 18, style: .continuous)
             card.fill(.white.opacity(0.06)).overlay(card.strokeBorder(.white.opacity(0.1)))
         }
+        .animation(NotchMotion.swap(reduceMotion: reduceMotion), value: expanded)
         .onChange(of: screenshots.items) { _, now in selection.formIntersection(now) } // gone files leave the count
         .onDisappear { selection = [] } // the Notch closed or another view opened
     }
@@ -470,6 +506,7 @@ private struct ScreenshotsCard: View {
 
 /// The Files view: the shelf you drop onto, and the screenshots.
 struct FilesPage: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let shelf: ShelfModel
     let screenshots: ScreenshotModel
     /// A file is over the Notch, or being dragged toward it.
@@ -479,9 +516,10 @@ struct FilesPage: View {
         let expanded = screenshots.showAll || shelf.showAll
         let size = expanded ? NotchLayout.screenshotsContent : NotchLayout.filesContent
         HStack(spacing: NotchLayout.gap) {
-            if !screenshots.showAll { ShelfWell(shelf: shelf, lit: targeted) } // Show All gives Screenshots the whole page
-            if !shelf.showAll { ScreenshotsCard(shelf: shelf, screenshots: screenshots) } // Show All gives Shelf the whole page
+            if !screenshots.showAll { ShelfWell(shelf: shelf, lit: targeted).transition(.opacity) } // Show All gives Screenshots the whole page
+            if !shelf.showAll { ScreenshotsCard(shelf: shelf, screenshots: screenshots).transition(.opacity) } // Show All gives Shelf the whole page
         }
+        .animation(NotchMotion.page(reduceMotion: reduceMotion), value: expanded)
         .frame(width: size.width, height: size.height)
         .onAppear { shelf.refresh(); screenshots.refresh() }
         .onDisappear { screenshots.showAll = false; shelf.showAll = false } // the Notch closed or another page opened: back to the shelf
