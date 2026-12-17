@@ -65,6 +65,10 @@ final class SettingsWindow {
 
         let appItem = NSMenuItem()
         let appMenu = NSMenu()
+        let settingsItem = NSMenuItem(title: "Settings…", action: #selector(openSettingsFromMenu), keyEquivalent: ",")
+        settingsItem.target = SettingsWindow.self
+        appMenu.addItem(settingsItem)
+        appMenu.addItem(.separator())
         appMenu.addItem(withTitle: "Quit CatNotch", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         appItem.submenu = appMenu
         main.addItem(appItem)
@@ -89,6 +93,10 @@ final class SettingsWindow {
         main.addItem(editItem)
 
         NSApp.mainMenu = main
+    }
+
+    @objc private static func openSettingsFromMenu() {
+        NotificationCenter.default.post(name: .openSettings, object: nil)
     }
 
     /// Opens it, or brings the open one to the front.
