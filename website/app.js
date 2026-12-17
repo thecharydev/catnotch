@@ -1665,18 +1665,20 @@
     });
   });
 
-  // Copy terminal command
-  const copyBtn = document.getElementById('copyBtn');
-  const xattrCmd = document.getElementById('xattrCmd');
-  copyBtn?.addEventListener('click', async () => {
-    if (!xattrCmd) return;
-    try {
-      await navigator.clipboard.writeText(xattrCmd.textContent.trim());
-      copyBtn.textContent = 'Copied';
-      setTimeout(() => { copyBtn.textContent = 'Copy'; }, 1800);
-    } catch {
-      copyBtn.textContent = 'Copy failed';
-    }
+  // Copy terminal commands
+  document.querySelectorAll('.copy-btn').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const targetId = btn.getAttribute('data-copy-target') || (btn.id === 'copyBtn' ? 'xattrCmd' : null);
+      const target = targetId ? document.getElementById(targetId) : null;
+      if (!target) return;
+      try {
+        await navigator.clipboard.writeText(target.textContent.trim());
+        btn.textContent = 'Copied';
+        setTimeout(() => { btn.textContent = 'Copy'; }, 1800);
+      } catch {
+        btn.textContent = 'Copy failed';
+      }
+    });
   });
 
   // =========================================================

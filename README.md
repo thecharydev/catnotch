@@ -71,11 +71,26 @@ CatNotch sits at the top centre of your screen as a slim bar. Hover it, and it o
 
 Requires macOS 14 (Sonoma) or newer on Apple silicon. On a MacBook with a notch, CatNotch wraps the real notch. On any other screen it shows a slim pill instead.
 
+### Homebrew (recommended)
+
+```sh
+brew install --cask thecharydev/tap/catnotch
+```
+
+To upgrade or uninstall later:
+
+```sh
+brew upgrade --cask catnotch
+brew uninstall --cask catnotch          # add --zap to also remove app data
+```
+
+### Direct DMG download
+
 [![Download for macOS](https://img.shields.io/github/v/release/thecharydev/catnotch?label=Download%20for%20macOS&logo=apple&style=for-the-badge)](https://github.com/thecharydev/catnotch/releases/latest/download/CatNotch.dmg)
 
 1. Download [**CatNotch.dmg**](https://github.com/thecharydev/catnotch/releases/latest/download/CatNotch.dmg) (Apple silicon). Older versions are on [Releases](https://github.com/thecharydev/catnotch/releases).
 2. Open it and drag CatNotch to Applications.
-3. Open CatNotch. macOS will block it (see below).
+3. Open CatNotch. macOS will block the first launch (see below).
 
 ### "CatNotch Not Opened"
 
