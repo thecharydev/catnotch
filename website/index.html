@@ -8,8 +8,8 @@
     window.dataLayer.push({ 'gtm.start': new Date().getTime(), event: 'gtm.js' });
   </script>
   <script async src="https://www.googletagmanager.com/gtm.js?id=GTM-W3TSQR2L"></script>
-  <title>CatNotch — The notch workspace for macOS</title>
-  <meta name="description" content="Turn your MacBook notch into a quiet workspace: music, focus timer with an animated companion, tasks, file shelf, calendar, and AI session prompts." />
+  <title>CatNotch (Cat Notch) — The Mac Notch &amp; Claude Notch Workspace</title>
+  <meta name="description" content="CatNotch (Cat Notch) is a free, open-source Mac notch and Claude Notch workspace for macOS: music, focus timer, tasks, file shelf, calendar, and AI session prompts." />
   <meta name="author" content="Chary" />
   <meta name="robots" content="index, follow" />
   <meta name="theme-color" content="#11111B" />
@@ -17,18 +17,18 @@
 
   <meta property="og:site_name" content="CatNotch" />
   <meta property="og:locale" content="en_US" />
-  <meta property="og:title" content="CatNotch — The notch workspace for macOS" />
-  <meta property="og:description" content="Hover your MacBook notch to open music, a focus timer, tasks, a file shelf, AI usage, calendar, and Claude Code / Codex / Antigravity prompts." />
+  <meta property="og:title" content="CatNotch (Cat Notch) — The Mac Notch &amp; Claude Notch Workspace" />
+  <meta property="og:description" content="Turn your Mac notch into a quiet workspace with CatNotch (Cat Notch): music, focus timer, tasks, file shelf, AI usage, calendar, and Claude Notch prompts." />
   <meta property="og:type" content="website" />
   <meta property="og:url" content="https://catnotch.pages.dev/" />
   <meta property="og:image" content="https://catnotch.pages.dev/assets/og-image.png" />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
-  <meta property="og:image:alt" content="CatNotch — The MacBook notch workspace showing Glance view with companion, now playing, and AI usage orbs" />
+  <meta property="og:image:alt" content="CatNotch (Cat Notch) — The Mac notch workspace showing Glance view with companion, now playing, and AI usage orbs" />
 
   <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:title" content="CatNotch — The notch workspace for macOS" />
-  <meta name="twitter:description" content="Turn your MacBook notch into a quiet workspace for music, focus, tasks, files, calendar, and AI session prompts." />
+  <meta name="twitter:title" content="CatNotch (Cat Notch) — The Mac Notch &amp; Claude Notch Workspace" />
+  <meta name="twitter:description" content="CatNotch (Cat Notch) is a free Mac notch and Claude Notch workspace for music, focus, tasks, files, calendar, and AI session prompts." />
   <meta name="twitter:image" content="https://catnotch.pages.dev/assets/og-image.png" />
 
   <script type="application/ld+json">
@@ -36,6 +36,7 @@
     "@context": "https://schema.org",
     "@type": "WebSite",
     "name": "CatNotch",
+    "alternateName": ["Cat Notch", "catnotch", "cat notch"],
     "url": "https://catnotch.pages.dev/"
   }
   </script>
@@ -45,12 +46,14 @@
     "@context": "https://schema.org",
     "@type": "SoftwareApplication",
     "name": "CatNotch",
+    "alternateName": "Cat Notch",
     "description": "A native macOS notch workspace for now playing, focus timer, tasks, file shelf, AI usage, calendar, reminders, and AI session prompts.",
     "url": "https://catnotch.pages.dev/",
     "downloadUrl": "https://github.com/thecharydev/catnotch/releases/latest/download/CatNotch.dmg",
     "operatingSystem": "macOS 14+",
     "processorRequirements": "Apple silicon",
     "applicationCategory": "UtilitiesApplication",
+    "keywords": "CatNotch, Cat Notch, Mac notch, Claude notch, MacBook notch, Dynamic Island macOS, Claude Code notch",
     "softwareVersion": "2.0.11",
     "license": "https://opensource.org/licenses/MIT",
     "screenshot": "https://catnotch.pages.dev/assets/notch-glance.png",
@@ -71,6 +74,47 @@
       "price": "0",
       "priceCurrency": "USD"
     }
+  }
+  </script>
+
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    "mainEntity": [
+      {
+        "@type": "Question",
+        "name": "What is CatNotch (Cat Notch)?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "CatNotch (often searched as Cat Notch) is a free, open-source Dynamic Island style workspace for the macOS notch. It turns the area around your MacBook camera notch into a quiet bar for music, a focus timer, tasks, a file shelf, calendar, reminders, and AI coding prompts."
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "Does CatNotch work on Macs without a notch?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "Yes. On a MacBook Pro or MacBook Air with a hardware notch, CatNotch wraps the physical cutout. On external monitors or older Macs without a notch, it displays a slim floating pill at the top center of the screen."
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "How does Claude Notch / AI Prompts work?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "CatNotch listens on a local hook port for Claude Code, Codex, and Antigravity. When an agent asks a question or needs command approval, the notch peeks open so you can approve or reply without switching windows."
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "How is CatNotch different from Boring Notch, NotchNook, or Alcove?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "CatNotch is 100% free under the MIT license, built in pure native Swift/SwiftUI with zero third-party packages, and is the only Mac notch workspace with built-in Claude Code, Codex, and Antigravity session prompts and usage orbs."
+        }
+      }
+    ]
   }
   </script>
 
@@ -414,9 +458,9 @@
       <div class="container hero-inner">
         <div class="hero-copy">
           <p class="version-pill">v2.0.11 · macOS 14+ · Apple silicon · MIT</p>
-          <h1>The MacBook notch workspace.</h1>
+          <h1>The Mac notch workspace.</h1>
           <p class="lead">
-            CatNotch sits at the top centre of your screen as a slim bar. Hover it to open your music, a focus timer with an animated companion, tasks, a shelf for files, AI usage, calendar, reminders, and AI session prompts. Move away, and it folds back out of your way.
+            CatNotch (Cat Notch) turns your Mac notch into a slim, quiet workspace at the top centre of your screen. Hover it to open music, a focus timer with an animated companion, tasks, a file shelf, AI usage, calendar, reminders, and <a href="ai-notch.html">Claude Notch</a> AI session prompts. Move away, and it folds back out of your way.
           </p>
           <div class="hero-actions">
             <a href="https://github.com/thecharydev/catnotch/releases/latest/download/CatNotch.dmg" class="btn-primary">
@@ -440,7 +484,7 @@
 
           <figure class="showcase-frame">
             <div class="showcase-img-wrap">
-              <img src="assets/notch-glance.png" alt="CatNotch Glance view showing the companion, now playing controls, and AI usage orbs" width="1620" height="444" fetchpriority="high" class="showcase-img is-active" data-view-img="glance" />
+              <img src="assets/notch-glance.png" alt="CatNotch (Cat Notch) Glance view showing the companion, now playing controls, and AI usage orbs" width="1620" height="444" fetchpriority="high" class="showcase-img is-active" data-view-img="glance" />
               <img src="assets/notch-desk.png" alt="CatNotch Desk view showing the focus timer beside the task list" width="1508" height="444" loading="lazy" class="showcase-img" data-view-img="desk" />
               <img src="assets/notch-shelf.png" alt="CatNotch Shelf view showing dropped files and screenshot catcher" width="1348" height="444" loading="lazy" class="showcase-img" data-view-img="shelf" />
             </div>
@@ -669,7 +713,7 @@
   <footer class="site-footer">
     <div class="container footer-inner">
       <div class="footer-credits">
-        <p>Built on <a href="https://github.com/yashsrivasta7a/deskNotch" target="_blank" rel="noopener">DeskNotch</a> by Yash Srivastava · Developed by <a href="https://github.com/thecharydev" target="_blank" rel="noopener">Chary</a></p>
+        <p>Developed by <a href="https://github.com/thecharydev" target="_blank" rel="noopener">Chary</a> · Inspired by <a href="https://github.com/yashsrivasta7a/deskNotch" target="_blank" rel="noopener">DeskNotch</a> by Yash Srivastava</p>
         <p>Themes use the <a href="https://github.com/catppuccin/catppuccin" target="_blank" rel="noopener">Catppuccin</a> palette (MIT) · <a href="ai-notch.html">Claude &amp; AI Notch</a> · <a href="compare.html">Compare Mac Notch Apps</a></p>
       </div>
       <p class="footer-meta">MIT License · <code>com.thecharydev.catnotch</code></p>
