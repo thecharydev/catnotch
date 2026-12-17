@@ -588,13 +588,18 @@
           <div class="install-steps">
             <ol class="steps-list">
               <li>
-                <strong>Download CatNotch.dmg</strong>
-                <p>Grab the latest Apple silicon release (v2.0.11) from GitHub. Older 1.0.x builds for Intel Macs remain on Releases.</p>
-                <a href="https://github.com/thecharydev/catnotch/releases/latest/download/CatNotch.dmg" class="inline-download">Download CatNotch.dmg</a>
+                <strong>Install with Homebrew (or download CatNotch.dmg)</strong>
+                <p>Requires macOS 14 (Sonoma) or newer on Apple silicon. Install via Homebrew or grab the latest release from GitHub (older 1.0.x builds for Intel Macs remain on Releases).</p>
+                <div class="code-box">
+                  <code id="brewInstallCmd">brew install --cask thecharydev/tap/catnotch</code>
+                  <button type="button" class="copy-btn" data-copy-target="brewInstallCmd" aria-label="Copy Homebrew install command">Copy</button>
+                </div>
+                <p class="sub-step">Upgrade with <code>brew upgrade --cask catnotch</code> · Uninstall with <code>brew uninstall --cask catnotch</code></p>
+                <a href="https://github.com/thecharydev/catnotch/releases/latest/download/CatNotch.dmg" class="inline-download">Or download CatNotch.dmg directly</a>
               </li>
               <li>
-                <strong>Drag to Applications &amp; open</strong>
-                <p>Open the disk image, drag CatNotch into your Applications folder, and launch it.</p>
+                <strong>Open CatNotch</strong>
+                <p>If using the disk image, drag CatNotch into your Applications folder, then launch it.</p>
               </li>
               <li>
                 <strong>Allow first open (not notarized)</strong>
@@ -602,7 +607,7 @@
                 <p class="sub-step">Open <strong>System Settings → Privacy and Security</strong> and click <strong>Open Anyway</strong>, or run this once in Terminal:</p>
                 <div class="code-box">
                   <code id="xattrCmd">xattr -cr /Applications/CatNotch.app</code>
-                  <button type="button" class="copy-btn" id="copyBtn" aria-label="Copy terminal command">Copy</button>
+                  <button type="button" class="copy-btn" id="copyBtn" data-copy-target="xattrCmd" aria-label="Copy terminal command">Copy</button>
                 </div>
               </li>
             </ol>
