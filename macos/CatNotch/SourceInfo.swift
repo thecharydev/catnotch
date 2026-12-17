@@ -33,46 +33,32 @@ enum HandCursor {
     }
 }
 
-/// Counts the pointer in on enter and out on leave, and out on removal too: a view that goes away under the pointer
-/// (a task ticked off, a page swapped) would otherwise leave the hand stuck.
+/// Counts the pointer in on enter and out on leave, and out on removal or disable too: a view that goes away
+/// or becomes disabled under the pointer would otherwise leave the hand stuck.
 private struct PointerCursor: ViewModifier {
-    @State private var on = false
+    @Environment(\.isEnabled) private var isEnabled
+    @State private var inside = false
+    @State private var counted = false
 
     func body(content: Content) -> some View {
         content
-            .onHover { inside in
-                guard inside != on else { return }
-                on = inside
-                if inside { HandCursor.enter() } else { HandCursor.leave() }
+            .onHover { hover in
+                inside = hover
+                sync()
             }
-            .onDisappear { if on { on = false; HandCursor.leave() } }
+            .onChange(of: isEnabled) { sync() }
+            .onDisappear {
+                inside = false
+                sync()
+            }
     }
-}
 
-/// A plain button that answers the pointer: it lifts and brightens on hover, sinks on press, and shows the hand.
-struct LivelyButtonStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View { Lively(configuration: configuration) }
-
-    private struct Lively: View {
-        let configuration: Configuration
-        @State private var hovering = false
-        @Environment(\.isEnabled) private var enabled
-
-        var body: some View {
-            configuration.label
-                .brightness(hovering && enabled ? 0.18 : 0)
-                .scaleEffect(configuration.isPressed ? 0.9 : hovering && enabled ? 1.08 : 1)
-                .opacity(configuration.isPressed ? 0.75 : 1)
-                .animation(.spring(duration: 0.22, bounce: 0.35), value: hovering)
-                .animation(.spring(duration: 0.15), value: configuration.isPressed)
-                .onHover { hovering = $0 }
-                .pointerCursor()
-        }
+    private func sync() {
+        let want = inside && isEnabled
+        guard want != counted else { return }
+        counted = want
+        if want { HandCursor.enter() } else { HandCursor.leave() }
     }
-}
-
-extension ButtonStyle where Self == LivelyButtonStyle {
-    static var lively: LivelyButtonStyle { LivelyButtonStyle() }
 }
 
 /// The small info icon beside anything that reads from somewhere: hover for the one line, click to open the whole
@@ -81,15 +67,17 @@ extension ButtonStyle where Self == LivelyButtonStyle {
 struct SourceInfo: View {
     let source: DataSource
     @Binding var open: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        Button { open.toggle() } label: {
+        Button {
+            withAnimation(NotchMotion.micro(reduceMotion: reduceMotion)) { open.toggle() }
+        } label: {
             Image(systemName: open ? "info.circle.fill" : "info.circle")
                 .font(.system(size: 11, weight: .medium)).foregroundStyle(.white.opacity(open ? 0.85 : 0.5))
                 .frame(width: 18, height: 18).contentShape(Circle())
         }
-        .buttonStyle(.plain)
-        .pointerCursor()
+        .buttonStyle(.tactile(.icon))
         .help(source.summary)
         .accessibilityLabel("How CatNotch gets this")
         .accessibilityHint(source.summary)

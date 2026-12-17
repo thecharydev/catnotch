@@ -180,6 +180,12 @@ final class ClaudeModel {
         if on { finishedTimer?.cancel() } else if finished != nil { startFinishedTimer() }
     }
 
+    /// Dismisses the finished banner immediately (e.g., on Escape).
+    func dismissFinished() {
+        finishedTimer?.cancel()
+        finished = nil
+    }
+
     /// The Claude page was looked at: "Done" rows go back to idle.
     func markSeen() { hooks.sessions.markSeen() }
 

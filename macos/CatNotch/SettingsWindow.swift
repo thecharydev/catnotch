@@ -10,11 +10,12 @@ private let loginLogger = Logger(subsystem: "com.thecharydev.catnotch", category
 private struct SourceNote: View {
     let source: DataSource
     @State private var open = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         Text(source.summary).font(.caption).foregroundStyle(.secondary)
         // Not a DisclosureGroup: its label only toggles from the arrow.
-        Button { withAnimation { open.toggle() } } label: {
+        Button { withAnimation(NotchMotion.micro(reduceMotion: reduceMotion)) { open.toggle() } } label: {
             HStack(spacing: 4) {
                 Image(systemName: "chevron.right").rotationEffect(.degrees(open ? 90 : 0)).font(.caption2.weight(.semibold))
                 Text("How CatNotch gets this")
@@ -29,6 +30,7 @@ private struct SourceNote: View {
             VStack(alignment: .leading, spacing: 4) {
                 ForEach(source.lines, id: \.self) { Text($0).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
             }
+            .transition(.opacity)
         }
     }
 }
@@ -56,14 +58,45 @@ final class SettingsWindow {
         }
     }
 
-    /// Just Quit, so the menu bar is not empty. ponytail: add Settings/Edit items if they are missed.
-    private static func installMainMenu() {
+    /// App, File (⌘W), and Edit (⌘Z/⇧⌘Z/⌘X/⌘C/⌘V/⌘A) menus so standard macOS shortcuts work in TextFields and Settings.
+    static func installMainMenu() {
         guard NSApp.mainMenu == nil else { return }
-        let main = NSMenu(), app = NSMenuItem(), menu = NSMenu()
-        menu.addItem(withTitle: "Quit CatNotch", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
-        app.submenu = menu
-        main.addItem(app)
+        let main = NSMenu()
+
+        let appItem = NSMenuItem()
+        let appMenu = NSMenu()
+        let settingsItem = NSMenuItem(title: "Settings…", action: #selector(openSettingsFromMenu), keyEquivalent: ",")
+        settingsItem.target = SettingsWindow.self
+        appMenu.addItem(settingsItem)
+        appMenu.addItem(.separator())
+        appMenu.addItem(withTitle: "Quit CatNotch", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        appItem.submenu = appMenu
+        main.addItem(appItem)
+
+        let fileItem = NSMenuItem()
+        let fileMenu = NSMenu(title: "File")
+        fileMenu.addItem(withTitle: "Close", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
+        fileItem.submenu = fileMenu
+        main.addItem(fileItem)
+
+        let editItem = NSMenuItem()
+        let editMenu = NSMenu(title: "Edit")
+        editMenu.addItem(withTitle: "Undo", action: Selector(("undo:")), keyEquivalent: "z")
+        let redo = editMenu.addItem(withTitle: "Redo", action: Selector(("redo:")), keyEquivalent: "z")
+        redo.keyEquivalentModifierMask = [.command, .shift]
+        editMenu.addItem(.separator())
+        editMenu.addItem(withTitle: "Cut", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
+        editMenu.addItem(withTitle: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
+        editMenu.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+        editMenu.addItem(withTitle: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+        editItem.submenu = editMenu
+        main.addItem(editItem)
+
         NSApp.mainMenu = main
+    }
+
+    @objc private static func openSettingsFromMenu() {
+        NotificationCenter.default.post(name: .openSettings, object: nil)
     }
 
     /// Opens it, or brings the open one to the front.
@@ -143,6 +176,7 @@ private struct SettingsView: View {
     @State private var reacts: Bool
     @State private var ambient: Bool
     @State private var showAvatar: Bool
+    @State private var showMusic: Bool
     @State private var showBluetooth: Bool
     @State private var showDesk: Bool
     @State private var showReminders: Bool
@@ -152,6 +186,7 @@ private struct SettingsView: View {
     @State private var hideFullscreen: Bool
     @State private var opensAtLogin = SMAppService.mainApp.status == .enabled
     @State private var screens = NSScreen.screens
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     init(store: CatNotchStore, focus: FocusModel, agenda: AgendaModel, usage: UsageModel, claude: ClaudeModel, update: UpdateModel) {
         self.store = store
@@ -173,6 +208,7 @@ private struct SettingsView: View {
         _reacts = State(initialValue: store.data.companionReact)
         _ambient = State(initialValue: store.data.ambientVideo)
         _showAvatar = State(initialValue: store.data.showAvatar)
+        _showMusic = State(initialValue: store.data.showMusic)
         _showBluetooth = State(initialValue: store.data.showBluetooth)
         _showDesk = State(initialValue: store.data.showDesk)
         _showReminders = State(initialValue: store.data.showReminders)
@@ -190,15 +226,9 @@ private struct SettingsView: View {
                 }
                 .listStyle(.sidebar)
                 // The project's GitHub, at the foot of the sidebar whatever the section.
-                Button { NSWorkspace.shared.open(URL(string: "https://github.com/thecharydev/catnotch")!) } label: {
-                    Label { Text("GitHub") } icon: { Image("GitHubMark").renderingMode(.template).resizable().scaledToFit().frame(width: 14, height: 14) }
-                        .foregroundStyle(.secondary)
-                        .padding(.horizontal, 24).padding(.top, 12).padding(.bottom, 20)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .contentShape(Rectangle())
+                GitHubLinkButton {
+                    NSWorkspace.shared.open(URL(string: "https://github.com/thecharydev/catnotch")!)
                 }
-                .buttonStyle(.plain)
-                .help("CatNotch on GitHub")
             }
             .frame(width: 190)
             Form {
@@ -257,15 +287,12 @@ private struct SettingsView: View {
                     levelBadge(page.level)
                     Spacer()
                     Button(update.isWhatsNewExpanded ? "Hide" : "What's new") {
-                        update.toggleWhatsNew()
+                        withAnimation(NotchMotion.list(reduceMotion: reduceMotion)) { update.toggleWhatsNew() }
                     }
                 }
             }
             if let page = update.whatsNew, update.showWhatsNewCard {
                 VStack(alignment: .leading, spacing: 8) {
-                    if page.justUpdated {
-                        Text("What's new in CatNotch \(page.version)").font(.headline)
-                    }
                     if page.titles.isEmpty {
                         Text("The release notes are on GitHub.").foregroundStyle(.secondary)
                     } else {
@@ -280,6 +307,7 @@ private struct SettingsView: View {
                     .padding(.top, 2)
                 }
                 .padding(.vertical, 4)
+                .transition(.opacity)
             }
         }
     }
@@ -318,6 +346,10 @@ private struct SettingsView: View {
             sectionToggle("Reminders", $showReminders) { $0.showReminders = $1 }
             sectionToggle("Files", $showFiles) { $0.showFiles = $1 }
             sectionToggle("AI sessions", $showClaude) { $0.showClaude = $1 }
+        }
+        Section("Now Playing") {
+            sectionToggle("Show Now Playing", $showMusic) { $0.showMusic = $1 }
+            Text("Shows the active track on Home and in the closed Notch.").font(.caption).foregroundStyle(.secondary)
         }
         closedSection
         Section { Button("Quit CatNotch") { NSApp.terminate(nil) } }
@@ -359,6 +391,7 @@ private struct SettingsView: View {
             Text("Background and opacity colour the Transparent and Glass styles; Black stays black. The accent is a thin line along the sides and bottom.").font(.caption).foregroundStyle(.secondary)
             Toggle("Ambient glow", isOn: Binding(get: { ambient }, set: { on in ambient = on; store.update { $0.ambientVideo = on } }))
             Text("A soft video light on Home while music plays, in the companion's colour.").font(.caption).foregroundStyle(.secondary)
+            Text("Hold ⌘ and drag tiles on Home to reorder them.").font(.caption).foregroundStyle(.secondary)
         }
     }
 
@@ -538,12 +571,7 @@ private struct SettingsView: View {
 
     /// A round colour button, ringed when chosen.
     private func swatch(_ name: String, _ hex: UInt32, chosen: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Circle().fill(Color(hex: hex)).frame(width: 16, height: 16)
-                .overlay(Circle().strokeBorder(.primary.opacity(chosen ? 0.9 : 0.15), lineWidth: chosen ? 2 : 1))
-        }
-        .buttonStyle(.plain).help(name).accessibilityLabel(name)
-        .accessibilityAddTraits(chosen ? .isSelected : [])
+        SwatchButton(name: name, hex: hex, chosen: chosen, action: action)
     }
 
     /// A SwiftUI colour picker over a 0xRRGGBB value.
@@ -557,20 +585,19 @@ private struct SettingsView: View {
 
     /// One round button of the character picker, ringed when it is the chosen one.
     private func characterButton<Content: View>(_ item: CompanionCharacter, @ViewBuilder content: () -> Content) -> some View {
-        Button {
-            if item == .photo, photo == nil || character == .photo { guard choosePhoto() else { return } }
-            character = item
-            store.update { $0.avatar = item }
-        } label: {
-            content().opacity(character == item ? 1 : 0.55)
-                .frame(width: 28, height: 28)
-                .background { if character == item { Circle().fill(.primary.opacity(0.14)) } }
-                .contentShape(Circle())
-        }
-        .buttonStyle(.plain)
-        .help(item == .photo ? (photo == nil ? "Use your own photo" : "Your photo. Click again to change it") : item.label)
-        .accessibilityLabel(item == .photo ? "Your photo" : item.label)
-        .accessibilityAddTraits(character == item ? .isSelected : [])
+        CharacterPickerButton(
+            chosen: character == item,
+            helpText: item == .photo ? (photo == nil ? "Use your own photo" : "Your photo. Click again to change it") : item.label,
+            accessibilityLabel: item == .photo ? "Your photo" : item.label,
+            action: {
+                if item == .photo, photo == nil || character == .photo { guard choosePhoto() else { return } }
+                withAnimation(NotchMotion.micro(reduceMotion: reduceMotion)) {
+                    character = item
+                }
+                store.update { $0.avatar = item }
+            },
+            content: content()
+        )
     }
 
     /// Asks for a picture. False when none was chosen.
@@ -598,5 +625,109 @@ private struct SettingsView: View {
             loginLogger.error("Could not turn open at login \(on ? "on" : "off", privacy: .public) (code: \((error as NSError).code, privacy: .public))")
         }
         opensAtLogin = SMAppService.mainApp.status == .enabled
+    }
+}
+
+private struct SwatchButton: View {
+    let name: String
+    let hex: UInt32
+    let chosen: Bool
+    let action: () -> Void
+    @State private var hovering = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        Button(action: action) {
+            Circle().fill(Color(hex: hex)).frame(width: 16, height: 16)
+                .overlay(Circle().strokeBorder(.primary.opacity(chosen ? 0.9 : (hovering ? 0.45 : 0.15)), lineWidth: chosen ? 2 : 1))
+        }
+        .buttonStyle(SettingsPickerButtonStyle(hoverScale: 1.08, pressScale: 0.92, hovering: hovering, reduceMotion: reduceMotion))
+        .onHover { hovering = $0 }
+        .help(name)
+        .accessibilityLabel(name)
+        .accessibilityAddTraits(chosen ? .isSelected : [])
+    }
+}
+
+private struct CharacterPickerButton<Content: View>: View {
+    let chosen: Bool
+    let helpText: String
+    let accessibilityLabel: String
+    let action: () -> Void
+    let content: Content
+    @State private var hovering = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        Button(action: action) {
+            content
+                .opacity(chosen ? 1 : (hovering ? 0.85 : 0.55))
+                .frame(width: 28, height: 28)
+                .background {
+                    if chosen {
+                        Circle().fill(.primary.opacity(hovering ? 0.18 : 0.14))
+                    } else if hovering {
+                        Circle().fill(.primary.opacity(0.07))
+                    }
+                }
+                .contentShape(Circle())
+        }
+        .buttonStyle(SettingsPickerButtonStyle(hoverScale: 1.05, pressScale: 0.94, hovering: hovering, reduceMotion: reduceMotion))
+        .onHover { hovering = $0 }
+        .help(helpText)
+        .accessibilityLabel(accessibilityLabel)
+        .accessibilityAddTraits(chosen ? .isSelected : [])
+    }
+}
+
+private struct SettingsPickerButtonStyle: ButtonStyle {
+    let hoverScale: CGFloat
+    let pressScale: CGFloat
+    let hovering: Bool
+    let reduceMotion: Bool
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(reduceMotion ? 1 : (configuration.isPressed ? pressScale : (hovering ? hoverScale : 1)))
+            .opacity(configuration.isPressed ? 0.78 : 1)
+            .animation(.easeOut(duration: 0.12), value: hovering)
+            .animation(.easeOut(duration: 0.10), value: configuration.isPressed)
+            .pointerCursor()
+    }
+}
+
+private struct GitHubLinkButton: View {
+    let action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            Label {
+                Text("GitHub").underline(hovering)
+            } icon: {
+                Image("GitHubMark").renderingMode(.template).resizable().scaledToFit().frame(width: 14, height: 14)
+            }
+            .foregroundStyle(hovering ? .primary : .secondary)
+            .padding(.horizontal, 24).padding(.top, 12).padding(.bottom, 20)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(GitHubLinkStyle(hovering: hovering))
+        .onHover { hovering = $0 }
+        .help("CatNotch on GitHub")
+    }
+
+    private struct GitHubLinkStyle: ButtonStyle {
+        let hovering: Bool
+        @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+        func makeBody(configuration: Configuration) -> some View {
+            configuration.label
+                .scaleEffect(!reduceMotion && configuration.isPressed ? 0.98 : 1)
+                .opacity(configuration.isPressed ? 0.75 : 1)
+                .animation(.easeOut(duration: 0.12), value: hovering)
+                .animation(.easeOut(duration: 0.10), value: configuration.isPressed)
+                .pointerCursor()
+        }
     }
 }

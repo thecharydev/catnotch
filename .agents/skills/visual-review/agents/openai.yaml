@@ -1,0 +1,5 @@
+interface:
+  display_name: "Visual Review"
+  short_description: "Visually compare your understanding against the spec before implementing"
+policy:
+  allow_implicit_invocation: true

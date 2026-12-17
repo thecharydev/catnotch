@@ -6,3 +6,28 @@
 # xcode
 xcuserdata
 DerivedData
+
+# audits
+docs/audits/
+*-audit.html
+
+# macOS
+.DS_Store
+*.swp
+*~
+
+# Xcode / test artifacts
+*.xcresult
+*.xcuserdatad/
+*.moved-aside
+
+# local scratch & uploads
+.shed/
+
+# logs & temp
+*.log
+*.tmp
+
+# Claude local state
+.claude/settings.local.json
+.claude/worktrees/

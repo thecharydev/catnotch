@@ -54,6 +54,7 @@ Needs full Xcode. If `xcodebuild` complains about Command Line Tools, set `DEVEL
   - Review code before opening a PR (run `code-review`).
   - To ship, raise a pull request from that branch into `main`, then delete the branch. Write the PR body with the `pr` skill.
   - Confirm each step separately (`git commit`, `git push`, `gh pr create`); approval for one step does not cover the next (`.agents/rules/no_git_push.md`). When the user explicitly asks to commit, push, or open a PR, skip `ask_question` / `AskUserQuestion` / `request_user_input` and run the command directly so the command approval is the single prompt; only use an interactive question tool when proposing a step the user hasn't asked for yet.
+  - Before staging or pushing untracked audit files (`*-audit.html`, `docs/audits/`) or new standalone doc files, always ask the user whether to include them or keep them local — they are usually not needed on `origin`.
 
 ## Testing rules
 

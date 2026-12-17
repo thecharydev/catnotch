@@ -66,3 +66,10 @@ private func day(_ d: Int, month: Int = 11) -> Date { cal.date(from: DateCompone
     let now = cal.date(byAdding: .hour, value: 15, to: day(5))!
     #expect(NotchKeys.day(from: nil, key: .right, now: now, calendar: cal) == day(5))
 }
+
+@Test func escapeCancelsActiveInteractionBeforeClosing() {
+    #expect(NotchKeys.escapeAction(draggingTile: true, typing: true, peeking: true) == .cancelTileDrag)
+    #expect(NotchKeys.escapeAction(draggingTile: false, typing: true, peeking: true) == .blurTextField)
+    #expect(NotchKeys.escapeAction(draggingTile: false, typing: false, peeking: true) == .dismissPeek)
+    #expect(NotchKeys.escapeAction(draggingTile: false, typing: false, peeking: false) == .closeNotch)
+}

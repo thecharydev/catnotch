@@ -20,11 +20,13 @@ struct ClosedHeadphones: View {
 extension View {
     /// The card every Home tile shares, like the Electron Notch's row: one height, a pale pane with a hairline edge,
     /// and optionally a hint of a colour (the album art's).
-    func homeTile(width: CGFloat, tint: Color? = nil) -> some View {
+    func homeTile(width: CGFloat, tint: Color? = nil, hovering: Bool = false) -> some View {
         padding(12).frame(width: width, height: NotchLayout.tile)
             .background {
                 let card = RoundedRectangle(cornerRadius: 18, style: .continuous)
-                card.fill(.white.opacity(0.1)).overlay(card.fill((tint ?? .clear).opacity(0.14))).overlay(card.strokeBorder(.white.opacity(0.14)))
+                card.fill(.white.opacity(0.1))
+                    .overlay(card.fill((tint ?? .clear).opacity(0.14)))
+                    .overlay(card.strokeBorder(.white.opacity(hovering ? 0.26 : 0.14)))
             }
     }
 }
@@ -42,6 +44,7 @@ struct ClockMode: View {
     /// A connected Bluetooth device that reports its battery, as one quiet line at the foot of the clock.
     var device: BluetoothDevice?
     @Environment(\.companionAccent) private var accent
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private static let sunrise = 6 * 60, sunset = 18 * 60
     private static let height: CGFloat = 44
     private nonisolated static let horizon: CGFloat = 25, amplitude: CGFloat = 17 // read inside the nonisolated Canvas closure
@@ -63,21 +66,29 @@ struct ClockMode: View {
                             Text(now.formatted(.dateTime.weekday(.wide))).font(.system(size: 11, weight: .semibold))
                             Text(now.formatted(.dateTime.day().month(.abbreviated))).font(.system(size: 10.5, weight: .medium)).foregroundStyle(.white.opacity(0.5))
                         }
+                        .transition(.opacity)
                     }
                 }
                 if expanded {
-                    wave(minute: minute, up: up)
-                    Text(note).font(.system(size: 10.5, weight: .medium)).foregroundStyle(.white.opacity(0.65))
+                    VStack(alignment: .leading, spacing: 4) {
+                        wave(minute: minute, up: up)
+                        Text(note).font(.system(size: 10.5, weight: .medium)).foregroundStyle(.white.opacity(0.65))
+                    }
+                    .transition(.opacity)
                 } else {
-                    Text(now.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated))).font(.system(size: 11, weight: .semibold))
-                    Label(up ? "\(span(Self.sunset - minute)) left" : "Up in \(span((Self.sunrise - minute + 1440) % 1440))", systemImage: up ? "sun.max.fill" : "moon.fill")
-                        .font(.system(size: 10.5, weight: .medium)).foregroundStyle(up ? accent : .white.opacity(0.7)).labelStyle(.titleAndIcon)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(now.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated))).font(.system(size: 11, weight: .semibold))
+                        Label(up ? "\(span(Self.sunset - minute)) left" : "Up in \(span((Self.sunrise - minute + 1440) % 1440))", systemImage: up ? "sun.max.fill" : "moon.fill")
+                            .font(.system(size: 10.5, weight: .medium)).foregroundStyle(up ? accent : .white.opacity(0.7)).labelStyle(.titleAndIcon)
+                    }
+                    .transition(.opacity)
                 }
                 if let device, let battery = device.battery {
                     Label("\(device.name) \(battery)%", systemImage: Headphones.isWorn(device.name) ? "headphones" : "dot.radiowaves.right")
                         .font(.system(size: 10.5, weight: .medium).monospacedDigit()).foregroundStyle(.white.opacity(0.6)).lineLimit(1).labelStyle(.titleAndIcon)
                 }
             }
+            .animation(NotchMotion.swap(reduceMotion: reduceMotion), value: expanded)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
             .accessibilityElement(children: .combine)
             .accessibilityLabel("\(clock.time) \(clock.meridiem), \(now.formatted(.dateTime.weekday(.wide).day().month(.wide))), \(note)")

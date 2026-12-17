@@ -108,6 +108,7 @@ private struct CompanionPhoto: View {
 /// through the night (Sleep at night).
 struct CompanionTile: View {
     @Environment(\.companionAccent) private var accent
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var model: NotchModel
     var focus: FocusModel
     var tasks: TaskModel
@@ -116,6 +117,7 @@ struct CompanionTile: View {
     @State private var driver = CompanionDriver()
     @State private var pulse = 0
     @State private var photo: NSImage?
+    @State private var hovering = false
 
     var body: some View {
         HStack(spacing: 12) {
@@ -131,9 +133,11 @@ struct CompanionTile: View {
             .frame(width: 96).frame(maxHeight: .infinity)
             ClockMode(expanded: model.dayOpen, device: model.showBluetooth ? system.bluetooth.first { $0.battery != nil } : nil)
         }
-        .homeTile(width: model.dayOpen ? NotchLayout.companionDayWidth : NotchLayout.companionWidth, tint: accent) // the glow behind the companion, in its colour
+        .homeTile(width: model.dayOpen ? NotchLayout.companionDayWidth : NotchLayout.companionWidth, tint: accent, hovering: hovering) // the glow behind the companion, in its colour
+        .animation(NotchMotion.micro(reduceMotion: reduceMotion), value: hovering)
         .contentShape(RoundedRectangle(cornerRadius: 18))
-        .onTapGesture { withAnimation(notchPageSpring) { model.dayOpen.toggle() } } // a tap unfolds the day, as in Electron
+        .onHover { hovering = $0 }
+        .onTapGesture { withAnimation(NotchMotion.page(reduceMotion: reduceMotion)) { model.dayOpen.toggle() } } // a tap unfolds the day, as in Electron
         .pointerCursor()
         .help(model.dayOpen ? "Fold the day" : "Show the day")
         .onChange(of: focus.phase) { cheer() }

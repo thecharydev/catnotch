@@ -16,6 +16,7 @@ private func timeText(_ event: AgendaEvent, on day: Date) -> String {
 /// A centred message with an optional button, for the states where there is nothing to list.
 private struct Message: View {
     @Environment(\.companionAccent) private var accent
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let text: String
     var note: String?
     /// Where the reading comes from; adds an info icon that opens the whole list in place of the note.
@@ -30,16 +31,20 @@ private struct Message: View {
                 Text(text).font(.system(size: 13, weight: .semibold))
                 if let source { SourceInfo(source: source, open: $showSource) }
             }
-            if let source, showSource { SourceLines(source: source, size: 11) }
-            else if let note { Text(note).font(.system(size: 11)).foregroundStyle(.white.opacity(0.5)).multilineTextAlignment(.center) }
+            if let source, showSource {
+                SourceLines(source: source, size: 11).transition(.opacity)
+            } else if let note {
+                Text(note).font(.system(size: 11)).foregroundStyle(.white.opacity(0.5)).multilineTextAlignment(.center).transition(.opacity)
+            }
             if let action {
                 Button(action: onAction) {
                     Text(action).font(.system(size: 11, weight: .semibold)).foregroundStyle(.black)
                         .padding(.horizontal, 12).padding(.vertical, 5).background(Capsule().fill(accent))
                 }
-                .buttonStyle(.lively).padding(.top, 2)
+                .buttonStyle(.tactile(.pill)).padding(.top, 2)
             }
         }
+        .animation(NotchMotion.micro(reduceMotion: reduceMotion), value: showSource)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .padding(.horizontal, 16)
     }
@@ -48,6 +53,7 @@ private struct Message: View {
 /// One event: dot, title, time, "Now" and Join. Birthdays and holidays swap the dot for an icon and show no time.
 private struct EventRow: View {
     @Environment(\.companionAccent) private var accent
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let event: AgendaEvent
     let day: Date
     let now: Date
@@ -75,19 +81,19 @@ private struct EventRow: View {
                 }
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain).pointerCursor()
+            .buttonStyle(.interactiveRow(cornerRadius: 6, baseOpacity: 0, hoverOpacity: 0))
             if event.joinURL != nil && !grey && !special {
                 Button { agenda.join(event) } label: {
                     Label("Join", systemImage: "video.fill").font(.system(size: 11, weight: .semibold))
                         .padding(.horizontal, 10).padding(.vertical, 3).background(Capsule().fill(.white.opacity(0.14)))
                 }
-                .buttonStyle(.lively).accessibilityLabel("Join \(event.displayTitle)")
+                .buttonStyle(.tactile(.pill)).accessibilityLabel("Join \(event.displayTitle)")
             }
         }
         .padding(.horizontal, 6).padding(.vertical, 3)
         .background(RoundedRectangle(cornerRadius: 8).fill(.white.opacity(hovering ? 0.08 : 0)))
         .opacity(grey ? 0.4 : 1)
-        .animation(.easeOut(duration: 0.15), value: hovering)
+        .animation(NotchMotion.micro(reduceMotion: reduceMotion), value: hovering)
         .onHover { hovering = $0 }
     }
 }
@@ -123,6 +129,8 @@ private struct Upcoming: View {
 
 /// One day: its heading and counts, the special days, the events, and its tasks with a line to add one.
 private struct DayPane: View {
+    @Environment(\.companionAccent) private var accent
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let day: Date
     let now: Date
     let events: [AgendaEvent]
@@ -130,6 +138,7 @@ private struct DayPane: View {
     var agenda: AgendaModel
     var tasks: TaskModel
     @State private var draft = ""
+    @FocusState private var inputFocused: Bool
 
     var body: some View {
         let list = Agenda.events(on: day, in: events)
@@ -148,14 +157,27 @@ private struct DayPane: View {
                         ForEach(special, id: \.key) { EventRow(event: $0, day: day, now: now, agenda: agenda) }
                     }
                     ForEach(normal, id: \.key) { EventRow(event: $0, day: day, now: now, grey: $0.end <= now, agenda: agenda) } // ended ones stay, greyed
-                    ForEach(mine, id: \.id) { TaskRow(task: $0, tasks: tasks) }
+                    ForEach(mine, id: \.id) {
+                        TaskRow(task: $0, tasks: tasks)
+                            .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.97)))
+                    }
                     HStack(spacing: 8) {
                         Image(systemName: "plus").font(.system(size: 10, weight: .semibold)).foregroundStyle(.white.opacity(0.4))
                         TextField("Add a task", text: $draft).textFieldStyle(.plain).font(.system(size: 12))
-                            .onSubmit { tasks.add(draft, due: day); draft = "" }
+                            .focused($inputFocused)
+                            .onSubmit {
+                                withAnimation(NotchMotion.list(reduceMotion: reduceMotion)) {
+                                    tasks.add(draft, due: day)
+                                    draft = ""
+                                }
+                            }
                     }
-                    .padding(.horizontal, 6).padding(.vertical, 5)
+                    .padding(.horizontal, 8).padding(.vertical, 5)
+                    .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(.white.opacity(0.05)))
+                    .notchFocusBorder(focused: inputFocused, accent: accent, cornerRadius: 8)
+                    .padding(.top, 4)
                 }
+                .animation(NotchMotion.list(reduceMotion: reduceMotion), value: mine.map(\.id))
             }
             .scrollIndicators(.never)
         }
@@ -165,34 +187,51 @@ private struct DayPane: View {
 /// The shown month as a grid: today filled, the chosen day ringed, a dot under a day that has something.
 private struct MonthGrid: View {
     @Environment(\.companionAccent) private var accent
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Binding var month: Date
     @Binding var selected: Date?
     let now: Date
     let busy: (Date) -> Bool
+    @State private var monthDirection: CGFloat = 1
 
     private let columns = Array(repeating: GridItem(.fixed(24), spacing: 0), count: 7)
 
-    private func go(_ by: Int) { month = Calendar.current.date(byAdding: .month, value: by, to: month)! }
+    private func go(_ by: Int) {
+        monthDirection = by >= 0 ? 1 : -1
+        withAnimation(NotchMotion.swap(reduceMotion: reduceMotion)) {
+            month = Calendar.current.date(byAdding: .month, value: by, to: month)!
+        }
+    }
 
     var body: some View {
         let cal = Calendar.current
         let atNow = cal.isDate(month, equalTo: now, toGranularity: .month)
+        let showToday = !atNow || (selected.map { !cal.isDate($0, inSameDayAs: now) } ?? false)
         VStack(spacing: 4) {
             HStack(spacing: 4) {
                 Text(month.formatted(.dateTime.month(.wide))).font(.system(size: 12, weight: .semibold))
                     + Text(" " + month.formatted(.dateTime.year(.defaultDigits))).font(.system(size: 12)).foregroundColor(.white.opacity(0.5))
                 Spacer(minLength: 0)
-                if !atNow || (selected.map { !cal.isDate($0, inSameDayAs: now) } ?? false) { // not when today itself is the chosen day
-                    Button { month = firstOfMonth(now); selected = nil } label: {
+                if showToday { // not when today itself is the chosen day
+                    Button {
+                        let target = firstOfMonth(now)
+                        monthDirection = target < month ? -1 : 1
+                        withAnimation(NotchMotion.swap(reduceMotion: reduceMotion)) {
+                            month = target
+                            selected = nil
+                        }
+                    } label: {
                         Text("TODAY").font(.system(size: 9, weight: .bold)).foregroundStyle(.black).padding(.horizontal, 6).background(Capsule().fill(accent))
                     }
-                    .buttonStyle(.lively)
+                    .buttonStyle(.tactile(.pill))
+                    .transition(reduceMotion ? .opacity : .scale(scale: 0.9).combined(with: .opacity))
                 }
                 Button { go(-1) } label: { Image(systemName: "chevron.left").font(.system(size: 9, weight: .bold)).frame(width: 16, height: 16).contentShape(Rectangle()) }
-                    .buttonStyle(.lively).accessibilityLabel("Previous month")
+                    .buttonStyle(.tactile(.icon)).accessibilityLabel("Previous month")
                 Button { go(1) } label: { Image(systemName: "chevron.right").font(.system(size: 9, weight: .bold)).frame(width: 16, height: 16).contentShape(Rectangle()) }
-                    .buttonStyle(.lively).accessibilityLabel("Next month")
+                    .buttonStyle(.tactile(.icon)).accessibilityLabel("Next month")
             }
+            .animation(NotchMotion.micro(reduceMotion: reduceMotion), value: showToday)
             LazyVGrid(columns: columns, spacing: 0) {
                 ForEach(Array("SMTWTFS".enumerated()), id: \.offset) { Text(String($0.element)).font(.system(size: 10, weight: .semibold)).foregroundStyle(.white.opacity(0.4)) }
                 ForEach(Array(Agenda.monthCells(month).enumerated()), id: \.offset) { _, d in
@@ -202,26 +241,40 @@ private struct MonthGrid: View {
                         let day = cal.date(byAdding: .day, value: d - 1, to: month)!
                         let today = cal.isDate(day, inSameDayAs: now)
                         let chosen = selected.map { cal.isDate(day, inSameDayAs: $0) } ?? false
-                        Button { selected = chosen ? nil : day } label: {
+                        Button {
+                            withAnimation(NotchMotion.swap(reduceMotion: reduceMotion)) {
+                                selected = chosen ? nil : day
+                            }
+                        } label: {
                             ZStack {
                                 if today { Circle().fill(accent) }
-                                if chosen { Circle().stroke(accent, lineWidth: 1.5) }
+                                if chosen {
+                                    Circle().stroke(accent, lineWidth: 1.5)
+                                        .transition(reduceMotion ? .opacity : .scale(scale: 0.85).combined(with: .opacity))
+                                }
                                 Text("\(d)").font(.system(size: 10, weight: today ? .bold : .regular)).foregroundStyle(today ? .black : .white.opacity(0.8))
                                 if busy(day) { Circle().fill(today ? .black : accent).frame(width: 3, height: 3).offset(y: 8) }
                             }
                             .frame(width: 22, height: 22).contentShape(Circle())
                         }
-                        .buttonStyle(.lively)
+                        .buttonStyle(.calendarDay)
                         .accessibilityLabel(day.formatted(.dateTime.weekday(.wide).day().month(.wide)))
                     }
                 }
             }
+            .id(month)
+            .transition(reduceMotion ? .opacity : .asymmetric(
+                insertion: .offset(x: 14 * monthDirection).combined(with: .opacity),
+                removal: .offset(x: -14 * monthDirection).combined(with: .opacity)
+            ))
+            .clipped()
         }
     }
 }
 
 /// The Calendar view: the month on the left; on the right Today and Tomorrow, or the chosen day.
 struct CalendarPage: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var agenda: AgendaModel
     var tasks: TaskModel
     @Binding var month: Date
@@ -241,18 +294,25 @@ struct CalendarPage: View {
                 Group {
                     if let selected {
                         DayPane(day: selected, now: now, events: visible, granted: granted, agenda: agenda, tasks: tasks)
+                            .id(selected)
+                            .transition(.opacity)
                     } else {
-                        switch agenda.eventsAccess {
-                        case .unknown:
-                            Message(text: "Show your calendar here", note: "CatNotch reads the events in your Mac's Calendar app to show what is next. It stays on your Mac and never changes anything.", source: .calendar,
-                                    action: "Allow", onAction: agenda.allowCalendar)
-                        case .denied:
-                            Message(text: "Calendar access is off", action: "Open System Settings") { agenda.openPrivacy(reminders: false) }
-                        case .granted:
-                            Upcoming(events: Agenda.upcoming(visible, now: now), now: now, agenda: agenda)
+                        Group {
+                            switch agenda.eventsAccess {
+                            case .unknown:
+                                Message(text: "Show your calendar here", note: "CatNotch reads the events in your Mac's Calendar app to show what is next. It stays on your Mac and never changes anything.", source: .calendar,
+                                        action: "Allow", onAction: agenda.allowCalendar)
+                            case .denied:
+                                Message(text: "Calendar access is off", action: "Open System Settings") { agenda.openPrivacy(reminders: false) }
+                            case .granted:
+                                Upcoming(events: Agenda.upcoming(visible, now: now), now: now, agenda: agenda)
+                            }
                         }
+                        .transition(.opacity)
                     }
                 }
+                .animation(NotchMotion.swap(reduceMotion: reduceMotion), value: selected)
+                .animation(NotchMotion.micro(reduceMotion: reduceMotion), value: agenda.eventsAccess)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
@@ -298,7 +358,7 @@ struct RemindersPage: View {
                                 Text(g.group.title.uppercased()).font(.system(size: 10, weight: .bold)).tracking(1.2)
                                     .foregroundStyle(g.group == .overdue ? .red.opacity(0.85) : accent)
                                 ForEach(g.items) { item in
-                                    ReminderHover { Button { agenda.openReminder(item) } label: {
+                                    Button { agenda.openReminder(item) } label: {
                                         HStack(spacing: 8) {
                                             Circle().stroke(Color(hex: item.color), lineWidth: 1.5).frame(width: 11, height: 11)
                                             Text(item.title.isEmpty ? "Untitled" : item.title).font(.system(size: 12, weight: .medium)).lineLimit(1)
@@ -307,7 +367,7 @@ struct RemindersPage: View {
                                         }
                                         .padding(.horizontal, 6).padding(.vertical, 3).contentShape(Rectangle())
                                     }
-                                    .buttonStyle(.plain).pointerCursor() }
+                                    .buttonStyle(.interactiveRow)
                                 }
                             }
                         }
@@ -349,7 +409,7 @@ struct NextEventCard: View {
                                 Label("Join", systemImage: "video.fill").font(.system(size: 11, weight: .semibold))
                                     .padding(.horizontal, 10).padding(.vertical, 3).background(Capsule().fill(.white.opacity(0.14)))
                             }
-                            .buttonStyle(.lively).padding(.top, 2)
+                            .buttonStyle(.tactile(.pill)).padding(.top, 2)
                         }
                     }
                     .padding(14).frame(width: 230, alignment: .leading)
@@ -361,18 +421,5 @@ struct NextEventCard: View {
                 }
             }
         }
-    }
-}
-
-/// A row's pointer highlight, the way an event row lights up.
-private struct ReminderHover<Content: View>: View {
-    @ViewBuilder var content: Content
-    @State private var hovering = false
-
-    var body: some View {
-        content
-            .background(RoundedRectangle(cornerRadius: 8).fill(.white.opacity(hovering ? 0.08 : 0)))
-            .animation(.easeOut(duration: 0.15), value: hovering)
-            .onHover { hovering = $0 }
     }
 }
