@@ -6,3 +6,7 @@
 # xcode
 xcuserdata
 DerivedData
+
+# audits
+docs/audits/
+*-audit.html
