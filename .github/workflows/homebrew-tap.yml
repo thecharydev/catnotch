@@ -1,0 +1,135 @@
+name: Update Homebrew Tap
+
+on:
+  workflow_call:
+    inputs:
+      tag:
+        description: Stable release tag (e.g. 2.0.11)
+        required: true
+        type: string
+    secrets:
+      HOMEBREW_TAP_TOKEN:
+        description: Fine-grained PAT with Contents write access to homebrew-tap
+        required: false
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag (e.g. 2.0.11). Leave empty for latest stable release.
+        required: false
+        type: string
+      allow_downgrade:
+        description: Allow version downgrade (use only for rollback)
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  publish-cask:
+    runs-on: macos-26
+    timeout-minutes: 10
+    steps:
+      - name: Check tap token
+        id: token-check
+        env:
+          TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+        run: |
+          if [ -z "$TAP_TOKEN" ]; then
+            echo "No HOMEBREW_TAP_TOKEN configured; skipping Homebrew tap update."
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Checkout CatNotch
+        if: steps.token-check.outputs.configured == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Resolve stable release and DMG asset
+        if: steps.token-check.outputs.configured == 'true'
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          if [ -n "$INPUT_TAG" ]; then
+            ENDPOINT="repos/${GITHUB_REPOSITORY}/releases/tags/${INPUT_TAG}"
+          else
+            ENDPOINT="repos/${GITHUB_REPOSITORY}/releases/latest"
+          fi
+
+          gh api "$ENDPOINT" > release.json
+
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import json, re, sys
+
+          data = json.load(open("release.json"))
+          tag = data.get("tag_name", "")
+          draft = bool(data.get("draft"))
+          prerelease = bool(data.get("prerelease"))
+
+          if draft or prerelease:
+              print(f"Skipping release {tag} (draft={draft}, prerelease={prerelease})", file=sys.stderr)
+              print("skip=true")
+              sys.exit(0)
+
+          if not re.fullmatch(r"\d+\.\d+\.\d+", tag):
+              raise SystemExit(f"Tag '{tag}' is not a stable X.Y.Z semver version")
+
+          matches = [a for a in data.get("assets", []) if a.get("name") == "CatNotch.dmg"]
+          if len(matches) != 1:
+              raise SystemExit(f"Expected exactly 1 CatNotch.dmg asset on {tag}, found {len(matches)}")
+
+          url = matches[0]["browser_download_url"]
+          print("skip=false")
+          print(f"version={tag}")
+          print(f"dmg_url={url}")
+          PY
+
+      - name: Download CatNotch.dmg and compute SHA256
+        if: steps.token-check.outputs.configured == 'true' && steps.release.outputs.skip == 'false'
+        id: hash
+        env:
+          DMG_URL: ${{ steps.release.outputs.dmg_url }}
+        run: |
+          curl -fsSL "$DMG_URL" -o CatNotch.dmg
+          SHA=$(shasum -a 256 CatNotch.dmg | cut -d' ' -f1)
+          echo "sha256=$SHA" >> "$GITHUB_OUTPUT"
+          rm -f CatNotch.dmg
+
+      - name: Checkout homebrew-tap
+        if: steps.token-check.outputs.configured == 'true' && steps.release.outputs.skip == 'false'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ github.repository_owner }}/homebrew-tap
+          token: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+          path: tap
+
+      - name: Update and validate cask
+        if: steps.token-check.outputs.configured == 'true' && steps.release.outputs.skip == 'false'
+        env:
+          VERSION: ${{ steps.release.outputs.version }}
+          SHA256: ${{ steps.hash.outputs.sha256 }}
+          ALLOW_DOWNGRADE: ${{ inputs.allow_downgrade || 'false' }}
+        run: |
+          chmod +x macos/scripts/update-homebrew-cask.sh
+          macos/scripts/update-homebrew-cask.sh "$VERSION" "$SHA256" tap "$ALLOW_DOWNGRADE"
+          brew style tap/Casks/catnotch.rb
+
+      - name: Commit and push tap update
+        if: steps.token-check.outputs.configured == 'true' && steps.release.outputs.skip == 'false'
+        env:
+          VERSION: ${{ steps.release.outputs.version }}
+        run: |
+          cd tap
+          if git diff --quiet Casks/catnotch.rb && [ -z "$(git status --porcelain Casks/catnotch.rb)" ]; then
+            echo "No changes to Casks/catnotch.rb; skipping commit."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Casks/catnotch.rb
+          git commit -m "catnotch ${VERSION}"
+          git push
