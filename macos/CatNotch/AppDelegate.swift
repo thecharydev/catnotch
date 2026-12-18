@@ -31,14 +31,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         SettingsWindow.installMainMenu()
-        notch = NotchController(store: store, focus: focus, tasks: tasks, nowPlaying: nowPlaying, agenda: agenda, shelf: shelf, screenshots: screenshots, system: system, usage: usage, claude: claude, update: update)
+        #if DEBUG
+        let isDebugBuild = true
+        #else
+        let isDebugBuild = false
+        #endif
+        let shouldPromptMove = AppInstall.shouldPromptMove(bundleURL: Bundle.main.bundleURL, isDebugBuild: isDebugBuild)
+        let resolvedLaunch = LaunchExperience.resolve(data: store.data, shouldPromptMove: shouldPromptMove)
+        if resolvedLaunch.markExistingUserCompleted {
+            store.update { $0.hasCompletedWelcome = true }
+        }
+        notch = NotchController(store: store, focus: focus, tasks: tasks, nowPlaying: nowPlaying, agenda: agenda, shelf: shelf, screenshots: screenshots, system: system, usage: usage, claude: claude, update: update, initialLaunchMode: resolvedLaunch.mode)
         claude.onUsageTurnEnd = { [weak usage] provider, transcript in usage?.handleTurnEnd(provider, transcriptPath: transcript) }
         claude.start()
         let settings = SettingsWindow(store: store, focus: focus, agenda: agenda, usage: usage, claude: claude, update: update)
         settings.notchBottom = { [weak self] in self?.notch?.openBottom() }
         self.settings = settings
         update.startAutomatic()
-        Task { if await update.showWhatsNewIfUpdated() { settings.show() } }
+        if resolvedLaunch.mode != .moveToApplications {
+            Task { if await update.showWhatsNewIfUpdated() { settings.show() } }
+        }
         shortcuts = [
             GlobalShortcut(id: 1, key: kVK_ANSI_Comma, name: "Cmd+Option+,") { settings.show() },
             GlobalShortcut(id: 2, key: kVK_ANSI_Period, name: "Cmd+Option+.") { [weak self] in self?.notch?.toggleFromKeyboard() },

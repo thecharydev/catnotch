@@ -128,6 +128,12 @@ struct CompanionTile: View {
                     // A photo that is not chosen yet or cannot be read leaves the ghost, rather than an empty tile.
                     CompanionCat(driver: driver, look: CompanionLook(character: model.character == .photo ? .ghost : model.character, flavor: model.flavor, coat: model.coat),
                                  box: 68, looks: model.companionLook, sleeps: model.companionSleeps)
+                        .opacity(model.launchMode == .welcome ? 0 : 1)
+                        .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("homePage")) } action: { frame in
+                            if model.launchMode == .welcome {
+                                model.welcomeCatTarget = frame
+                            }
+                        }
                 }
             }
             .frame(width: 96).frame(maxHeight: .infinity)

@@ -60,6 +60,8 @@ final class NotchPanel {
     /// Told when drag-escape hot key state may have changed.
     var onKeysChanged: () -> Void = {}
     var onHomeOrderChanged: (([HomeTile]) -> Void)?
+    var onLaunchDismiss: (() -> Void)?
+    var onWelcomeComplete: (() -> Void)?
 
     init(displayID: UInt32, data: StoreData, focus: FocusModel, tasks: TaskModel, nowPlaying: NowPlayingModel, agenda: AgendaModel, shelf: ShelfModel, screenshots: ScreenshotModel, system: SystemModel, usage: UsageModel, claude: ClaudeModel, update: UpdateModel) {
         self.displayID = displayID
@@ -80,6 +82,35 @@ final class NotchPanel {
         model.resized = { [weak self] in self?.resized() }
         model.onLock = { [weak self] in self?.update() }
         model.onHomeOrderChanged = { [weak self] order in self?.onHomeOrderChanged?(order) }
+        model.onLaunchDismiss = { [weak self] in self?.onLaunchDismiss?() }
+        model.onInstallCollapse = { [weak self] in
+            guard let self else { return }
+            self.suppressed = true
+            self.pinned = false
+            self.model.launchMode = .idle
+            self.model.isOpen = false
+            self.update()
+        }
+        model.onWelcomeBeginHome = { [weak self] in
+            guard let self else { return }
+            self.pinned = true
+            withAnimation(NotchMotion.open(reduceMotion: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)) {
+                self.model.welcomeTransitioningToHome = true
+                self.model.page = .home
+            }
+            self.update()
+        }
+        model.onWelcomeComplete = { [weak self] in
+            guard let self else { return }
+            if self.model.launchMode != .idle {
+                self.pinned = true
+                self.model.welcomeTransitioningToHome = false
+                self.model.launchMode = .idle
+                self.model.page = .home
+            }
+            self.onWelcomeComplete?()
+            self.update()
+        }
         panel.contentView = view
         apply(data)
         reposition()
@@ -190,8 +221,8 @@ final class NotchPanel {
         var inside = model.hover.isOpen(cursor: cursor, in: screen.frame, wasOpen: model.isOpen, dragging: fileDrag)
         let near = inside
         if model.isOpen {
-            // An active Home tile drag keeps the Notch open until mouse-up.
-            if model.draggingHomeTile != nil {
+            // Active launch experience or Home tile drag keeps the Notch open until finished or dismissed.
+            if model.draggingHomeTile != nil || model.launchMode != .idle {
                 leaveTimer?.cancel()
                 inside = true
             } else {
@@ -246,13 +277,13 @@ final class NotchPanel {
         if !waiting || pinned { peeking = false } else if !model.isOpen && !inside { peeking = true }
         model.peek = peeking
         model.pointerInside = inside && near // the pointer itself, not the beat the Notch waits before letting go
-        let open = inside || waiting || pinned || model.locked
-        model.fileDrag = fileDrag && inside
-        if inside && fileDrag && model.page != .files { withAnimation(NotchMotion.page(reduceMotion: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)) { model.page = .files } }
+        let open = inside || waiting || pinned || model.locked || model.launchMode != .idle
+        model.fileDrag = fileDrag && inside && model.launchMode == .idle
+        if inside && fileDrag && model.launchMode == .idle && model.page != .files { withAnimation(NotchMotion.page(reduceMotion: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)) { model.page = .files } }
         // Open, the panel takes the mouse only over the Notch: the margin that keeps it open must let clicks through.
         // The request alone draws no dock and no apps tray, so their room must not catch clicks either.
         var hitArea = model.hover
-        if model.peek { hitArea.chrome = 0; hitArea.side = 0 }
+        if model.peek || model.launchMode != .idle { hitArea.chrome = 0; hitArea.side = 0 }
         let solid = open && hitArea.hits(cursor: cursor, in: screen.frame)
         if panel.ignoresMouseEvents == solid { panel.ignoresMouseEvents = !solid }
         guard open != model.isOpen else { return }
@@ -276,6 +307,23 @@ final class NotchPanel {
         pinned = true
         update()
         panel.makeKey() // nonactivating: the app in front stays in front
+    }
+
+    /// Activates or clears a one-time launch experience (`moveToApplications` or `welcome`).
+    func setLaunchMode(_ mode: LaunchMode) {
+        model.welcomeTransitioningToHome = false
+        model.welcomeCatTarget = nil
+        model.launchMode = mode
+        if mode != .idle {
+            suppressed = false
+            pinned = true
+            update()
+            panel.orderFrontRegardless()
+            panel.makeKey()
+        } else {
+            pinned = false
+            update()
+        }
     }
 
     /// Esc: closes now, and stays closed until the pointer has left.
@@ -316,6 +364,15 @@ final class NotchPanel {
     /// Routes a key to what it means on the current page. False means it is not ours and goes on to its owner.
     func handle(key: NotchKey, option: Bool) -> Bool {
         guard model.isOpen else { return false }
+        if model.launchMode != .idle {
+            guard key == .escape else { return false }
+            if model.launchMode == .moveToApplications {
+                onLaunchDismiss?()
+            } else {
+                model.onWelcomeComplete?()
+            }
+            return true
+        }
         if key == .escape {
             switch NotchKeys.escapeAction(draggingTile: model.draggingHomeTile != nil, typing: typing, peeking: model.peek) {
             case .cancelTileDrag:

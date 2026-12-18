@@ -6,8 +6,8 @@ import Foundation
 public enum CompanionCharacter: String, CaseIterable, Sendable {
     case catppuccin, cat, claude, ghost, blob, clover, droid, alien, cloud, photo
 
-    /// The saved `avatar`. Unset or unknown is the ghost, as in the Electron app.
-    public init(setting: String?) { self = setting.flatMap(CompanionCharacter.init(rawValue:)) ?? .ghost }
+    /// The saved `avatar`. Unset or unknown is the Catppuccin cat.
+    public init(setting: String?) { self = setting.flatMap(CompanionCharacter.init(rawValue:)) ?? .catppuccin }
 
     public var label: String {
         switch self {

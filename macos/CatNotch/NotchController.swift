@@ -22,8 +22,9 @@ final class NotchController {
     private var panels: [UInt32: NotchPanel] = [:]
     private var foreground: ForegroundState?
     private var dragEscapeKey: GlobalShortcut?
+    private var launchMode: LaunchMode
 
-    init(store: CatNotchStore, focus: FocusModel, tasks: TaskModel, nowPlaying: NowPlayingModel, agenda: AgendaModel, shelf: ShelfModel, screenshots: ScreenshotModel, system: SystemModel, usage: UsageModel, claude: ClaudeModel, update: UpdateModel) {
+    init(store: CatNotchStore, focus: FocusModel, tasks: TaskModel, nowPlaying: NowPlayingModel, agenda: AgendaModel, shelf: ShelfModel, screenshots: ScreenshotModel, system: SystemModel, usage: UsageModel, claude: ClaudeModel, update: UpdateModel, initialLaunchMode: LaunchMode = .idle) {
         self.store = store
         self.focus = focus
         self.tasks = tasks
@@ -35,6 +36,7 @@ final class NotchController {
         self.usage = usage
         self.claude = claude
         self.update = update
+        self.launchMode = initialLaunchMode
         selection = store.data.displaySelection
         // Update panels synchronously when requests or finished state change so SwiftUI never renders an intermediate frame.
         claude.onWaitingChange = { [weak self] in
@@ -152,11 +154,29 @@ final class NotchController {
             if let panel = panels[id] { panel.reposition() } else { let panel = NotchPanel(displayID: id, data: store.data, focus: focus, tasks: tasks, nowPlaying: nowPlaying, agenda: agenda, shelf: shelf, screenshots: screenshots, system: system, usage: usage, claude: claude, update: update)
                 panel.onKeysChanged = { [weak self] in self?.syncHoverKeys() }
                 panel.onHomeOrderChanged = { [weak self] order in self?.store.update { $0.homeOrder = order } }
+                panel.onLaunchDismiss = { [weak self] in self?.dismissMoveToApplications() }
+                panel.onWelcomeComplete = { [weak self] in self?.completeWelcome() }
                 panels[id] = panel
             }
         }
         applyForeground()
+        if launchMode != .idle {
+            panels[primary]?.setLaunchMode(launchMode)
+        }
         syncHoverKeys() // a removed Notch no longer wants them
+    }
+
+    private func dismissMoveToApplications() {
+        let next: LaunchMode = (store.data.hasCompletedWelcome || store.data.hasExistingUserData) ? .idle : .welcome
+        launchMode = next
+        if let primary = NSScreen.screens.first.flatMap(\.displayID) {
+            panels[primary]?.setLaunchMode(next)
+        }
+    }
+
+    private func completeWelcome() {
+        launchMode = .idle
+        store.update { $0.hasCompletedWelcome = true }
     }
 
     private func refreshForeground() {

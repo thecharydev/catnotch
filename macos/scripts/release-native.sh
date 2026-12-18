@@ -32,11 +32,7 @@ fi
 ZIP="CatNotch-$VERSION-universal-mac.zip"
 ditto -c -k --keepParent "$APP" "$OUT/$ZIP"
 
-STAGE=$(mktemp -d)
-cp -R "$APP" "$STAGE/CatNotch.app"
-ln -s /Applications "$STAGE/Applications"
-hdiutil create -volname CatNotch -srcfolder "$STAGE" -ov -format UDZO "$OUT/CatNotch.dmg" >/dev/null
-rm -rf "$STAGE"
+scripts/build-dmg.sh "$APP" "$OUT/CatNotch.dmg" CatNotch
 
 SHA=$(openssl dgst -sha512 -binary "$OUT/$ZIP" | base64 | tr -d '\n')
 SIZE=$(stat -f%z "$OUT/$ZIP")

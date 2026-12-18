@@ -6,6 +6,14 @@ import CatNotchCore
 @MainActor @Observable
 final class NotchModel {
     var isOpen = false
+    /// Active one-time launch experience (Move to Applications or first-launch welcome).
+    var launchMode: LaunchMode = .idle
+    var welcomeTransitioningToHome = false
+    var welcomeCatTarget: CGRect?
+    var onLaunchDismiss: (() -> Void)?
+    var onInstallCollapse: (() -> Void)?
+    var onWelcomeBeginHome: (() -> Void)?
+    var onWelcomeComplete: (() -> Void)?
     /// Open only because a Claude request is waiting and the pointer is elsewhere: the request alone, no page, no dock.
     var peek = false
     /// The lock on the dock: the Notch stays open with the pointer away, until it is unlocked (Electron's pin).
@@ -22,9 +30,9 @@ final class NotchModel {
     var coatName: String?
     var coat: UInt32? { coatName.map(flavor.accent(named:)) }
     /// The companion: who it is and the three motion switches (all off until saved on).
-    var character = CompanionCharacter.ghost
+    var character = CompanionCharacter.catppuccin
     /// Whose colour the Notch wears: `character`, or for a photo the one before it.
-    var accentCharacter = CompanionCharacter.ghost
+    var accentCharacter = CompanionCharacter.catppuccin
     var accent: UInt32 { accentCharacter.accent(flavor: flavor, coat: coat) }
     var photo: FileRef?
     var companionLook = false
@@ -1170,6 +1178,16 @@ struct NotchView: View {
 
     /// What the open Notch holds on the current page, sized as the Electron Notch sizes it.
     private func pageContent() -> CGSize {
+        switch model.launchMode {
+        case .moveToApplications:
+            return CGSize(width: 320, height: 122)
+        case .welcome:
+            if !model.welcomeTransitioningToHome {
+                return CGSize(width: 240, height: 102)
+            }
+        case .idle:
+            break
+        }
         switch model.page {
         case .home:
             let visible = homeVisibleSet
@@ -1194,8 +1212,8 @@ struct NotchView: View {
     var body: some View {
         let closed = model.hover.closed
         let wing = NotchSize.wing(content: max(leftWidth, rightWidth)) // fitted to what the closed Notch shows
-        let request = claude.requests.first
-        let finished = request == nil ? claude.finished : nil
+        let request = model.launchMode == .idle ? claude.requests.first : nil
+        let finished = model.launchMode == .idle && request == nil ? claude.finished : nil
         let stripOnly = model.peek && (request != nil || finished != nil)
         let stripHeight = request?.stripHeight(open: claude.open) ?? finished.map { _ in NotchLayout.claudeFinished }
         let content = stripHeight.map { NotchLayout.withStrip(stripOnly ? nil : pageContent(), strip: $0) } ?? pageContent()
@@ -1219,7 +1237,7 @@ struct NotchView: View {
         }
         VStack(spacing: 4) {
         ZStack(alignment: .top) {
-            NotchFill(style: model.style, flavor: model.flavor, shape: shape, rimShape: shape.rimShape)
+            NotchFill(style: model.launchMode == .idle ? model.style : .black, flavor: model.flavor, shape: shape, rimShape: shape.rimShape)
             // The hardware cutout stays black in every style, so the Notch still grows out of it.
             // Its bottom corners are curved like the real notch's, or a square block would poke out of them.
             if model.cutout > 0 {
@@ -1249,22 +1267,42 @@ struct NotchView: View {
             .animation(reduceMotion ? .easeOut(duration: 0.2) : .easeOut(duration: 0.8), value: ambient)
 
             if model.isOpen {
-                VStack(spacing: NotchLayout.gap) {
-                    if let request { ClaudeStrip(request: request, count: claude.requests.count, accent: Color(hex: model.accent), claude: claude).id(request.id) }
-                    if let finished { ClaudeFinishedBanner(title: finished.title, accent: Color(hex: model.accent), claude: claude).id(finished.id) }
-                    if !stripOnly {
-                        let pageSize = pageContent()
-                        ZStack(alignment: .top) {
+                Group {
+                    switch model.launchMode {
+                    case .moveToApplications:
+                        MoveToApplicationsView(
+                            onSuccessCollapse: { model.onInstallCollapse?() },
+                            onDismiss: { model.onLaunchDismiss?() }
+                        )
+                    case .welcome:
+                        if model.welcomeTransitioningToHome {
+                            let homeSize = pageContent()
                             pageView
-                                .frame(width: pageSize.width, height: pageSize.height, alignment: .top)
-                                .id(model.page)
-                                .transition(notchSwitchTransition(reduceMotion: reduceMotion, direction: { model.pageDirection }))
+                                .frame(width: homeSize.width, height: homeSize.height, alignment: .top)
+                                .coordinateSpace(name: "homePage")
+                                .transition(.opacity)
+                        } else {
+                            Color.clear
                         }
-                        .frame(width: pageSize.width, height: pageSize.height, alignment: .top)
+                    case .idle:
+                        VStack(spacing: NotchLayout.gap) {
+                            if let request { ClaudeStrip(request: request, count: claude.requests.count, accent: Color(hex: model.accent), claude: claude).id(request.id) }
+                            if let finished { ClaudeFinishedBanner(title: finished.title, accent: Color(hex: model.accent), claude: claude).id(finished.id) }
+                            if !stripOnly {
+                                let pageSize = pageContent()
+                                ZStack(alignment: .top) {
+                                    pageView
+                                        .frame(width: pageSize.width, height: pageSize.height, alignment: .top)
+                                        .id(model.page)
+                                        .transition(notchSwitchTransition(reduceMotion: reduceMotion, direction: { model.pageDirection }))
+                                }
+                                .frame(width: pageSize.width, height: pageSize.height, alignment: .top)
+                            }
+                        }
+                        .animation(NotchMotion.swap(reduceMotion: reduceMotion), value: request?.id)
+                        .animation(NotchMotion.micro(reduceMotion: reduceMotion), value: finished?.id)
                     }
                 }
-                .animation(NotchMotion.swap(reduceMotion: reduceMotion), value: request?.id)
-                .animation(NotchMotion.micro(reduceMotion: reduceMotion), value: finished?.id)
                 .foregroundStyle(.white)
                 .padding(.horizontal, NotchLayout.side).padding(.bottom, NotchLayout.bottom)
                 .padding(.top, closed.height + NotchLayout.topGap)
@@ -1312,6 +1350,7 @@ struct NotchView: View {
         // Top aligned: a taller page's content is at its full height at once while this frame springs to it, and a centred
         // frame would shift the whole Notch up by half the difference until the spring settles.
         .frame(width: frameSize.width, height: frameSize.height, alignment: .top)
+        .coordinateSpace(name: "notchRoot")
         .clipShape(shape)
         // Vibe Notch's soft shadow while open, which fades in and out with the spring. Black only: a shadow shows through
         // a translucent fill.
@@ -1341,7 +1380,7 @@ struct NotchView: View {
         .onChange(of: model.page, initial: true) { lastPage = model.page }
         .onDrop(of: [.fileURL], isTargeted: $dropTargeted, perform: drop) // files dropped anywhere on the open Notch go on the shelf
         .overlay(alignment: .topTrailing) { // outside the clip, in the panel's side room
-            if model.isOpen && !stripOnly && !system.apps.isEmpty {
+            if model.isOpen && model.launchMode == .idle && !stripOnly && !system.apps.isEmpty {
                 AppsTray(system: system, style: model.style, flavor: model.flavor)
                     .offset(x: 48)
                     .transition(chromeTransition(delay: 0.06, anchor: .topLeading, offset: CGSize(width: -10, height: 0), reduceMotion: reduceMotion))
@@ -1350,13 +1389,29 @@ struct NotchView: View {
             // The dock hangs under the open Notch as its own pill, like the Electron version, and pops in a beat after it.
             // Locked open, the dock steps away until the pointer is back on the Notch (as in Electron), so a locked Notch is
             // just its content; hovering brings it back, and the lock with it.
-            if model.isOpen && !stripOnly && (!model.locked || model.pointerInside) {
+            if model.isOpen && model.launchMode == .idle && !stripOnly && (!model.locked || model.pointerInside) {
                 ViewSwitcher(page: Bindable(model).page, pages: NotchPage.shown(calendar: agenda.showCalendar, off: model.pagesOff), style: model.style, flavor: model.flavor,
                              locked: Bindable(model).locked, updateIndicator: update.showNotchIndicator, updateInstalled: update.isInstalled, onLock: { model.onLock?() })
                     .transition(chromeTransition(delay: 0.04, anchor: .top, offset: CGSize(width: 0, height: -10), reduceMotion: reduceMotion))
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .overlay(alignment: .top) {
+            if model.isOpen, model.launchMode == .welcome {
+                WelcomeAnimationView(
+                    flavor: model.flavor,
+                    coat: model.coat,
+                    closedHeight: closed.height,
+                    homePageSize: pageContent(),
+                    targetFrame: model.welcomeCatTarget,
+                    onBeginHomeTransition: { model.onWelcomeBeginHome?() },
+                    onComplete: { model.onWelcomeComplete?() }
+                )
+                .mask(alignment: .top) {
+                    shape.frame(width: frameSize.width, height: frameSize.height)
+                }
+            }
+        }
         .animation(spring, value: model.isOpen)
         .animation(openResizeSpring, value: wanted) // open resizes glide; shrinking from a strip uses the critically damped close spring without fighting close
         .environment(\.colorScheme, .dark) // materials stay dark whatever the system appearance is
