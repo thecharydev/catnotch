@@ -131,6 +131,51 @@ public enum AppInstall {
         return ("/bin/sh", ["-c", script, installedApp.path, String(pid)])
     }
 
+    /// Spawns the detached relaunch helper process so `installedApp` opens once `pid` exits.
+    public static func launchRelaunch(installedApp: URL, pid: Int32) {
+        let cmd = relaunchCommand(installedApp: installedApp, pid: pid)
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: cmd.executable)
+        process.arguments = cmd.arguments
+        try? process.run()
+    }
+
+    /// Builds the AppleScript source to copy `source` into `destinationDir` with administrator privileges.
+    public static func adminInstallAppleScript(from source: URL, to destinationDir: URL = AppInstall.systemApplications) -> String {
+        let target = targetURL(for: source, in: destinationDir)
+        let srcEscaped = source.path.replacingOccurrences(of: "'", with: "'\\''")
+        let dstEscaped = target.path.replacingOccurrences(of: "'", with: "'\\''")
+        let shell = "rm -rf '\(dstEscaped)' && cp -R '\(srcEscaped)' '\(dstEscaped)' && (xattr -dr com.apple.quarantine '\(dstEscaped)' || true)"
+        let scriptEscaped = shell
+            .replacingOccurrences(of: "\\", with: "\\\\")
+            .replacingOccurrences(of: "\"", with: "\\\"")
+        return "do shell script \"\(scriptEscaped)\" with administrator privileges"
+    }
+
+    /// Prompts the user for administrator privileges via AppleScript to install `source` into `destinationDir`.
+    @MainActor
+    public static func installWithAdminPrompt(from source: URL, to destinationDir: URL = AppInstall.systemApplications) throws -> URL {
+        let target = targetURL(for: source, in: destinationDir)
+        let script = adminInstallAppleScript(from: source, to: destinationDir)
+        var errorInfo: NSDictionary?
+        let appleScript = NSAppleScript(source: script)
+        guard appleScript?.executeAndReturnError(&errorInfo) != nil else {
+            throw AppInstallError.permissionDenied
+        }
+        return target
+    }
+
+    /// Installs `source` into `destinationDir`, falling back to an administrator prompt if `destinationDir` is not writable.
+    public static func installOrPromptAdmin(from source: URL, to destinationDir: URL = AppInstall.systemApplications) async throws -> URL {
+        do {
+            return try await Task.detached {
+                try install(from: source, to: destinationDir)
+            }.value
+        } catch AppInstallError.permissionDenied {
+            return try await installWithAdminPrompt(from: source, to: destinationDir)
+        }
+    }
+
     @discardableResult
     private static func run(_ path: String, _ arguments: [String]) -> Bool {
         let process = Process()

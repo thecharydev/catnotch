@@ -61,3 +61,37 @@ import Testing
     #expect(cmd.arguments.contains(app.path))
     #expect(cmd.arguments.contains("1234"))
 }
+
+@Test func detectsDiskImageAndTranslocatedBundlePaths() throws {
+    #expect(AppInstall.isDiskImageOrTranslocated(bundleURL: URL(fileURLWithPath: "/Volumes/CatNotch/CatNotch.app")))
+    #expect(AppInstall.isDiskImageOrTranslocated(bundleURL: URL(fileURLWithPath: "/private/var/folders/xx/AppTranslocation/UUID/d/CatNotch.app")))
+
+    let fm = FileManager.default
+    let writableDir = fm.temporaryDirectory.appendingPathComponent("catnotch-writable-\(UUID().uuidString)", isDirectory: true)
+    try fm.createDirectory(at: writableDir, withIntermediateDirectories: true)
+    defer { try? fm.removeItem(at: writableDir) }
+
+    let writableApp = writableDir.appendingPathComponent("CatNotch.app")
+    #expect(!AppInstall.isDiskImageOrTranslocated(bundleURL: writableApp))
+
+    let readOnlyDir = fm.temporaryDirectory.appendingPathComponent("catnotch-ro-\(UUID().uuidString)", isDirectory: true)
+    try fm.createDirectory(at: readOnlyDir, withIntermediateDirectories: true)
+    defer {
+        try? fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: readOnlyDir.path)
+        try? fm.removeItem(at: readOnlyDir)
+    }
+    try fm.setAttributes([.posixPermissions: 0o555], ofItemAtPath: readOnlyDir.path)
+    let readOnlyApp = readOnlyDir.appendingPathComponent("CatNotch.app")
+    #expect(AppInstall.isDiskImageOrTranslocated(bundleURL: readOnlyApp))
+}
+
+@Test func adminInstallAppleScriptEscapesQuotesAndTargetsDestination() {
+    let source = URL(fileURLWithPath: "/Volumes/Bob's \"DMG\"/CatNotch.app")
+    let dest = URL(fileURLWithPath: "/Applications", isDirectory: true)
+    let script = AppInstall.adminInstallAppleScript(from: source, to: dest)
+
+    #expect(script.hasPrefix("do shell script \""))
+    #expect(script.hasSuffix("\" with administrator privileges"))
+    #expect(script.contains(#"Bob'\\''s \"DMG\""#))
+    #expect(script.contains("/Applications/CatNotch.app"))
+}

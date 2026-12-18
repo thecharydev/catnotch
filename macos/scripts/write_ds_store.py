@@ -2,8 +2,8 @@
 """Write a minimal, valid macOS .DS_Store for a DMG installer window.
 
 Sets:
-  - Window bounds (660x420 content area, toolbar/sidebar/pathbar/statusbar hidden)
-  - Icon view with 112px icons, 13pt labels, and a custom background image
+  - Window bounds (default 660x348 content area, toolbar/sidebar/pathbar/statusbar hidden)
+  - Icon view with configurable icon size (default 104px), 13pt labels, and custom background image
   - Exact icon coordinates for CatNotch.app and Applications
 """
 
@@ -173,7 +173,18 @@ def main() -> None:
     parser.add_argument("--mount", required=True, help="Mounted DMG volume path")
     parser.add_argument("--app-name", default="CatNotch.app")
     parser.add_argument("--background", required=True, help="Path to background image inside mount")
+    parser.add_argument("--window-pos", default="240,260", help="Window origin x,y")
+    parser.add_argument("--window-size", default="660,348", help="Window width,height")
+    parser.add_argument("--icon-size", type=int, default=104)
+    parser.add_argument("--text-size", type=int, default=13)
+    parser.add_argument("--app-pos", default="195,138", help="App icon x,y")
+    parser.add_argument("--apps-pos", default="465,138", help="Applications icon x,y")
     args = parser.parse_args()
+
+    win_x, win_y = (int(v) for v in args.window_pos.split(","))
+    win_w, win_h = (int(v) for v in args.window_size.split(","))
+    app_x, app_y = (int(v) for v in args.app_pos.split(","))
+    apps_x, apps_y = (int(v) for v in args.apps_pos.split(","))
 
     mount = Path(args.mount)
     bg_path = Path(args.background)
@@ -187,7 +198,7 @@ def main() -> None:
             "ShowStatusBar": False,
             "ShowTabView": False,
             "ShowToolbar": False,
-            "WindowBounds": "{{240, 260}, {660, 348}}",
+            "WindowBounds": f"{{{{{win_x}, {win_y}}}, {{{win_w}, {win_h}}}}}",
         },
         fmt=plistlib.FMT_BINARY,
     )
@@ -203,11 +214,11 @@ def main() -> None:
             "gridOffsetX": 0.0,
             "gridOffsetY": 0.0,
             "gridSpacing": 100.0,
-            "iconSize": 104.0,
+            "iconSize": float(args.icon_size),
             "labelOnBottom": True,
             "showIconPreview": True,
             "showItemInfo": False,
-            "textSize": 13.0,
+            "textSize": float(args.text_size),
             "viewOptionsVersion": 1,
         },
         fmt=plistlib.FMT_BINARY,
@@ -220,8 +231,8 @@ def main() -> None:
         (".", b"bwsp", b"blob", bwsp),
         (".", b"icvp", b"blob", icvp),
         (".", b"vSrn", b"long", 1),
-        (args.app_name, b"Iloc", b"blob", iloc(195, 138)),
-        ("Applications", b"Iloc", b"blob", iloc(465, 138)),
+        (args.app_name, b"Iloc", b"blob", iloc(app_x, app_y)),
+        ("Applications", b"Iloc", b"blob", iloc(apps_x, apps_y)),
     ]
 
     ds_store_bytes = build_ds_store(records)

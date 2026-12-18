@@ -42,31 +42,17 @@ struct MoveToApplicationsView: View {
                 happy: phase == .success
             )
             .frame(height: 20)
-            .background(
-                GeometryReader { geo in
-                    Color.clear.onAppear {
-                        let frame = geo.frame(in: .global)
-                        eyesCenterGlobal = CGPoint(x: frame.midX, y: frame.midY)
-                    }
-                    .onChange(of: geo.frame(in: .global)) { _, frame in
-                        eyesCenterGlobal = CGPoint(x: frame.midX, y: frame.midY)
-                    }
-                }
-            )
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame in
+                eyesCenterGlobal = CGPoint(x: frame.midX, y: frame.midY)
+            }
 
             // Main interactive row: App Icon -> Animated Dotted Arrow -> Applications Folder
             HStack(spacing: 0) {
                 appIconView
                     .frame(width: iconSize, height: iconSize)
-                    .background(
-                        GeometryReader { geo in
-                            Color.clear
-                                .onAppear { iconCenter = CGPoint(x: geo.frame(in: .named("installStage")).midX, y: geo.frame(in: .named("installStage")).midY) }
-                                .onChange(of: geo.frame(in: .named("installStage"))) { _, f in
-                                    iconCenter = CGPoint(x: f.midX, y: f.midY)
-                                }
-                        }
-                    )
+                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("installStage")) } action: { frame in
+                        iconCenter = CGPoint(x: frame.midX, y: frame.midY)
+                    }
 
                 Spacer(minLength: 14)
 
@@ -77,15 +63,9 @@ struct MoveToApplicationsView: View {
 
                 applicationsFolderView
                     .frame(width: folderSize, height: folderSize)
-                    .background(
-                        GeometryReader { geo in
-                            Color.clear
-                                .onAppear { folderCenter = CGPoint(x: geo.frame(in: .named("installStage")).midX, y: geo.frame(in: .named("installStage")).midY) }
-                                .onChange(of: geo.frame(in: .named("installStage"))) { _, f in
-                                    folderCenter = CGPoint(x: f.midX, y: f.midY)
-                                }
-                        }
-                    )
+                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("installStage")) } action: { frame in
+                        folderCenter = CGPoint(x: frame.midX, y: frame.midY)
+                    }
             }
             .padding(.horizontal, 24)
             .coordinateSpace(name: "installStage")
@@ -100,7 +80,6 @@ struct MoveToApplicationsView: View {
         .task {
             await runEyeBlinkLoop()
         }
-        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in }
         .background(
             PointerTrackerView { screenPoint in
                 updateEyeTracking(screenPoint: screenPoint)
@@ -155,18 +134,14 @@ struct MoveToApplicationsView: View {
                             NSCursor.closedHand.push()
                         }
                         dragOffset = value.translation
-                        let current = CGPoint(x: iconCenter.x + value.translation.width, y: iconCenter.y + value.translation.height)
-                        let dist = hypot(current.x - folderCenter.x, current.y - folderCenter.y)
-                        isNearFolder = dist <= dropRadius
+                        isNearFolder = dropDistance(for: value.translation) <= dropRadius
                     }
                     .onEnded { value in
                         if isDragging {
                             NSCursor.pop()
                             isDragging = false
                         }
-                        let current = CGPoint(x: iconCenter.x + value.translation.width, y: iconCenter.y + value.translation.height)
-                        let dist = hypot(current.x - folderCenter.x, current.y - folderCenter.y)
-                        if dist <= dropRadius {
+                        if dropDistance(for: value.translation) <= dropRadius {
                             performInstall()
                         } else {
                             isNearFolder = false
@@ -256,6 +231,11 @@ struct MoveToApplicationsView: View {
         return false
     }
 
+    private func dropDistance(for translation: CGSize) -> CGFloat {
+        let current = CGPoint(x: iconCenter.x + translation.width, y: iconCenter.y + translation.height)
+        return hypot(current.x - folderCenter.x, current.y - folderCenter.y)
+    }
+
     private func updateEyeTracking(screenPoint: NSPoint) {
         guard phase != .success else { return }
         let dx = max(-1, min(1, (screenPoint.x - eyesCenterGlobal.x) / 220))
@@ -284,14 +264,7 @@ struct MoveToApplicationsView: View {
         let source = Bundle.main.bundleURL
         Task {
             do {
-                let installedURL: URL
-                do {
-                    installedURL = try await Task.detached {
-                        try AppInstall.install(from: source, to: AppInstall.systemApplications)
-                    }.value
-                } catch AppInstallError.permissionDenied {
-                    installedURL = try await Self.installWithAdminPrompt(from: source)
-                }
+                let installedURL = try await AppInstall.installOrPromptAdmin(from: source)
 
                 withAnimation(reduceMotion ? .easeOut(duration: 0.15) : NotchMotion.swapSpring) {
                     isNearFolder = false
@@ -302,11 +275,7 @@ struct MoveToApplicationsView: View {
                 onSuccessCollapse()
                 try? await Task.sleep(for: .milliseconds(380))
 
-                let cmd = AppInstall.relaunchCommand(installedApp: installedURL, pid: ProcessInfo.processInfo.processIdentifier)
-                let process = Process()
-                process.executableURL = URL(fileURLWithPath: cmd.executable)
-                process.arguments = cmd.arguments
-                try? process.run()
+                AppInstall.launchRelaunch(installedApp: installedURL, pid: ProcessInfo.processInfo.processIdentifier)
                 NSApp.terminate(nil)
             } catch {
                 withAnimation(reduceMotion ? .easeOut(duration: 0.15) : NotchMotion.openSpring) {
@@ -316,22 +285,6 @@ struct MoveToApplicationsView: View {
                     phase = .failed("Move failed — check permissions")
                 }
             }
-        }
-    }
-
-    private static func installWithAdminPrompt(from source: URL) async throws -> URL {
-        let target = AppInstall.targetURL(for: source, in: AppInstall.systemApplications)
-        let srcEscaped = source.path.replacingOccurrences(of: "'", with: "'\\''")
-        let dstEscaped = target.path.replacingOccurrences(of: "'", with: "'\\''")
-        let shell = "rm -rf '\(dstEscaped)' && cp -R '\(srcEscaped)' '\(dstEscaped)' && xattr -dr com.apple.quarantine '\(dstEscaped)' || true"
-        let script = "do shell script \"\(shell.replacingOccurrences(of: "\"", with: "\\\""))\" with administrator privileges"
-        return try await MainActor.run {
-            var errorInfo: NSDictionary?
-            let appleScript = NSAppleScript(source: script)
-            guard appleScript?.executeAndReturnError(&errorInfo) != nil else {
-                throw AppInstallError.permissionDenied
-            }
-            return target
         }
     }
 }

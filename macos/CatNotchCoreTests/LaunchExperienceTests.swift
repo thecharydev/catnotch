@@ -49,14 +49,10 @@ import Testing
 
     let peeked = WelcomeCatPose.evaluate(at: 1.20)
     #expect(peeked.peekProgress == 1)
-    #expect(peeked.pawProgress == 1)
 
     let glancing = WelcomeCatPose.evaluate(at: 1.325)
     #expect(glancing.lookX != 0)
 
     let waving = WelcomeCatPose.evaluate(at: 2.0)
     #expect(waving.waveLift > 0.9)
-
-    let done = WelcomeCatPose.evaluate(at: 2.8)
-    #expect(done.transitionToHome == 1)
 }

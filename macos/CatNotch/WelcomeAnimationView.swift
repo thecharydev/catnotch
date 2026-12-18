@@ -76,7 +76,6 @@ struct WelcomeAnimationView: View {
             pose.notchStretch = 1
             pose.eyeOpen = 1
             pose.peekProgress = 1
-            pose.pawProgress = 1
             drawCompanion(context: context, size: size, timelinePose: pose, glideT: 0)
         }
         .task {
