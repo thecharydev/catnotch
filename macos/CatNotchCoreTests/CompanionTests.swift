@@ -236,8 +236,8 @@ private func find(_ hex: UInt32, in image: (pixels: [UInt8], width: Int)) -> (co
 // MARK: Characters, switches, ambient video
 
 @Test func theSavedCharacterIsReadBack() {
-    #expect(CompanionCharacter(setting: nil) == .ghost) // unset: the Electron default
-    #expect(CompanionCharacter(setting: "unicorn") == .ghost)
+    #expect(CompanionCharacter(setting: nil) == .catppuccin)
+    #expect(CompanionCharacter(setting: "unicorn") == .catppuccin)
     #expect(CompanionCharacter(setting: "cat") == .cat) // the orange library cat stays itself
     #expect(CompanionCharacter(setting: "catppuccin") == .catppuccin)
     #expect(CompanionCharacter(setting: "photo") == .photo)
@@ -269,7 +269,7 @@ private func find(_ hex: UInt32, in image: (pixels: [UInt8], width: Int)) -> (co
 
 @Test func companionSettingsStartOffAndKeepTheirKeys() {
     var data = StoreData()
-    #expect(data.avatar == .ghost)
+    #expect(data.avatar == .catppuccin)
     #expect(!data.companionLook && !data.companionSleepOn && !data.companionReact)
     #expect(data.ambientVideo) // on unless switched off
     data.avatar = .photo; data.companionLook = true; data.companionSleepOn = true; data.companionReact = true; data.ambientVideo = false
