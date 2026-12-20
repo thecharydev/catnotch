@@ -53,14 +53,10 @@ struct WelcomeAnimationView: View {
                 drawCompanion(context: context, size: size, timelinePose: pose, glideT: glideT)
             }
             .onChange(of: elapsed >= transitionStart) { _, reached in
-                if reached && !beganHomeTransition {
+                if reached && !finished {
                     beganHomeTransition = true
-                    onBeginHomeTransition()
-                }
-            }
-            .onChange(of: elapsed >= (transitionStart + transitionDuration)) { _, done in
-                if done && !finished {
                     finished = true
+                    onBeginHomeTransition()
                     onComplete()
                 }
             }

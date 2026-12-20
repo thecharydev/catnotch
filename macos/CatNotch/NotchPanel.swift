@@ -62,6 +62,9 @@ final class NotchPanel {
     var onHomeOrderChanged: (([HomeTile]) -> Void)?
     var onLaunchDismiss: (() -> Void)?
     var onWelcomeComplete: (() -> Void)?
+    var onChooseOnboardingPhoto: (() -> URL?)?
+    var onOnboardingSkip: (() -> Void)?
+    var onOnboardingFinish: ((OnboardingDraft) -> Void)?
 
     init(displayID: UInt32, data: StoreData, focus: FocusModel, tasks: TaskModel, nowPlaying: NowPlayingModel, agenda: AgendaModel, shelf: ShelfModel, screenshots: ScreenshotModel, system: SystemModel, usage: UsageModel, claude: ClaudeModel, update: UpdateModel) {
         self.displayID = displayID
@@ -83,6 +86,9 @@ final class NotchPanel {
         model.onLock = { [weak self] in self?.update() }
         model.onHomeOrderChanged = { [weak self] order in self?.onHomeOrderChanged?(order) }
         model.onLaunchDismiss = { [weak self] in self?.onLaunchDismiss?() }
+        model.onChooseOnboardingPhoto = { [weak self] in self?.onChooseOnboardingPhoto?() }
+        model.onOnboardingSkip = { [weak self] in self?.onOnboardingSkip?() }
+        model.onOnboardingFinish = { [weak self] draft in self?.onOnboardingFinish?(draft) }
         model.onInstallCollapse = { [weak self] in
             guard let self else { return }
             self.suppressed = true
@@ -94,20 +100,10 @@ final class NotchPanel {
         model.onWelcomeBeginHome = { [weak self] in
             guard let self else { return }
             self.pinned = true
-            withAnimation(NotchMotion.open(reduceMotion: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)) {
-                self.model.welcomeTransitioningToHome = true
-                self.model.page = .home
-            }
             self.update()
         }
         model.onWelcomeComplete = { [weak self] in
             guard let self else { return }
-            if self.model.launchMode != .idle {
-                self.pinned = true
-                self.model.welcomeTransitioningToHome = false
-                self.model.launchMode = .idle
-                self.model.page = .home
-            }
             self.onWelcomeComplete?()
             self.update()
         }
@@ -204,11 +200,13 @@ final class NotchPanel {
         if model.closedCompanion != data.closedCompanion { model.closedCompanion = data.closedCompanion }
         if model.showAvatar != data.showAvatar { model.showAvatar = data.showAvatar }
         if model.showMusic != data.showMusic { model.showMusic = data.showMusic }
-        if model.showBluetooth != data.showBluetooth { model.showBluetooth = data.showBluetooth }
         if model.homeOrder != data.homeOrder { model.homeOrder = data.homeOrder }
         if model.pagesOff != data.pagesOff {
             model.pagesOff = data.pagesOff
             if data.pagesOff.contains(model.page) { withAnimation(NotchMotion.page(reduceMotion: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)) { model.page = .home } } // the page it was on is gone
+        }
+        if !data.showCalendar && model.page == .calendar {
+            withAnimation(NotchMotion.page(reduceMotion: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)) { model.page = .home }
         }
     }
 
@@ -309,10 +307,16 @@ final class NotchPanel {
         panel.makeKey() // nonactivating: the app in front stays in front
     }
 
-    /// Activates or clears a one-time launch experience (`moveToApplications` or `welcome`).
-    func setLaunchMode(_ mode: LaunchMode) {
+    /// Activates or clears a one-time launch experience (`moveToApplications`, `welcome`, or `onboarding`).
+    func setLaunchMode(_ mode: LaunchMode, draft: OnboardingDraft? = nil, detectedProviders: Set<LimitsProvider> = [], suppress: Bool = false) {
         model.welcomeTransitioningToHome = false
         model.welcomeCatTarget = nil
+        if let draft {
+            model.onboardingSessionID = UUID()
+            model.onboardingDraft = draft
+            model.onboardingStep = .features
+            model.onboardingDetectedProviders = detectedProviders
+        }
         model.launchMode = mode
         if mode != .idle {
             suppressed = false
@@ -322,6 +326,7 @@ final class NotchPanel {
             panel.makeKey()
         } else {
             pinned = false
+            if suppress { suppressed = true }
             update()
         }
     }
@@ -366,10 +371,15 @@ final class NotchPanel {
         guard model.isOpen else { return false }
         if model.launchMode != .idle {
             guard key == .escape else { return false }
-            if model.launchMode == .moveToApplications {
+            switch model.launchMode {
+            case .moveToApplications:
                 onLaunchDismiss?()
-            } else {
+            case .welcome:
                 model.onWelcomeComplete?()
+            case .onboarding:
+                model.onOnboardingSkip?()
+            case .idle:
+                break
             }
             return true
         }

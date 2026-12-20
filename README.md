@@ -35,7 +35,7 @@ CatNotch sits at the top centre of your screen as a slim bar. Hover it, and it o
 - **Headphones**: a brief indicator in the left wing when headphones connect.
 
 ### Six views, one hover away
-- **Home**: up to three tiles: your companion with a live clock (and connected Bluetooth device battery), now playing with controls and scrubber, and AI usage (Claude, Codex and Antigravity limits as rotating dotted orbs or Activity Rings), plus a next-event line when Calendar is allowed.
+- **Home**: up to four reorderable tiles (hold `⌘` and drag to reorder): your companion with a live clock, tasks, now playing with controls and scrubber, and AI usage (Claude, Codex and Antigravity limits as rotating dotted orbs or Activity Rings), plus a next-event line when Calendar is allowed.
 - **Focus & tasks**: a focus timer beside your whole task list.
 - **Calendar**: a full month grid with Today & Tomorrow or selected-day events, inline tasks, and one-click **Join** for Zoom, Meet and Teams links. Birthdays get a cake icon and holidays or festivals from a read-only calendar get a flag, listed first under "Special days".
 - **Reminders**: read-only view of your Mac's Reminders app (Overdue, Today, Later).
@@ -114,7 +114,6 @@ Settings tells you when a newer version is out. Press Update there and CatNotch 
 **Coming from 1.0.x?** 2.0 is a native rewrite. CatNotch imports your old DeskNotch settings once on first launch, and the Update button in 1.0.x finds it. It needs Apple silicon and macOS 14 or newer.
 
 **Permissions**, each asked only when its feature needs it:
-- **Location**: to show the Wi-Fi network name. Say no and you get a plain "Wi-Fi" moment.
 - **Calendar** and **Reminders**: only when you open the calendar or reminders view. CatNotch only reads them. Say no and those views stay empty.
 - **Keychain**: only after you agree to AI usage, so CatNotch can read the Claude Code sign in.
 
@@ -132,7 +131,7 @@ xcodebuild test -project macos/CatNotch.xcodeproj -scheme CatNotch -destination 
 
 ## Privacy
 
-Everything stays on your computer. Media, Bluetooth, screenshots and app usage are read from your system locally and never leave it. AI usage is read with the logins Claude Code and Codex already keep on your machine (and locally from Antigravity on `127.0.0.1`), and those tokens are sent only to their own providers (Anthropic and OpenAI).
+Everything stays on your computer. Media, screenshots and app usage are read from your system locally and never leave it. AI usage is read with the logins Claude Code and Codex already keep on your machine (and locally from Antigravity on `127.0.0.1`), and those tokens are sent only to their own providers (Anthropic and OpenAI).
 
 ## Known limits (beta)
 

@@ -17,6 +17,7 @@ final class ScreenshotModel {
     var showAll = false
     private var source: DispatchSourceFileSystemObject?
     private var generation = 0
+    private var enabled: Bool
     /// Screenshots removed from the card (the files stay). Paths only, so it is small enough to keep as is.
     private var hidden = Set(UserDefaults.standard.stringArray(forKey: "hiddenScreenshots") ?? []) {
         didSet { if hidden != oldValue { UserDefaults.standard.set(Array(hidden), forKey: "hiddenScreenshots") } }
@@ -28,7 +29,26 @@ final class ScreenshotModel {
     /// What was on the clipboard at launch is not a new capture.
     private var clipboardChange = NSPasteboard.general.changeCount
 
-    init() { refresh() }
+    init(store: CatNotchStore) {
+        enabled = store.data.showFiles
+        // Lives as long as the app.
+        _ = store.observe { [weak self] next in
+            MainActor.assumeIsolated { self?.setEnabled(next.showFiles) }
+        }
+        if enabled { refresh() }
+    }
+
+    private func setEnabled(_ on: Bool) {
+        guard enabled != on else { return }
+        enabled = on
+        if on {
+            refresh()
+        } else {
+            source?.cancel()
+            source = nil
+            generation += 1
+        }
+    }
 
     /// macOS sends no clipboard change event, so look when the Files view opens: a new bare image becomes a PNG.
     private func captureClipboard() {
@@ -53,12 +73,12 @@ final class ScreenshotModel {
         CFPreferencesAppSynchronize(app) // the location is another app's setting: drop our cached copy
         let location = CFPreferencesCopyAppValue("location" as CFString, app) as? String
         let next = Screenshots.folder(location: location, home: FileManager.default.homeDirectoryForCurrentUser)
-        if next != folder || source == nil {
+        if next != folder || (enabled && source == nil) {
             source?.cancel()
             source = nil
             folder = next
             blocked = Screenshots.isBlocked(next)
-            if !blocked { watch(next) }
+            if enabled && !blocked { watch(next) }
         }
         captureClipboard()
         scan()

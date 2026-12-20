@@ -57,6 +57,7 @@ final class ClaudeModel {
     private(set) var finished: (id: String, title: String)? { didSet { onWaitingChange?() } }
     @ObservationIgnored var onWaitingChange: (() -> Void)?
     private var finishedTimer: Task<Void, Never>?
+    private var pollTask: Task<Void, Never>?
     private var finishedHeld = false
     /// The first request is opened out: a permission's whole command, or a question's card. Hovering opens it;
     /// each new first request starts shut.
@@ -109,15 +110,7 @@ final class ClaudeModel {
             codexNeedsTrust = hooks.codexNeedsTrust
             if codexWorking.keys.contains(where: { id in !codex.contains { $0.id == id } }) { Task { [weak self] in await self?.refreshCodex() } }
         }
-        // Lives as long as the app. ponytail: polls every 5 s; a file watcher if it ever shows up in Energy.
-        Task { [weak self] in
-            while true {
-                guard let self else { return }
-                await refreshAntigravity()
-                await refreshCodex()
-                try? await Task.sleep(for: .seconds(5))
-            }
-        }
+        syncPolling()
         hooks.onTurnEnd = { [weak self] id, title in self?.announceFinished(id, title, .claude) }
         hooks.onCodexTurnEnd = { [weak self] id in
             guard let self else { return }
@@ -126,9 +119,31 @@ final class ClaudeModel {
         // Lives as long as the app.
         _ = store.observe { [weak self] data in
             MainActor.assumeIsolated {
-                self?.setting = data.claudeHooks
-                self?.archived = data.claudeArchived
+                guard let self else { return }
+                self.setting = data.claudeHooks
+                self.archived = data.claudeArchived
+                self.syncPolling()
             }
+        }
+    }
+
+    private func syncPolling() {
+        if !setting.antigravity { antigravity = [] }
+        if !setting.codex { codex = [] }
+        let needsPoll = setting.antigravity || setting.codex
+        if needsPoll {
+            guard pollTask == nil else { return }
+            pollTask = Task { [weak self] in
+                while !Task.isCancelled {
+                    guard let self else { return }
+                    await self.refreshAntigravity()
+                    await self.refreshCodex()
+                    try? await Task.sleep(for: .seconds(5))
+                }
+            }
+        } else {
+            pollTask?.cancel()
+            pollTask = nil
         }
     }
 

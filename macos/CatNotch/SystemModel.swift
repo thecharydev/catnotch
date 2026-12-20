@@ -1,18 +1,7 @@
 import AppKit
 import CoreAudio
-import CoreLocation
-import CoreWLAN
-import IOKit.ps
 import Observation
 import CatNotchCore
-
-struct WifiState: Equatable {
-    var on: Bool
-    var connected: Bool
-    /// The network's name; nil until Location is allowed (macOS hides it), and the tile says "Wi-Fi".
-    var name: String?
-    var signal: Int
-}
 
 struct AppEntry: Identifiable {
     let path: String
@@ -21,53 +10,24 @@ struct AppEntry: Identifiable {
     var id: String { path }
 }
 
-/// The Mac's state at a glance, for the Notch on every display: battery, Wi-Fi, Bluetooth,
+/// The Mac's state at a glance, for the Notch on every display:
 /// headphones arriving, and the apps used most. Everything is a system notification (no timers), and a capability the
 /// Mac lacks or the user has not allowed leaves only its own value empty.
 @MainActor @Observable
 final class SystemModel {
-    private(set) var battery = BatteryState.none
-    private(set) var wifi: WifiState?
-    private(set) var bluetooth: [BluetoothDevice] = []
     /// The name of headphones that just connected, for a moment, then nil again.
     private(set) var headphones: String?
     private(set) var apps: [AppEntry] = []
 
-    private let location = LocationGate()
-    private let wifiWatcher = WifiWatcher()
     private var outputs: [UInt32: String]?
     private var headphonesHide: Task<Void, Never>?
     private var appsLoaded: Date?
-    private var bluetoothAsked: Date?
 
     private static let appsFresh: TimeInterval = 30 * 60
     private static let appCount = 8
 
     init() {
-        watchBattery()
         watchAudio()
-        watchWifi()
-        refreshBattery()
-        refreshWifi()
-    }
-
-    // MARK: battery
-
-    private func watchBattery() {
-        // Fires on a charge step and when the power source changes; the source lives on the main run loop for the life of the app.
-        let source = IOPSNotificationCreateRunLoopSource({ context in
-            guard let context else { return }
-            let model = Unmanaged<SystemModel>.fromOpaque(context).takeUnretainedValue()
-            MainActor.assumeIsolated { model.refreshBattery() }
-        }, Unmanaged.passUnretained(self).toOpaque()).takeRetainedValue()
-        CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
-    }
-
-    private func refreshBattery() {
-        Task {
-            let state = BatteryState(pmset: await Self.run("/usr/bin/pmset", ["-g", "batt"]))
-            if state != battery { battery = state }
-        }
     }
 
     // MARK: audio outputs
@@ -85,7 +45,6 @@ final class SystemModel {
         defer { outputs = now }
         if let before = outputs {
             if let name = Headphones.arrival(before: Self.byName(before), now: Self.byName(now)) { showHeadphones(name) }
-            if before.keys != now.keys { refreshBluetooth(force: true) } // a headset connecting or leaving
         }
     }
 
@@ -99,39 +58,6 @@ final class SystemModel {
         headphonesHide = Task {
             try? await Task.sleep(for: .milliseconds(1400))
             if !Task.isCancelled { headphones = nil }
-        }
-    }
-
-    // MARK: Wi-Fi
-
-    private func watchWifi() {
-        location.onChange = { [weak self] in self?.refreshWifi() }
-        location.request() // the network's name needs Location; without it the tile still says Wi-Fi
-        wifiWatcher.onChange = { [weak self] in self?.refreshWifi() }
-        wifiWatcher.start()
-    }
-
-    private func refreshWifi() {
-        guard let interface = CWWiFiClient.shared().interface() else { wifi = nil; return } // no Wi-Fi hardware: no tile
-        let rssi = interface.rssiValue()
-        let connected = interface.powerOn() && rssi != 0
-        let next = WifiState(on: interface.powerOn(), connected: connected,
-                             name: connected && location.isGranted ? interface.ssid() : nil,
-                             signal: connected ? Wifi.signal(rssi: rssi) : 0)
-        if next != wifi { wifi = next }
-    }
-
-    // MARK: Bluetooth
-
-    /// system_profiler takes a second or two and has no change notification, so it is read when the Notch opens
-    /// and when an audio output comes or goes, not on a timer.
-    func refreshBluetooth(force: Bool = false) {
-        if !force, let asked = bluetoothAsked, Date().timeIntervalSince(asked) < 10 { return }
-        bluetoothAsked = Date()
-        Task {
-            let json = await Self.run("/usr/sbin/system_profiler", ["SPBluetoothDataType", "-json"])
-            let devices = BluetoothDevice.connected(profiler: Data(json.utf8))
-            if devices != bluetooth { bluetooth = devices }
         }
     }
 
@@ -219,36 +145,4 @@ final class SystemModel {
         guard AudioObjectGetPropertyData(id, &address, 0, nil, &size, &name) == 0 else { return nil }
         return name?.takeRetainedValue() as String?
     }
-}
-
-/// Asks for Location once (macOS hides the Wi-Fi network's name without it) and says when the answer changes.
-private final class LocationGate: NSObject, CLLocationManagerDelegate {
-    private let manager = CLLocationManager()
-    var onChange: @MainActor () -> Void = {}
-
-    override init() {
-        super.init()
-        manager.delegate = self
-    }
-
-    var isGranted: Bool { manager.authorizationStatus == .authorizedAlways }
-    func request() { if manager.authorizationStatus == .notDetermined { manager.requestWhenInUseAuthorization() } }
-    func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) { let handler = onChange; Task { @MainActor in handler() } }
-}
-
-/// CoreWLAN reports link changes on its own queue; each is one hop to the main thread.
-private final class WifiWatcher: NSObject, CWEventDelegate {
-    var onChange: @MainActor () -> Void = {}
-
-    func start() {
-        let client = CWWiFiClient.shared()
-        client.delegate = self
-        for event in [CWEventType.ssidDidChange, .linkDidChange, .powerDidChange, .linkQualityDidChange] { try? client.startMonitoringEvent(with: event) }
-    }
-
-    private func changed() { let handler = onChange; Task { @MainActor in handler() } }
-    func ssidDidChangeForWiFiInterface(withName interfaceName: String) { changed() }
-    func linkDidChangeForWiFiInterface(withName interfaceName: String) { changed() }
-    func powerStateDidChangeForWiFiInterface(withName interfaceName: String) { changed() }
-    func linkQualityDidChangeForWiFiInterface(withName interfaceName: String, rssi: Int, transmitRate: Double) { changed() }
 }

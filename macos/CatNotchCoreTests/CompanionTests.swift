@@ -336,23 +336,20 @@ private func straying(looksAround: Bool, pointer: Bool = true) -> Double {
 
 @Test func closedNotchAndFullscreenSwitchesAreOnUntilSavedOff() {
     var data = StoreData()
-    #expect(data.closedClock && data.closedCompanion && data.hideOnFullscreen)
-    data.closedClock = false; data.closedCompanion = false; data.hideOnFullscreen = false
-    #expect(data.settings["closedClock"] == .bool(false) && data.settings["hideOnFullscreen"] == .bool(false))
-    #expect(!data.closedClock && !data.closedCompanion && !data.hideOnFullscreen)
+    #expect(!data.closedClock && data.closedCompanion && data.hideOnFullscreen)
+    data.closedClock = true; data.closedCompanion = false; data.hideOnFullscreen = false
+    #expect(data.settings["closedClock"] == .bool(true) && data.settings["hideOnFullscreen"] == .bool(false))
+    #expect(data.closedClock && !data.closedCompanion && !data.hideOnFullscreen)
 }
 
 @Test func notchSectionsAreOnUntilSavedOffAndOffPagesLeaveTheDock() {
     var data = StoreData()
-    #expect(data.showAvatar && data.showMusic && data.pagesOff == [.claude]) // the Claude page waits for Claude Code to be on
+    #expect(data.showAvatar && data.showMusic && data.pagesOff.isEmpty)
     data.showDesk = false; data.showFiles = false
-    #expect(data.pagesOff == [.desk, .files, .claude])
-    #expect(NotchPage.shown(calendar: true, off: data.pagesOff) == [.home, .calendar, .reminders])
-    data.claudeHooks.enabled = true
+    #expect(data.pagesOff == [.desk, .files])
     #expect(NotchPage.shown(calendar: true, off: data.pagesOff) == [.home, .calendar, .reminders, .claude])
-    data.showClaude = false // its own switch: Claude Code stays on for the prompts
+    data.showClaude = false
     #expect(NotchPage.shown(calendar: true, off: data.pagesOff) == [.home, .calendar, .reminders])
-    #expect(data.claudeHooks.enabled)
 }
 
 @Test func photoKeepsTheColoursOfTheCompanionBeforeIt() {

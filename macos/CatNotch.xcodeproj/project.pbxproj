@@ -10,6 +10,7 @@
 		B00000000000000000000250 /* NotchMotion.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000250 /* NotchMotion.swift */; };
 		B00000000000000000000251 /* MoveToApplicationsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000251 /* MoveToApplicationsView.swift */; };
 		B00000000000000000000252 /* WelcomeAnimationView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000252 /* WelcomeAnimationView.swift */; };
+		B00000000000000000000258 /* OnboardingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000258 /* OnboardingView.swift */; };
 		B00000000000000000000097 /* SourceInfo.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000097 /* SourceInfo.swift */; };
 		B00000000000000000000096 /* ClaudeViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000096 /* ClaudeViews.swift */; };
 		B00000000000000000000095 /* ClaudeModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000095 /* ClaudeModel.swift */; };
@@ -30,6 +31,7 @@
 		B000000000000000000000F3 /* Update.swift in Sources */ = {isa = PBXBuildFile; fileRef = A000000000000000000000F3 /* Update.swift */; };
 		B00000000000000000000253 /* AppInstall.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000253 /* AppInstall.swift */; };
 		B00000000000000000000254 /* LaunchExperience.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000254 /* LaunchExperience.swift */; };
+		B00000000000000000000259 /* Onboarding.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000259 /* Onboarding.swift */; };
 		B00000000000000000000255 /* WelcomeCatPose.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000255 /* WelcomeCatPose.swift */; };
 		B00000000000000000000056 /* Tasks.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000056 /* Tasks.swift */; };
 		B00000000000000000000059 /* NowPlaying.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000059 /* NowPlaying.swift */; };
@@ -53,6 +55,7 @@
 		B000000000000000000000F4 /* UpdateTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A000000000000000000000F4 /* UpdateTests.swift */; };
 		B00000000000000000000256 /* AppInstallTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000256 /* AppInstallTests.swift */; };
 		B00000000000000000000257 /* LaunchExperienceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000257 /* LaunchExperienceTests.swift */; };
+		B00000000000000000000260 /* OnboardingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000260 /* OnboardingTests.swift */; };
 		B00000000000000000000057 /* TasksTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000057 /* TasksTests.swift */; };
 		B00000000000000000000060 /* NowPlayingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000060 /* NowPlayingTests.swift */; };
 		B00000000000000000000063 /* AgendaTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000063 /* AgendaTests.swift */; };
@@ -115,6 +118,7 @@
 		A00000000000000000000250 /* NotchMotion.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotchMotion.swift; sourceTree = "<group>"; };
 		A00000000000000000000251 /* MoveToApplicationsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MoveToApplicationsView.swift; sourceTree = "<group>"; };
 		A00000000000000000000252 /* WelcomeAnimationView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WelcomeAnimationView.swift; sourceTree = "<group>"; };
+		A00000000000000000000258 /* OnboardingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnboardingView.swift; sourceTree = "<group>"; };
 		A00000000000000000000097 /* SourceInfo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SourceInfo.swift; sourceTree = "<group>"; };
 		A00000000000000000000096 /* ClaudeViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClaudeViews.swift; sourceTree = "<group>"; };
 		A00000000000000000000095 /* ClaudeModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClaudeModel.swift; sourceTree = "<group>"; };
@@ -136,6 +140,7 @@
 		A000000000000000000000F3 /* Update.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Update.swift; sourceTree = "<group>"; };
 		A00000000000000000000253 /* AppInstall.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppInstall.swift; sourceTree = "<group>"; };
 		A00000000000000000000254 /* LaunchExperience.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LaunchExperience.swift; sourceTree = "<group>"; };
+		A00000000000000000000259 /* Onboarding.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Onboarding.swift; sourceTree = "<group>"; };
 		A00000000000000000000255 /* WelcomeCatPose.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WelcomeCatPose.swift; sourceTree = "<group>"; };
 		A00000000000000000000056 /* Tasks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Tasks.swift; sourceTree = "<group>"; };
 		A00000000000000000000059 /* NowPlaying.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NowPlaying.swift; sourceTree = "<group>"; };
@@ -151,6 +156,7 @@
 		A000000000000000000000F4 /* UpdateTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UpdateTests.swift; sourceTree = "<group>"; };
 		A00000000000000000000256 /* AppInstallTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppInstallTests.swift; sourceTree = "<group>"; };
 		A00000000000000000000257 /* LaunchExperienceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LaunchExperienceTests.swift; sourceTree = "<group>"; };
+		A00000000000000000000260 /* OnboardingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnboardingTests.swift; sourceTree = "<group>"; };
 		A00000000000000000000057 /* TasksTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TasksTests.swift; sourceTree = "<group>"; };
 		A00000000000000000000060 /* NowPlayingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NowPlayingTests.swift; sourceTree = "<group>"; };
 		A00000000000000000000063 /* AgendaTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgendaTests.swift; sourceTree = "<group>"; };
@@ -266,6 +272,7 @@
 				A00000000000000000000250 /* NotchMotion.swift */,
 				A00000000000000000000251 /* MoveToApplicationsView.swift */,
 				A00000000000000000000252 /* WelcomeAnimationView.swift */,
+				A00000000000000000000258 /* OnboardingView.swift */,
 				A00000000000000000000097 /* SourceInfo.swift */,
 				A00000000000000000000096 /* ClaudeViews.swift */,
 				A00000000000000000000095 /* ClaudeModel.swift */,
@@ -287,6 +294,7 @@
 				A000000000000000000000F3 /* Update.swift */,
 				A00000000000000000000253 /* AppInstall.swift */,
 				A00000000000000000000254 /* LaunchExperience.swift */,
+				A00000000000000000000259 /* Onboarding.swift */,
 				A00000000000000000000255 /* WelcomeCatPose.swift */,
 				A00000000000000000000056 /* Tasks.swift */,
 				A00000000000000000000059 /* NowPlaying.swift */,
@@ -322,6 +330,7 @@
 				A000000000000000000000F4 /* UpdateTests.swift */,
 				A00000000000000000000256 /* AppInstallTests.swift */,
 				A00000000000000000000257 /* LaunchExperienceTests.swift */,
+				A00000000000000000000260 /* OnboardingTests.swift */,
 				A00000000000000000000057 /* TasksTests.swift */,
 				A00000000000000000000060 /* NowPlayingTests.swift */,
 				A00000000000000000000063 /* AgendaTests.swift */,
@@ -499,6 +508,7 @@
 				B00000000000000000000250 /* NotchMotion.swift in Sources */,
 				B00000000000000000000251 /* MoveToApplicationsView.swift in Sources */,
 				B00000000000000000000252 /* WelcomeAnimationView.swift in Sources */,
+				B00000000000000000000258 /* OnboardingView.swift in Sources */,
 				B00000000000000000000097 /* SourceInfo.swift in Sources */,
 				B00000000000000000000096 /* ClaudeViews.swift in Sources */,
 				B00000000000000000000095 /* ClaudeModel.swift in Sources */,
@@ -520,6 +530,7 @@
 				B000000000000000000000F3 /* Update.swift in Sources */,
 				B00000000000000000000253 /* AppInstall.swift in Sources */,
 				B00000000000000000000254 /* LaunchExperience.swift in Sources */,
+				B00000000000000000000259 /* Onboarding.swift in Sources */,
 				B00000000000000000000255 /* WelcomeCatPose.swift in Sources */,
 				B00000000000000000000056 /* Tasks.swift in Sources */,
 				B00000000000000000000059 /* NowPlaying.swift in Sources */,
@@ -555,6 +566,7 @@
 				B000000000000000000000F4 /* UpdateTests.swift in Sources */,
 				B00000000000000000000256 /* AppInstallTests.swift in Sources */,
 				B00000000000000000000257 /* LaunchExperienceTests.swift in Sources */,
+				B00000000000000000000260 /* OnboardingTests.swift in Sources */,
 				B00000000000000000000057 /* TasksTests.swift in Sources */,
 				B00000000000000000000060 /* NowPlayingTests.swift in Sources */,
 				B00000000000000000000063 /* AgendaTests.swift in Sources */,
@@ -643,8 +655,6 @@
 				INFOPLIST_KEY_NSDownloadsFolderUsageDescription = "CatNotch shows your newest screenshots from the folder macOS saves them to. It only reads them.";
 				INFOPLIST_KEY_NSNetworkVolumesUsageDescription = "CatNotch shows your newest screenshots from the folder macOS saves them to. It only reads them.";
 				INFOPLIST_KEY_NSRemovableVolumesUsageDescription = "CatNotch shows your newest screenshots from the folder macOS saves them to. It only reads them.";
-				INFOPLIST_KEY_NSLocationUsageDescription = "CatNotch reads the name of your Wi-Fi network to show it. macOS keeps it back unless Location is allowed. Your location is never read or stored.";
-				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "CatNotch reads the name of your Wi-Fi network to show it. macOS keeps it back unless Location is allowed. Your location is never read or stored.";
 				INFOPLIST_KEY_NSPrincipalClass = NSApplication;
 				MARKETING_VERSION = 2.0.11;
 				PRODUCT_BUNDLE_IDENTIFIER = com.thecharydev.catnotch;
@@ -671,8 +681,6 @@
 				INFOPLIST_KEY_NSDownloadsFolderUsageDescription = "CatNotch shows your newest screenshots from the folder macOS saves them to. It only reads them.";
 				INFOPLIST_KEY_NSNetworkVolumesUsageDescription = "CatNotch shows your newest screenshots from the folder macOS saves them to. It only reads them.";
 				INFOPLIST_KEY_NSRemovableVolumesUsageDescription = "CatNotch shows your newest screenshots from the folder macOS saves them to. It only reads them.";
-				INFOPLIST_KEY_NSLocationUsageDescription = "CatNotch reads the name of your Wi-Fi network to show it. macOS keeps it back unless Location is allowed. Your location is never read or stored.";
-				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "CatNotch reads the name of your Wi-Fi network to show it. macOS keeps it back unless Location is allowed. Your location is never read or stored.";
 				INFOPLIST_KEY_NSPrincipalClass = NSApplication;
 				MARKETING_VERSION = 2.0.11;
 				PRODUCT_BUNDLE_IDENTIFIER = com.thecharydev.catnotch;

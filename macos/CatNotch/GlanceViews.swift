@@ -41,8 +41,6 @@ private func span(_ minutes: Int) -> String { minutes >= 60 ? "\(minutes / 60)h 
 /// (or the moon) riding it. Redraws on the minute.
 struct ClockMode: View {
     var expanded: Bool
-    /// A connected Bluetooth device that reports its battery, as one quiet line at the foot of the clock.
-    var device: BluetoothDevice?
     @Environment(\.companionAccent) private var accent
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private static let sunrise = 6 * 60, sunset = 18 * 60
@@ -82,10 +80,6 @@ struct ClockMode: View {
                             .font(.system(size: 10.5, weight: .medium)).foregroundStyle(up ? accent : .white.opacity(0.7)).labelStyle(.titleAndIcon)
                     }
                     .transition(.opacity)
-                }
-                if let device, let battery = device.battery {
-                    Label("\(device.name) \(battery)%", systemImage: Headphones.isWorn(device.name) ? "headphones" : "dot.radiowaves.right")
-                        .font(.system(size: 10.5, weight: .medium).monospacedDigit()).foregroundStyle(.white.opacity(0.6)).lineLimit(1).labelStyle(.titleAndIcon)
                 }
             }
             .animation(NotchMotion.swap(reduceMotion: reduceMotion), value: expanded)

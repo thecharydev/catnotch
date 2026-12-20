@@ -70,14 +70,6 @@ private struct Disk {
     #expect(data.shelf.map(\.path) == [b.path])
 }
 
-@Test func clearShelfEmptiesIt() throws {
-    let disk = try Disk()
-    var data = StoreData()
-    data.addToShelf([try disk.file("a.txt"), try disk.file("b.txt")])
-    data.clearShelf()
-    #expect(data.shelf.isEmpty)
-}
-
 @Test func refreshFollowsAMovedFileAndBookmarksOldPaths() throws {
     let disk = try Disk()
     let a = try disk.file("a.txt"), c = try disk.file("c.txt")

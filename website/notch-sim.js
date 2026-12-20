@@ -41,7 +41,7 @@
     claudeFinished: 44,
     claudeHeading: 26,
     claudeRow: 40,
-    claudeRowsMax: 6
+    claudeRowsMax: 5
   };
 
   // Native Characters.swift outlines & colors

@@ -1,7 +1,7 @@
 # 0025. Native system glance tiles
 
 **Date**: 2026-11-05
-**Status**: Accepted
+**Status**: Superseded (Bluetooth, PrivacyDots, Battery, Wi-Fi, and Location permission were permanently removed; only Headphones arrival banner and Spotlight AppsTray remain active)
 
 ## Summary
 

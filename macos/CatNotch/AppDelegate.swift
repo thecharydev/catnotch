@@ -14,7 +14,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private lazy var nowPlaying = NowPlayingModel(store: store)
     private lazy var agenda = AgendaModel(store: store)
     private lazy var shelf = ShelfModel(store: store)
-    private lazy var screenshots = ScreenshotModel()
+    private lazy var screenshots = ScreenshotModel(store: store)
     private lazy var system = SystemModel()
     private lazy var usage = UsageModel(store: store)
     private lazy var update = UpdateModel(store: store)

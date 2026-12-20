@@ -118,9 +118,9 @@ extension StoreData {
         set { settings["ambientVideo"] = .bool(newValue) }
     }
 
-    /// What the closed Notch shows beside the cutout: the time and the companion. Both on unless saved off.
+    /// What the closed Notch shows beside the cutout: the time (off unless saved on) and the companion (on unless saved off).
     public var closedClock: Bool {
-        get { settings["closedClock"]?.bool != false }
+        get { settings["closedClock"]?.bool == true }
         set { settings["closedClock"] = .bool(newValue) }
     }
     public var closedCompanion: Bool {
@@ -136,10 +136,6 @@ extension StoreData {
     public var showMusic: Bool {
         get { settings["showMusic"]?.bool != false }
         set { settings["showMusic"] = .bool(newValue) }
-    }
-    public var showBluetooth: Bool {
-        get { settings["showBluetooth"]?.bool != false }
-        set { settings["showBluetooth"] = .bool(newValue) }
     }
     public var showDesk: Bool {
         get { settings["showDesk"]?.bool != false }
@@ -164,7 +160,7 @@ extension StoreData {
         if !showDesk { off.insert(.desk) }
         if !showReminders { off.insert(.reminders) }
         if !showFiles { off.insert(.files) }
-        if !showClaude || !claudeHooks.enabled { off.insert(.claude) } // the page lists Claude Code's sessions: nothing to list while it is off
+        if !showClaude { off.insert(.claude) }
         return off
     }
 

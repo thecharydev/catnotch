@@ -41,14 +41,6 @@ public enum AppInstall {
         }
     }
 
-    /// Returns true when the app is running from a read-only disk image or App Translocation path.
-    public static func isDiskImageOrTranslocated(bundleURL: URL) -> Bool {
-        let path = bundleURL.standardizedFileURL.path
-        if path.contains("/AppTranslocation/") { return true }
-        if path.hasPrefix("/Volumes/") { return true }
-        return !FileManager.default.isWritableFile(atPath: bundleURL.deletingLastPathComponent().path)
-    }
-
     /// Whether CatNotch should present the notch-native Move to Applications experience on launch.
     public static func shouldPromptMove(
         bundleURL: URL,

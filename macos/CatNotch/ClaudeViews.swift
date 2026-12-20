@@ -77,14 +77,6 @@ struct ClaudeSessionsPage: View {
         }
     }
 
-    private func button(_ symbol: String, _ title: String, destructive: Bool = false, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: symbol).font(.system(size: 10, weight: .semibold)).foregroundStyle(.white.opacity(0.65))
-                .frame(width: 22, height: 22).background(Circle().fill(.white.opacity(0.08))).contentShape(Circle())
-        }
-        .buttonStyle(.tactile(.icon, destructive: destructive)).help(title).accessibilityLabel(title)
-    }
-
     /// The state as a glyph (spec 0042): one clock, `tick` counts 0.15 s steps, drives every looping one. Reduce Motion: still.
     @ViewBuilder private func glyph(_ state: ClaudeSession.State, tick: Int) -> some View {
         switch state {
@@ -127,8 +119,23 @@ struct ClaudeSessionsPage: View {
             }
             .foregroundStyle(accent).frame(height: NotchLayout.claudeHeading, alignment: .top)
             if sessions.isEmpty {
-                Text("No AI sessions yet. Start Claude Code in a terminal or VS Code, or a conversation in Antigravity or Codex.").font(.system(size: 11)).foregroundStyle(.white.opacity(0.5))
+                if !claude.isOn(.claude) && !claude.isOn(.antigravity) && !claude.isOn(.codex) {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("Turn on Claude, Antigravity, or Codex prompts in Settings › AI apps to see live sessions here.")
+                            .font(.system(size: 11))
+                            .foregroundStyle(.white.opacity(0.55))
+                        Button("Open Settings") {
+                            NotificationCenter.default.post(name: .openSettings, object: nil)
+                        }
+                        .buttonStyle(.tactile(.pill))
+                        .font(.system(size: 10.5, weight: .semibold))
+                        .foregroundStyle(accent)
+                    }
                     .transition(.opacity)
+                } else {
+                    Text("No AI sessions yet. Start Claude Code in a terminal or VS Code, or a conversation in Antigravity or Codex.").font(.system(size: 11)).foregroundStyle(.white.opacity(0.5))
+                        .transition(.opacity)
+                }
             } else {
                 // One clock for every row, stopped when the page is not showing or motion is off.
                 TimelineView(.animation(minimumInterval: 0.15, paused: !visible || reduceMotion)) { timeline in

@@ -39,7 +39,17 @@ public struct ClaudeRequest: Equatable, Identifiable, Sendable {
     public var app: AIApp = .claude
 }
 
-public enum AIApp: Sendable { case claude, antigravity, codex }
+public enum AIApp: String, CaseIterable, Hashable, Sendable {
+    case claude, antigravity, codex
+
+    public var label: String {
+        switch self {
+        case .claude: "Claude"
+        case .antigravity: "Antigravity"
+        case .codex: "Codex"
+        }
+    }
+}
 
 /// A click on a request. Only these shapes ever reach Claude.
 public enum ClaudeChoice: Equatable, Sendable {

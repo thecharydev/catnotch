@@ -177,12 +177,12 @@ private struct SettingsView: View {
     @State private var ambient: Bool
     @State private var showAvatar: Bool
     @State private var showMusic: Bool
-    @State private var showBluetooth: Bool
     @State private var showDesk: Bool
     @State private var showReminders: Bool
     @State private var showFiles: Bool
     @State private var showClaude: Bool
     @State private var closedClock: Bool
+    @State private var closedCompanion: Bool
     @State private var hideFullscreen: Bool
     @State private var opensAtLogin = SMAppService.mainApp.status == .enabled
     @State private var screens = NSScreen.screens
@@ -209,12 +209,12 @@ private struct SettingsView: View {
         _ambient = State(initialValue: store.data.ambientVideo)
         _showAvatar = State(initialValue: store.data.showAvatar)
         _showMusic = State(initialValue: store.data.showMusic)
-        _showBluetooth = State(initialValue: store.data.showBluetooth)
         _showDesk = State(initialValue: store.data.showDesk)
         _showReminders = State(initialValue: store.data.showReminders)
         _showFiles = State(initialValue: store.data.showFiles)
         _showClaude = State(initialValue: store.data.showClaude)
         _closedClock = State(initialValue: store.data.closedClock)
+        _closedCompanion = State(initialValue: store.data.closedCompanion)
         _hideFullscreen = State(initialValue: store.data.hideOnFullscreen)
     }
 
@@ -252,6 +252,39 @@ private struct SettingsView: View {
         .onReceive(NotificationCenter.default.publisher(for: .openSettings)) { note in
             if (note.object as? String) == "general" { section = .general }
         }
+        .task {
+            let stop = store.observe { next in
+                MainActor.assumeIsolated { syncFromStore(next) }
+            }
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(3600))
+            }
+            stop()
+        }
+    }
+
+    private func syncFromStore(_ data: StoreData) {
+        selection = data.displaySelection
+        style = data.notchStyle
+        updateFrequency = data.updateFrequency
+        flavor = data.notchFlavor
+        tint = data.notchTint
+        coat = data.catAccent
+        photo = data.photo
+        character = data.avatar
+        look = data.companionLook
+        sleeps = data.companionSleepOn
+        reacts = data.companionReact
+        ambient = data.ambientVideo
+        showAvatar = data.showAvatar
+        showMusic = data.showMusic
+        showDesk = data.showDesk
+        showReminders = data.showReminders
+        showFiles = data.showFiles
+        showClaude = data.showClaude
+        closedClock = data.closedClock
+        closedCompanion = data.closedCompanion
+        hideFullscreen = data.hideOnFullscreen
     }
 
     /// Combined Update section: version/status/progress row, frequency picker, and inline What's new details.
@@ -262,7 +295,9 @@ private struct SettingsView: View {
                     updateProgressView
                 } else {
                     HStack {
-                        Text(updateStatus).foregroundStyle(.secondary)
+                        if !updateStatus.isEmpty {
+                            Text(updateStatus).foregroundStyle(.secondary)
+                        }
                         if update.isInstalled {
                             Button("Restart now") { update.restart() }.buttonStyle(.borderedProminent)
                         } else if case .available(let version) = update.state {
@@ -378,6 +413,7 @@ private struct SettingsView: View {
             ColorPicker("Background", selection: colorBinding(get: { tint.fill ?? flavor.base }) { hex in tint.fill = hex; store.update { $0.notchColor = hex } }, supportsOpacity: false)
             LabeledContent("Accent") {
                 HStack(spacing: 6) {
+                    NoSwatchButton(chosen: tint.rim == nil) { tint.rim = nil; store.update { $0.notchAccent = nil } }
                     ForEach(flavor.accents, id: \.name) { accent in swatch(accent.name, accent.hex, chosen: tint.rim == accent.hex) { tint.rim = accent.hex; store.update { $0.notchAccent = accent.hex } } }
                     ColorPicker("Custom accent", selection: colorBinding(get: { tint.rim ?? flavor.mauve }) { hex in tint.rim = hex; store.update { $0.notchAccent = hex } }, supportsOpacity: false).labelsHidden()
                 }
@@ -391,6 +427,8 @@ private struct SettingsView: View {
             Text("Background and opacity colour the Transparent and Glass styles; Black stays black. The accent is a thin line along the sides and bottom.").font(.caption).foregroundStyle(.secondary)
             Toggle("Ambient glow", isOn: Binding(get: { ambient }, set: { on in ambient = on; store.update { $0.ambientVideo = on } }))
             Text("A soft video light on Home while music plays, in the companion's colour.").font(.caption).foregroundStyle(.secondary)
+            Toggle("Show companion in closed Notch", isOn: Binding(get: { closedCompanion }, set: { on in closedCompanion = on; store.update { $0.closedCompanion = on } }))
+            Text("Shows your companion on the left of the closed Notch when music, headphones or focus aren't active.").font(.caption).foregroundStyle(.secondary)
             Text("Hold ⌘ and drag tiles on Home to reorder them.").font(.caption).foregroundStyle(.secondary)
         }
     }
@@ -425,7 +463,6 @@ private struct SettingsView: View {
     @ViewBuilder private var companionSection: some View {
         Section("Companion") {
             sectionToggle("Show on Home", $showAvatar) { $0.showAvatar = $1 }
-            sectionToggle("Bluetooth battery in the clock", $showBluetooth) { $0.showBluetooth = $1 }
             LabeledContent("Character") {
                 HStack(spacing: 2) {
                     ForEach(CompanionCharacter.allCases.filter { $0 != .photo }, id: \.self) { character in
@@ -466,12 +503,18 @@ private struct SettingsView: View {
     @ViewBuilder private var calendarSection: some View {
         Section("Calendar") {
             // Calendars are only listed once the Calendar view has been allowed; Settings never asks.
-            ForEach(agenda.calendars) { calendar in
-                Toggle(isOn: Binding(get: { !agenda.hidden.contains(calendar.id) }, set: { store.setCalendar(calendar.id, shown: $0) })) {
-                    Label {
-                        Text(calendar.title)
-                        if !calendar.account.isEmpty { Text(calendar.account).foregroundStyle(.secondary) }
-                    } icon: { Image(systemName: "circle.fill").foregroundStyle(Color(hex: calendar.color)) }
+            if agenda.calendars.isEmpty {
+                Text("Open Calendar in the Notch to grant access and choose which calendars appear.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            } else {
+                ForEach(agenda.calendars) { calendar in
+                    Toggle(isOn: Binding(get: { !agenda.hidden.contains(calendar.id) }, set: { store.setCalendar(calendar.id, shown: $0) })) {
+                        Label {
+                            Text(calendar.title)
+                            if !calendar.account.isEmpty { Text(calendar.account).foregroundStyle(.secondary) }
+                        } icon: { Image(systemName: "circle.fill").foregroundStyle(Color(hex: calendar.color)) }
+                    }
                 }
             }
         }
@@ -502,6 +545,11 @@ private struct SettingsView: View {
     @ViewBuilder private func appSection(_ title: String, _ provider: LimitsProvider, _ app: AIApp, prompts: String, sound: String, note: String? = nil) -> some View {
         Section(title) {
             Toggle("Show usage on Home", isOn: Binding(get: { usage.masterOn && usage.shows(provider) }, set: { on in
+                if on && !usage.masterOn {
+                    for other in LimitsProvider.allCases where other != provider {
+                        usage.setShows(other, false)
+                    }
+                }
                 usage.setShows(provider, on)
                 if on { usage.setAvailable(true) } // asks for consent again after a "Not now"
             }))
@@ -625,6 +673,32 @@ private struct SettingsView: View {
             loginLogger.error("Could not turn open at login \(on ? "on" : "off", privacy: .public) (code: \((error as NSError).code, privacy: .public))")
         }
         opensAtLogin = SMAppService.mainApp.status == .enabled
+    }
+}
+
+private struct NoSwatchButton: View {
+    let chosen: Bool
+    let action: () -> Void
+    @State private var hovering = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        Button(action: action) {
+            Circle()
+                .fill(.primary.opacity(0.06))
+                .frame(width: 16, height: 16)
+                .overlay(
+                    Image(systemName: "slash.circle")
+                        .font(.system(size: 10))
+                        .foregroundStyle(.secondary)
+                )
+                .overlay(Circle().strokeBorder(.primary.opacity(chosen ? 0.9 : (hovering ? 0.45 : 0.15)), lineWidth: chosen ? 2 : 1))
+        }
+        .buttonStyle(SettingsPickerButtonStyle(hoverScale: 1.08, pressScale: 0.92, hovering: hovering, reduceMotion: reduceMotion))
+        .onHover { hovering = $0 }
+        .help("None")
+        .accessibilityLabel("No accent")
+        .accessibilityAddTraits(chosen ? .isSelected : [])
     }
 }
 
