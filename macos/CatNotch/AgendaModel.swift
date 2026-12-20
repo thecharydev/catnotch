@@ -61,29 +61,59 @@ final class AgendaModel {
     private(set) var reminders: [ReminderItem] = []
     private(set) var hidden: Set<String>
     private(set) var showCalendar: Bool
+    private var showReminders: Bool
 
     private let eventStore = EKEventStore()
     // ponytail: the shown months only ever grow (a few KB each); trim them if someone browses for years.
     @ObservationIgnored private var months: Set<Date> = []
     @ObservationIgnored private var reloadPending = false
+    @ObservationIgnored private var observerTokens: [NSObjectProtocol] = []
+
+    private var isActive: Bool { showCalendar || showReminders }
 
     init(store: CatNotchStore) {
         eventsAccess = accessState(EKEventStore.authorizationStatus(for: .event))
         remindersAccess = accessState(EKEventStore.authorizationStatus(for: .reminder))
         hidden = store.data.hiddenCalendarIDs
         showCalendar = store.data.showCalendar
+        showReminders = store.data.showReminders
         // Both live as long as the app.
         _ = store.observe { [weak self] next in MainActor.assumeIsolated {
-            self?.hidden = next.hiddenCalendarIDs
-            self?.showCalendar = next.showCalendar
-        } }
-        let center = NotificationCenter.default
-        for name in [Notification.Name.EKEventStoreChanged, .NSCalendarDayChanged, NSApplication.didBecomeActiveNotification] {
-            center.addObserver(forName: name, object: name == .EKEventStoreChanged ? eventStore : nil, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { self?.scheduleReload() }
+            guard let self else { return }
+            let calChanged = self.showCalendar != next.showCalendar
+            let remChanged = self.showReminders != next.showReminders
+            self.hidden = next.hiddenCalendarIDs
+            self.showCalendar = next.showCalendar
+            self.showReminders = next.showReminders
+            if calChanged || remChanged {
+                self.syncObservers()
+                if self.isActive {
+                    self.refreshAccess()
+                } else {
+                    self.events = []
+                    self.calendars = []
+                    self.reminders = []
+                }
             }
+        } }
+        syncObservers()
+        if isActive { showMonth(Date()) }
+    }
+
+    private func syncObservers() {
+        let center = NotificationCenter.default
+        if isActive {
+            guard observerTokens.isEmpty else { return }
+            for name in [Notification.Name.EKEventStoreChanged, .NSCalendarDayChanged, NSApplication.didBecomeActiveNotification] {
+                observerTokens.append(center.addObserver(forName: name, object: name == .EKEventStoreChanged ? eventStore : nil, queue: .main) { [weak self] _ in
+                    MainActor.assumeIsolated { self?.scheduleReload() }
+                })
+            }
+        } else if !observerTokens.isEmpty {
+            observerTokens.forEach(center.removeObserver)
+            observerTokens.removeAll()
+            reloadPending = false
         }
-        showMonth(Date())
     }
 
     // MARK: access
@@ -121,9 +151,15 @@ final class AgendaModel {
     }
 
     private func reload() {
+        guard isActive else {
+            events = []
+            calendars = []
+            reminders = []
+            return
+        }
         let now = Date()
         months.insert(Calendar.current.date(from: Calendar.current.dateComponents([.year, .month], from: now))!)
-        if eventsAccess == .granted {
+        if showCalendar && eventsAccess == .granted {
             var seen = Set<String>()
             events = months.flatMap { month in
                 let w = Agenda.window(month: month, now: now)
@@ -136,7 +172,7 @@ final class AgendaModel {
             events = []
             calendars = []
         }
-        if remindersAccess == .granted {
+        if showReminders && remindersAccess == .granted {
             fetchDueReminders(eventStore) { [weak self] items in Task { @MainActor in self?.reminders = items } }
         } else {
             reminders = []

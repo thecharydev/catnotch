@@ -42,7 +42,6 @@ public enum NotchLayout {
     /// Files with Show All open: the Screenshots card alone, as wide as the page and tall enough for two rows of
     /// tiles (about 70pt each) and a bit of a third, so it is plain there is more to scroll to.
     public static let screenshotsContent = CGSize(width: filesContent.width, height: 240)
-    /// The strip of Bluetooth, mic and camera chips under the Home tiles, and the gap above it.
 
     /// The Calendar's content height: the month grid is 40pt of heading and 22pt a week (`calendarHeight`).
     public static func calendarContent(weeks: Int) -> CGSize {

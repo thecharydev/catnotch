@@ -156,12 +156,20 @@ final class NotchController {
                 panel.onHomeOrderChanged = { [weak self] order in self?.store.update { $0.homeOrder = order } }
                 panel.onLaunchDismiss = { [weak self] in self?.dismissMoveToApplications() }
                 panel.onWelcomeComplete = { [weak self] in self?.completeWelcome() }
+                panel.onChooseOnboardingPhoto = { [weak self] in self?.chooseOnboardingPhoto() }
+                panel.onOnboardingSkip = { [weak self] in self?.skipOnboarding() }
+                panel.onOnboardingFinish = { [weak self] draft in self?.finishOnboarding(draft) }
                 panels[id] = panel
             }
         }
         applyForeground()
-        if launchMode != .idle {
-            panels[primary]?.setLaunchMode(launchMode)
+        if launchMode != .idle, !panels.values.contains(where: { $0.launchMode == launchMode }) {
+            if launchMode == .onboarding {
+                let draft = store.data.hasCompletedWelcome ? OnboardingDraft.fromStore(store.data) : OnboardingDraft.recommended(detectedProviders: AIProviderDetection.detectInstalled())
+                presentOnboarding(draft: draft, preferredDisplay: primary)
+            } else {
+                (panels[primary] ?? panels.values.first)?.setLaunchMode(launchMode)
+            }
         }
         syncHoverKeys() // a removed Notch no longer wants them
     }
@@ -174,9 +182,53 @@ final class NotchController {
         }
     }
 
+    private func presentOnboarding(draft: OnboardingDraft, preferredDisplay: UInt32? = NSScreen.screens.first.flatMap(\.displayID)) {
+        launchMode = .onboarding
+        let detected = AIProviderDetection.detectInstalled()
+        let target = preferredDisplay.flatMap { panels[$0] } ?? panels.values.first
+        target?.setLaunchMode(.onboarding, draft: draft, detectedProviders: detected)
+    }
+
     private func completeWelcome() {
+        let detected = AIProviderDetection.detectInstalled()
+        presentOnboarding(draft: OnboardingDraft.recommended(detectedProviders: detected))
+    }
+
+    private func skipOnboarding() {
         launchMode = .idle
-        store.update { $0.hasCompletedWelcome = true }
+        panels.values.forEach {
+            $0.setLaunchMode(.idle, suppress: true)
+            $0.apply(store.data)
+        }
+        if !store.data.hasCompletedWelcome {
+            store.update { $0.hasCompletedWelcome = true }
+        }
+    }
+
+    private func finishOnboarding(_ draft: OnboardingDraft) {
+        launchMode = .idle
+        panels.values.forEach { $0.setLaunchMode(.idle, suppress: true) }
+        if let pendingPhotoURL = draft.pendingPhotoURL {
+            store.setPhoto(pendingPhotoURL)
+        }
+        store.update { draft.apply(to: &$0) }
+        if draft.features.contains(.aiAgents) {
+            for app in AIApp.allCases {
+                let wanted = draft.hookApps.contains(app)
+                if claude.isOn(app) != wanted {
+                    claude.setPrompts(app, wanted)
+                }
+            }
+        }
+    }
+
+    private func chooseOnboardingPhoto() -> URL? {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.png, .jpeg, .gif, .webP]
+        panel.allowsMultipleSelection = false
+        NSApp.activate()
+        guard panel.runModal() == .OK else { return nil }
+        return panel.url
     }
 
     private func refreshForeground() {

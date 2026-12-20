@@ -14,6 +14,13 @@ final class NotchModel {
     var onInstallCollapse: (() -> Void)?
     var onWelcomeBeginHome: (() -> Void)?
     var onWelcomeComplete: (() -> Void)?
+    var onboardingSessionID = UUID()
+    var onboardingStep: OnboardingStep = .features
+    var onboardingDraft = OnboardingDraft()
+    var onboardingDetectedProviders: Set<LimitsProvider> = []
+    var onChooseOnboardingPhoto: (() -> URL?)?
+    var onOnboardingSkip: (() -> Void)?
+    var onOnboardingFinish: ((OnboardingDraft) -> Void)?
     /// Open only because a Claude request is waiting and the pointer is elsewhere: the request alone, no page, no dock.
     var peek = false
     /// The lock on the dock: the Notch stays open with the pointer away, until it is unlocked (Electron's pin).
@@ -40,12 +47,11 @@ final class NotchModel {
     var companionReacts = false
     /// The ambient glow while music plays.
     var ambientVideo = true
-    var closedClock = true
+    var closedClock = false
     /// Sections switched off in Settings.
     var pagesOff = Set<NotchPage>()
     var showAvatar = true
     var showMusic = true
-    var showBluetooth = true
     var homeOrder = HomeTile.defaultOrder
     var draggingHomeTile: HomeTile?
     var cancelHomeTileDrag: (() -> Void)?
@@ -801,7 +807,7 @@ private struct HomeTilesRow: View {
     @ViewBuilder
     private func tileView(_ tile: HomeTile) -> some View {
         switch tile {
-        case .companion: CompanionTile(model: model, focus: focus, tasks: tasks, nowPlaying: nowPlaying, system: system)
+        case .companion: CompanionTile(model: model, focus: focus, tasks: tasks, nowPlaying: nowPlaying)
         case .tasks: TasksTile(model: model, tasks: tasks)
         case .music: NowPlayingCard(nowPlaying: nowPlaying) // playing or paused; gone when stopped or stale
         case .usage: UsageTile(usage: usage, room: .infinity) // the Notch is as wide as its tiles
@@ -938,16 +944,9 @@ private struct HomeTilesRow: View {
             let updateFlags: (NSEvent) -> Void = { event in
                 commandHeld = event.modifierFlags.contains(.command)
             }
-            let handleEscape: (NSEvent) -> Bool = { event in
-                guard Int(event.keyCode) == kVK_Escape, drag.tile != nil else { return false }
-                cancelDrag()
-                return true
-            }
             monitors = [
                 NSEvent.addGlobalMonitorForEvents(matching: .flagsChanged, handler: updateFlags),
                 NSEvent.addLocalMonitorForEvents(matching: .flagsChanged) { event in updateFlags(event); return event },
-                NSEvent.addGlobalMonitorForEvents(matching: .keyDown) { _ = handleEscape($0) },
-                NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in handleEscape(event) ? nil : event },
             ].compactMap { $0 }
         }
         .onDisappear {
@@ -1185,6 +1184,8 @@ struct NotchView: View {
             if !model.welcomeTransitioningToHome {
                 return CGSize(width: 240, height: 102)
             }
+        case .onboarding:
+            return OnboardingDraft.contentSize(for: model.onboardingStep, style: model.style)
         case .idle:
             break
         }
@@ -1220,7 +1221,7 @@ struct NotchView: View {
         let wanted = NotchLayout.open(content: content, closedHeight: closed.height)
         // On a hardware notch the closed shape overlaps the real one a little, so no edge of it shows around ours.
         let bleed = model.cutout > 0 ? NotchLayout.cutoutBleed : 0
-        let size = model.isOpen ? wanted : CGSize(width: closed.width + 2 * bleed, height: closed.height + bleed)
+        let size = model.isOpen ? wanted : CGSize(width: closed.width + 2 * bleed, height: closed.height + (model.cutout > 0 ? 1 : 0))
         // Vibe Notch's radii: the top ones flare into the screen's edge and the bottom ones round it, all animated with the size.
         // The frame is `2 * top` wider than the Notch, since the shape's sides sit `top` in from its edge.
         let top = model.isOpen ? NotchLayout.openEar : NotchLayout.ear
@@ -1237,7 +1238,7 @@ struct NotchView: View {
         }
         VStack(spacing: 4) {
         ZStack(alignment: .top) {
-            NotchFill(style: model.launchMode == .idle ? model.style : .black, flavor: model.flavor, shape: shape, rimShape: shape.rimShape)
+            NotchFill(style: (model.launchMode == .idle || model.launchMode == .onboarding) ? model.style : .black, flavor: model.flavor, shape: shape, rimShape: shape.rimShape)
             // The hardware cutout stays black in every style, so the Notch still grows out of it.
             // Its bottom corners are curved like the real notch's, or a square block would poke out of them.
             if model.cutout > 0 {
@@ -1284,6 +1285,16 @@ struct NotchView: View {
                         } else {
                             Color.clear
                         }
+                    case .onboarding:
+                        OnboardingView(
+                            model: model,
+                            initialDraft: model.onboardingDraft,
+                            detectedProviders: model.onboardingDetectedProviders,
+                            onChoosePhoto: { model.onChooseOnboardingPhoto?() },
+                            onSkip: { model.onOnboardingSkip?() },
+                            onFinish: { draft in model.onOnboardingFinish?(draft) }
+                        )
+                        .id(model.onboardingSessionID)
                     case .idle:
                         VStack(spacing: NotchLayout.gap) {
                             if let request { ClaudeStrip(request: request, count: claude.requests.count, accent: Color(hex: model.accent), claude: claude).id(request.id) }
@@ -1472,7 +1483,7 @@ struct NotchView: View {
     let model = NotchModel(open: CGSize(width: 620, height: 300))
     return NotchView(model: model, focus: FocusModel(store: store), tasks: TaskModel(store: store),
                      nowPlaying: NowPlayingModel(store: store), agenda: AgendaModel(store: store),
-                     shelf: ShelfModel(store: store), screenshots: ScreenshotModel(),
+                     shelf: ShelfModel(store: store), screenshots: ScreenshotModel(store: store),
                      system: SystemModel(), usage: UsageModel(store: store), claude: ClaudeModel(store: store), update: UpdateModel(store: store))
         .background(.gray.opacity(0.3))
         // ponytail: preview only, hovering anywhere in the frame opens it; the real hit area is the panel's pointer tracking

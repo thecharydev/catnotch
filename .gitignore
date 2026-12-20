@@ -23,6 +23,7 @@ docs/audits/
 
 # local scratch & uploads
 .shed/
+/local/
 
 # logs & temp
 *.log

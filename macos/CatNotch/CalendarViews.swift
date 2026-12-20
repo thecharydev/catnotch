@@ -390,36 +390,3 @@ struct RemindersPage: View {
         }
     }
 }
-
-/// Home's next event: its title, how long until it starts and, when there is one, the Join button. Hidden when there is nothing left today.
-struct NextEventCard: View {
-    var agenda: AgendaModel
-
-    var body: some View {
-        if agenda.eventsAccess == .granted && agenda.showCalendar {
-            TimelineView(.everyMinute) { context in
-                let visible = Agenda.visible(agenda.events, hidden: agenda.hidden).filter { $0.kind == .event } // a birthday never reads as next
-                if let next = Agenda.nextToday(visible, now: context.date) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("NEXT · \(Agenda.until(next, now: context.date).uppercased())").font(.system(size: 10, weight: .semibold)).tracking(0.8).foregroundStyle(.white.opacity(0.55))
-                        Text(next.displayTitle).font(.system(size: 15, weight: .semibold)).lineLimit(2)
-                        Text("\(time(next.start)) to \(time(next.end))").font(.system(size: 12)).foregroundStyle(.white.opacity(0.6))
-                        if next.joinURL != nil {
-                            Button { agenda.join(next) } label: {
-                                Label("Join", systemImage: "video.fill").font(.system(size: 11, weight: .semibold))
-                                    .padding(.horizontal, 10).padding(.vertical, 3).background(Capsule().fill(.white.opacity(0.14)))
-                            }
-                            .buttonStyle(.tactile(.pill)).padding(.top, 2)
-                        }
-                    }
-                    .padding(14).frame(width: 230, alignment: .leading)
-                    .background(RoundedRectangle(cornerRadius: 18).fill(Color(hex: next.color).opacity(0.25)))
-                    .contentShape(RoundedRectangle(cornerRadius: 18))
-                    .onTapGesture { agenda.open(next) }
-                    .pointerCursor()
-                    .accessibilityElement(children: .combine)
-                }
-            }
-        }
-    }
-}

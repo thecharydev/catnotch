@@ -48,7 +48,6 @@ public enum AppInstall {
         if path.hasPrefix("/Volumes/") { return true }
         return !FileManager.default.isWritableFile(atPath: bundleURL.deletingLastPathComponent().path)
     }
-
     /// Whether CatNotch should present the notch-native Move to Applications experience on launch.
     public static func shouldPromptMove(
         bundleURL: URL,

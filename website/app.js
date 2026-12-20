@@ -1671,8 +1671,20 @@
       const targetId = btn.getAttribute('data-copy-target') || (btn.id === 'copyBtn' ? 'xattrCmd' : null);
       const target = targetId ? document.getElementById(targetId) : null;
       if (!target) return;
+      const text = target.textContent.trim();
       try {
-        await navigator.clipboard.writeText(target.textContent.trim());
+        if (navigator.clipboard?.writeText) {
+          await navigator.clipboard.writeText(text);
+        } else {
+          const area = document.createElement('textarea');
+          area.value = text;
+          area.style.position = 'fixed';
+          area.style.opacity = '0';
+          document.body.appendChild(area);
+          area.select();
+          document.execCommand('copy');
+          area.remove();
+        }
         btn.textContent = 'Copied';
         setTimeout(() => { btn.textContent = 'Copy'; }, 1800);
       } catch {

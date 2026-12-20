@@ -5,6 +5,7 @@ public enum LaunchMode: Equatable, Sendable {
     case idle
     case moveToApplications
     case welcome
+    case onboarding
 }
 
 extension StoreData {

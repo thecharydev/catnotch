@@ -82,27 +82,16 @@ private struct FileTile<Menu: View>: View {
     /// Starts an AppKit drag (several files, Command to remove); nil keeps the plain SwiftUI one file drag.
     var dragOut: (() -> Void)?
     @ViewBuilder let menu: Menu
-    @State private var hovering = false
+    @State private var overTile = false
     @State private var overCross = false
     @State private var pressed = false
+
+    private var hovering: Bool { overTile || overCross }
 
     var body: some View {
         let tile = VStack(spacing: 5) {
             FileThumb(url: url, side: 52)
                 .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(selected ? accent : .white.opacity(0.14), lineWidth: selected ? 2 : 1))
-                .overlay(alignment: .topTrailing) {
-                    if let onRemove, hovering {
-                        Button(action: onRemove) {
-                            Image(systemName: "xmark").font(.system(size: 8, weight: .bold)).foregroundStyle(.white.opacity(overCross ? 1 : 0.85))
-                                .frame(width: 17, height: 17).background(Circle().fill(Color(white: overCross ? 0.28 : 0.17)))
-                                .overlay(Circle().strokeBorder(.white.opacity(0.14)))
-                                .scaleEffect(!reduceMotion && overCross ? 1.15 : 1)
-                        }
-                        .buttonStyle(.tactile(.icon, destructive: true)).onHover { overCross = $0 }
-                        .animation(NotchMotion.micro(reduceMotion: reduceMotion), value: overCross).offset(x: 6, y: -6).accessibilityLabel("Remove \(name)")
-                        .transition(reduceMotion ? .opacity : .scale(scale: 0.5).combined(with: .opacity))
-                    }
-                }
             Text(name).font(.system(size: 10, weight: .medium)).foregroundStyle(.white.opacity(0.7))
                 .lineLimit(1).truncationMode(.middle).frame(width: 70)
         }
@@ -113,32 +102,48 @@ private struct FileTile<Menu: View>: View {
         .animation(reduceMotion ? NotchMotion.micro(reduceMotion: true) : .spring(duration: 0.25), value: hovering)
         .animation(NotchMotion.press, value: pressed)
         .contentShape(Rectangle())
-        .onHover { hovering = $0 }
-        .onDisappear { pressed = false }
+        .onHover { overTile = $0 }
+        .onDisappear { pressed = false; overTile = false; overCross = false }
         .help(url == nil ? "\(name) can't be found" : "\(name)\nClick to open, drag out to use it elsewhere"
               + (dragOut == nil ? "" : "\n⌘-click to select, ⌘-drag to take it off the Notch"))
         .contextMenu { menu }
         if let url {
-            let clickable = tile
-                .onTapGesture {
-                    if let onCommandClick, NSEvent.modifierFlags.contains(.command) { onCommandClick() } else { NSWorkspace.shared.open(url) }
-                }
-                .simultaneousGesture(
-                    DragGesture(minimumDistance: 0)
-                        .onChanged { value in
-                            let dist = hypot(value.translation.width, value.translation.height)
-                            if dist < 4 { pressed = true } else { pressed = false }
-                        }
-                        .onEnded { _ in pressed = false }
-                )
-                .pointerCursor()
             if let dragOut {
-                clickable.gesture(DragGesture(minimumDistance: 4).onChanged { _ in
-                    pressed = false
-                    dragOut()
-                })
+                tile
+                    .overlay {
+                        FileDragMouseView(
+                            onHover: { overTile = $0 },
+                            onPress: { pressed = $0 },
+                            onTap: { cmd in
+                                if let onCommandClick, cmd { onCommandClick() } else { NSWorkspace.shared.open(url) }
+                            },
+                            onDrag: { event in
+                                pressed = false
+                                FileDrag.shared.withEvent(event) { dragOut() }
+                            }
+                        )
+                    }
+                    .overlay(alignment: .topTrailing) {
+                        if let onRemove, hovering {
+                            Button(action: onRemove) {
+                                Image(systemName: "xmark").font(.system(size: 8, weight: .bold)).foregroundStyle(.white.opacity(overCross ? 1 : 0.85))
+                                    .frame(width: 17, height: 17).background(Circle().fill(Color(white: overCross ? 0.28 : 0.17)))
+                                    .overlay(Circle().strokeBorder(.white.opacity(0.14)))
+                                    .scaleEffect(!reduceMotion && overCross ? 1.15 : 1)
+                            }
+                            .buttonStyle(.tactile(.icon, destructive: true)).onHover { overCross = $0 }
+                            .animation(NotchMotion.micro(reduceMotion: reduceMotion), value: overCross).padding(.trailing, 5).offset(y: -6).accessibilityLabel("Remove \(name)")
+                            .transition(reduceMotion ? .opacity : .scale(scale: 0.5).combined(with: .opacity))
+                        }
+                    }
+                    .pointerCursor()
             } else {
-                clickable.onDrag { NSItemProvider(contentsOf: url) ?? NSItemProvider() } // the real file, so any app can take it
+                tile
+                    .onTapGesture {
+                        if let onCommandClick, NSEvent.modifierFlags.contains(.command) { onCommandClick() } else { NSWorkspace.shared.open(url) }
+                    }
+                    .pointerCursor()
+                    .onDrag { NSItemProvider(contentsOf: url) ?? NSItemProvider() } // the real file, so any app can take it
             }
         } else if let onCommandClick {
             tile.onTapGesture {
@@ -273,10 +278,35 @@ private struct ShelfWell: View {
     private var dragging = false
     /// Command was down at the last look during the drag: letting go of it just before the drop still counts.
     private var command = false
+    private var lastMouseEvent: NSEvent?
 
-    /// From a SwiftUI drag gesture: the event in hand is its mouse dragged one, which AppKit needs to start from.
+    private override init() {
+        super.init()
+        NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .leftMouseDragged]) { [weak self] event in
+            MainActor.assumeIsolated { self?.lastMouseEvent = event }
+            return event
+        }
+    }
+
+    /// Runs `body` with an explicit AppKit mouse event so `beginDraggingSession` never depends on `NSApp.currentEvent`.
+    func withEvent(_ event: NSEvent, _ body: () -> Void) {
+        lastMouseEvent = event
+        body()
+    }
+
+    /// Ensures the local mouse-event monitor is active before the user starts dragging a tile.
+    func warmUp() {}
+
+    /// From a SwiftUI drag gesture or AppKit `mouseDragged`: uses the live mouse event AppKit needs to start from.
     func start(_ urls: [URL], onCommandDrop: @escaping () -> Void) {
-        guard !dragging, let event = NSApp.currentEvent, let view = event.window?.contentView else { return }
+        let current = NSApp.currentEvent
+        let isMouse: (NSEvent?) -> Bool = {
+            guard let t = $0?.type else { return false }
+            return t == .leftMouseDown || t == .leftMouseDragged
+        }
+        guard !dragging,
+              let event = isMouse(lastMouseEvent) ? lastMouseEvent : (isMouse(current) ? current : nil),
+              let view = event.window?.contentView else { return }
         dragging = true
         command = event.modifierFlags.contains(.command)
         self.onCommandDrop = onCommandDrop
@@ -303,6 +333,89 @@ private struct ShelfWell: View {
         dragging = false
         if !operation.isEmpty && command { onCommandDrop?() }
         onCommandDrop = nil
+    }
+}
+
+/// AppKit mouse-event overlay for `FileTile` so dragging a file out starts `NSDraggingSession` directly from
+/// `mouseDragged(with:)` without competing against SwiftUI's `ScrollView` or selection-box `DragGesture`.
+private struct FileDragMouseView: NSViewRepresentable {
+    let onHover: (Bool) -> Void
+    let onPress: (Bool) -> Void
+    let onTap: (Bool) -> Void
+    let onDrag: (NSEvent) -> Void
+
+    func makeNSView(context: Context) -> MouseView {
+        let view = MouseView()
+        updateNSView(view, context: context)
+        return view
+    }
+
+    func updateNSView(_ view: MouseView, context: Context) {
+        view.onHover = onHover
+        view.onPress = onPress
+        view.onTap = onTap
+        view.onDrag = onDrag
+    }
+
+    final class MouseView: NSView {
+        var onHover: (Bool) -> Void = { _ in }
+        var onPress: (Bool) -> Void = { _ in }
+        var onTap: (Bool) -> Void = { _ in }
+        var onDrag: (NSEvent) -> Void = { _ in }
+        private var trackingArea: NSTrackingArea?
+        private var downPoint: NSPoint?
+        private var dragged = false
+
+        override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+        override func updateTrackingAreas() {
+            super.updateTrackingAreas()
+            if let trackingArea { removeTrackingArea(trackingArea) }
+            let area = NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self)
+            addTrackingArea(area)
+            trackingArea = area
+        }
+
+        override func resetCursorRects() {
+            addCursorRect(bounds, cursor: HandCursor.cursor)
+        }
+
+        override func mouseEntered(with event: NSEvent) {
+            super.mouseEntered(with: event)
+            onHover(true)
+        }
+
+        override func mouseExited(with event: NSEvent) {
+            super.mouseExited(with: event)
+            onHover(false)
+        }
+
+        override func mouseDown(with event: NSEvent) {
+            downPoint = event.locationInWindow
+            dragged = false
+            onPress(true)
+        }
+
+        override func mouseDragged(with event: NSEvent) {
+            guard let downPoint, !dragged else { return }
+            let dx = event.locationInWindow.x - downPoint.x
+            let dy = event.locationInWindow.y - downPoint.y
+            if hypot(dx, dy) >= 3 {
+                dragged = true
+                onPress(false)
+                onDrag(event)
+            }
+        }
+
+        override func mouseUp(with event: NSEvent) {
+            onPress(false)
+            let wasDragged = dragged
+            downPoint = nil
+            dragged = false
+            if !wasDragged, bounds.contains(convert(event.locationInWindow, from: nil)) {
+                onTap(event.modifierFlags.contains(.command))
+            }
+        }
     }
 }
 
@@ -384,7 +497,7 @@ private extension View {
                         .transition(.opacity)
                 }
             }
-            .gesture(DragGesture(minimumDistance: 3, coordinateSpace: .named(space))
+            .gesture(DragGesture(minimumDistance: 4, coordinateSpace: .named(space))
                 .onChanged { drag in
                     let next = CGRect(x: min(drag.startLocation.x, drag.location.x), y: min(drag.startLocation.y, drag.location.y),
                                       width: abs(drag.location.x - drag.startLocation.x), height: abs(drag.location.y - drag.startLocation.y))
@@ -521,7 +634,7 @@ struct FilesPage: View {
         }
         .animation(NotchMotion.page(reduceMotion: reduceMotion), value: expanded)
         .frame(width: size.width, height: size.height)
-        .onAppear { shelf.refresh(); screenshots.refresh() }
+        .onAppear { FileDrag.shared.warmUp(); shelf.refresh(); screenshots.refresh() }
         .onDisappear { screenshots.showAll = false; shelf.showAll = false } // the Notch closed or another page opened: back to the shelf
     }
 }

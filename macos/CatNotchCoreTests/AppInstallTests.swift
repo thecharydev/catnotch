@@ -84,7 +84,6 @@ import Testing
     let readOnlyApp = readOnlyDir.appendingPathComponent("CatNotch.app")
     #expect(AppInstall.isDiskImageOrTranslocated(bundleURL: readOnlyApp))
 }
-
 @Test func adminInstallAppleScriptEscapesQuotesAndTargetsDestination() {
     let source = URL(fileURLWithPath: "/Volumes/Bob's \"DMG\"/CatNotch.app")
     let dest = URL(fileURLWithPath: "/Applications", isDirectory: true)
