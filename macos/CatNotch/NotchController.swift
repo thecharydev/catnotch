@@ -163,7 +163,7 @@ final class NotchController {
             }
         }
         applyForeground()
-        if launchMode != .idle {
+        if launchMode != .idle, !panels.values.contains(where: { $0.launchMode == launchMode }) {
             if launchMode == .onboarding {
                 let draft = store.data.hasCompletedWelcome ? OnboardingDraft.fromStore(store.data) : OnboardingDraft.recommended(detectedProviders: AIProviderDetection.detectInstalled())
                 presentOnboarding(draft: draft, preferredDisplay: primary)

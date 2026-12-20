@@ -293,6 +293,7 @@ final class NotchPanel {
 
     var isKey: Bool { panel.isKeyWindow }
     var isDraggingHomeTile: Bool { model.draggingHomeTile != nil }
+    var launchMode: LaunchMode { model.launchMode }
     func holds(_ point: CGPoint) -> Bool { screen?.frame.contains(point) ?? false }
     /// A field is being typed in: the keys are the field's, except Esc.
     private var typing: Bool { panel.firstResponder is NSText }
