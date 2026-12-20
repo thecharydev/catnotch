@@ -82,9 +82,11 @@ private struct FileTile<Menu: View>: View {
     /// Starts an AppKit drag (several files, Command to remove); nil keeps the plain SwiftUI one file drag.
     var dragOut: (() -> Void)?
     @ViewBuilder let menu: Menu
-    @State private var hovering = false
+    @State private var overTile = false
     @State private var overCross = false
     @State private var pressed = false
+
+    private var hovering: Bool { overTile || overCross }
 
     var body: some View {
         let tile = VStack(spacing: 5) {
@@ -100,8 +102,8 @@ private struct FileTile<Menu: View>: View {
         .animation(reduceMotion ? NotchMotion.micro(reduceMotion: true) : .spring(duration: 0.25), value: hovering)
         .animation(NotchMotion.press, value: pressed)
         .contentShape(Rectangle())
-        .onHover { hovering = $0 }
-        .onDisappear { pressed = false }
+        .onHover { overTile = $0 }
+        .onDisappear { pressed = false; overTile = false; overCross = false }
         .help(url == nil ? "\(name) can't be found" : "\(name)\nClick to open, drag out to use it elsewhere"
               + (dragOut == nil ? "" : "\n⌘-click to select, ⌘-drag to take it off the Notch"))
         .contextMenu { menu }
@@ -110,6 +112,7 @@ private struct FileTile<Menu: View>: View {
                 tile
                     .overlay {
                         FileDragMouseView(
+                            onHover: { overTile = $0 },
                             onPress: { pressed = $0 },
                             onTap: { cmd in
                                 if let onCommandClick, cmd { onCommandClick() } else { NSWorkspace.shared.open(url) }
@@ -336,6 +339,7 @@ private struct ShelfWell: View {
 /// AppKit mouse-event overlay for `FileTile` so dragging a file out starts `NSDraggingSession` directly from
 /// `mouseDragged(with:)` without competing against SwiftUI's `ScrollView` or selection-box `DragGesture`.
 private struct FileDragMouseView: NSViewRepresentable {
+    let onHover: (Bool) -> Void
     let onPress: (Bool) -> Void
     let onTap: (Bool) -> Void
     let onDrag: (NSEvent) -> Void
@@ -347,19 +351,44 @@ private struct FileDragMouseView: NSViewRepresentable {
     }
 
     func updateNSView(_ view: MouseView, context: Context) {
+        view.onHover = onHover
         view.onPress = onPress
         view.onTap = onTap
         view.onDrag = onDrag
     }
 
     final class MouseView: NSView {
+        var onHover: (Bool) -> Void = { _ in }
         var onPress: (Bool) -> Void = { _ in }
         var onTap: (Bool) -> Void = { _ in }
         var onDrag: (NSEvent) -> Void = { _ in }
+        private var trackingArea: NSTrackingArea?
         private var downPoint: NSPoint?
         private var dragged = false
 
         override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+        override func updateTrackingAreas() {
+            super.updateTrackingAreas()
+            if let trackingArea { removeTrackingArea(trackingArea) }
+            let area = NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self)
+            addTrackingArea(area)
+            trackingArea = area
+        }
+
+        override func resetCursorRects() {
+            addCursorRect(bounds, cursor: HandCursor.cursor)
+        }
+
+        override func mouseEntered(with event: NSEvent) {
+            super.mouseEntered(with: event)
+            onHover(true)
+        }
+
+        override func mouseExited(with event: NSEvent) {
+            super.mouseExited(with: event)
+            onHover(false)
+        }
 
         override func mouseDown(with event: NSEvent) {
             downPoint = event.locationInWindow
