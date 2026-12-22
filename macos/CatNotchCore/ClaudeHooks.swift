@@ -86,11 +86,16 @@ public final class ClaudeHooks {
     /// Connections still sending their request, so a silent one can be dropped.
     private var reading: Set<ObjectIdentifier> = []
 
+    private struct HoldKey: Hashable {
+        var kind: Hold
+        var displayID: UInt32
+    }
+
     private struct Waiting {
         var view: ClaudeRequest
         var connection: NWConnection
         var timer: Task<Void, Never>?
-        var held: Set<Hold> = []
+        var held: Set<HoldKey> = []
         /// Claude's `permission_suggestions`, handed back as `updatedPermissions` for `.always`.
         var suggestions: [Any] = []
         /// What a finished tool must match to drop this request: `tool_use_id` for a question, tool and input for a permission.
@@ -102,7 +107,7 @@ public final class ClaudeHooks {
     }
 
     /// Why the 60 s timer is off: an answer is being typed, or the pointer is on the request.
-    public enum Hold: Sendable { case typing, hover }
+    public enum Hold: Hashable, Sendable { case typing, hover }
 
     private static let maxBody = 1_000_000
     private static let maxWaiting = 20
@@ -728,13 +733,32 @@ public final class ClaudeHooks {
         return item
     }
 
-    /// Typing an answer, or the pointer on the request, pauses the 60 s timer; letting go of both restarts it.
-    public func hold(_ id: String, _ on: Bool, _ why: Hold = .typing) {
-        guard let i = waiting.firstIndex(where: { $0.view.id == id }), waiting[i].held.contains(why) != on else { return }
-        if on { waiting[i].held.insert(why) } else { waiting[i].held.remove(why) }
+    /// Typing an answer, or the pointer on the request, pauses the 60 s timer; letting go of all displays' holds restarts it.
+    public func hold(_ id: String, _ on: Bool, _ why: Hold = .typing, displayID: UInt32 = 0) {
+        let key = HoldKey(kind: why, displayID: displayID)
+        guard let i = waiting.firstIndex(where: { $0.view.id == id }), waiting[i].held.contains(key) != on else { return }
+        if on { waiting[i].held.insert(key) } else { waiting[i].held.remove(key) }
         waiting[i].timer?.cancel()
         // ponytail: Antigravity's 30 s restarts on letting go, so a long hover can outlast its 35 s hook timeout; it then shows its own prompt.
         waiting[i].timer = waiting[i].held.isEmpty ? timer(id, waiting[i].view.app == .antigravity ? Self.agyWait : nil) : nil
+    }
+
+    /// Ref-counted hold overload with `(id, kind, on, displayID:)` parameter order.
+    public func hold(_ id: String, _ kind: Hold, _ on: Bool, displayID: UInt32 = 0) {
+        hold(id, on, kind, displayID: displayID)
+    }
+
+    /// Clears all holds associated with `displayID` (e.g., when a display disconnects) and restarts timers if empty.
+    public func clearHolds(displayID: UInt32) {
+        for i in waiting.indices {
+            let before = waiting[i].held.count
+            waiting[i].held = waiting[i].held.filter { $0.displayID != displayID }
+            if waiting[i].held.count != before, waiting[i].held.isEmpty {
+                waiting[i].timer?.cancel()
+                let id = waiting[i].view.id
+                waiting[i].timer = timer(id, waiting[i].view.app == .antigravity ? Self.agyWait : nil)
+            }
+        }
     }
 
     /// The click. False (and the request stays) for a choice a request of that kind cannot be answered with.

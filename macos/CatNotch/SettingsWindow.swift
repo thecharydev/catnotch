@@ -184,6 +184,10 @@ private struct SettingsView: View {
     @State private var closedClock: Bool
     @State private var closedCompanion: Bool
     @State private var hideFullscreen: Bool
+    @State private var externalBarLayout: ExternalBarLayout
+    @State private var externalBarWidth: Double
+    @State private var agentNotificationDisplay: AgentNotificationDisplay
+    @State private var independentDisplayInteraction: Bool
     @State private var opensAtLogin = SMAppService.mainApp.status == .enabled
     @State private var screens = NSScreen.screens
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -216,6 +220,10 @@ private struct SettingsView: View {
         _closedClock = State(initialValue: store.data.closedClock)
         _closedCompanion = State(initialValue: store.data.closedCompanion)
         _hideFullscreen = State(initialValue: store.data.hideOnFullscreen)
+        _externalBarLayout = State(initialValue: store.data.externalBarLayout)
+        _externalBarWidth = State(initialValue: store.data.externalBarWidth)
+        _agentNotificationDisplay = State(initialValue: store.data.agentNotificationDisplay)
+        _independentDisplayInteraction = State(initialValue: store.data.independentDisplayInteraction)
     }
 
     var body: some View {
@@ -285,11 +293,15 @@ private struct SettingsView: View {
         closedClock = data.closedClock
         closedCompanion = data.closedCompanion
         hideFullscreen = data.hideOnFullscreen
+        externalBarLayout = data.externalBarLayout
+        externalBarWidth = data.externalBarWidth
+        agentNotificationDisplay = data.agentNotificationDisplay
+        independentDisplayInteraction = data.independentDisplayInteraction
     }
 
     /// Combined Update section: version/status/progress row, frequency picker, and inline What's new details.
     @ViewBuilder private var updateSection: some View {
-        Section("Update") {
+        Section {
             LabeledContent("CatNotch \(update.version)") {
                 if update.isProgressVisible {
                     updateProgressView
@@ -313,9 +325,6 @@ private struct SettingsView: View {
             Picker("Check automatically", selection: Binding(get: { updateFrequency }, set: { choice in updateFrequency = choice; store.update { $0.updateFrequency = choice } })) {
                 ForEach(UpdateFrequency.allCases, id: \.self) { Text($0.label).tag($0) }
             }
-            Text(UpdateSchedule.lastCheckedText(update.lastChecked))
-                .font(.caption)
-                .foregroundStyle(.secondary)
             if let page = update.whatsNew, update.canToggleWhatsNew {
                 HStack(spacing: 8) {
                     Text("CatNotch \(page.version)").font(.subheadline.weight(.medium))
@@ -343,6 +352,22 @@ private struct SettingsView: View {
                 }
                 .padding(.vertical, 4)
                 .transition(.opacity)
+            }
+        } header: {
+            Text("Update")
+        } footer: {
+            TimelineView(.periodic(from: .now, by: 60)) { context in
+                let last = UpdateSchedule.lastCheckedText(update.lastChecked)
+                if let next = UpdateSchedule.nextCheckText(
+                    update.nextScheduledCheck,
+                    now: context.date,
+                    state: update.state,
+                    frequency: updateFrequency
+                ) {
+                    Text("\(last)  ·  \(next)")
+                } else {
+                    Text(last)
+                }
             }
         }
     }
@@ -372,6 +397,7 @@ private struct SettingsView: View {
                     if let id = screen.displayID { Text(screen.localizedName).tag(DisplaySelection.chosen(id)) }
                 }
             }
+            Text("Notched MacBooks hug the camera cutout; external monitors use Balanced Glance or Compact Pill.").font(.caption).foregroundStyle(.secondary)
             Toggle("Hide in fullscreen", isOn: Binding(get: { hideFullscreen }, set: { on in hideFullscreen = on; store.update { $0.hideOnFullscreen = on } }))
             Text("Videos, games and other fullscreen apps.").font(.caption).foregroundStyle(.secondary)
         }
@@ -428,7 +454,7 @@ private struct SettingsView: View {
             Toggle("Ambient glow", isOn: Binding(get: { ambient }, set: { on in ambient = on; store.update { $0.ambientVideo = on } }))
             Text("A soft video light on Home while music plays, in the companion's colour.").font(.caption).foregroundStyle(.secondary)
             Toggle("Show companion in closed Notch", isOn: Binding(get: { closedCompanion }, set: { on in closedCompanion = on; store.update { $0.closedCompanion = on } }))
-            Text("Shows your companion on the left of the closed Notch when music, headphones or focus aren't active.").font(.caption).foregroundStyle(.secondary)
+            Text("Shows your companion on the left of the closed Notch. On notched MacBooks and Compact Pill, music, headphones or focus take its place.").font(.caption).foregroundStyle(.secondary)
             Text("Hold ⌘ and drag tiles on Home to reorder them.").font(.caption).foregroundStyle(.secondary)
         }
     }
@@ -436,8 +462,36 @@ private struct SettingsView: View {
 
     @ViewBuilder private var closedSection: some View {
         Section("Closed Notch") {
+            Picker("External display layout", selection: Binding(
+                get: { externalBarLayout },
+                set: { layout in externalBarLayout = layout; store.update { $0.externalBarLayout = layout } }
+            )) {
+                Text("Balanced Glance").tag(ExternalBarLayout.balancedGlance)
+                Text("Compact Pill").tag(ExternalBarLayout.compactPill)
+            }
+            if externalBarLayout == .balancedGlance {
+                LabeledContent("External display width") {
+                    HStack {
+                        Slider(
+                            value: Binding(
+                                get: { externalBarWidth },
+                                set: { width in externalBarWidth = width; store.update { $0.externalBarWidth = width } }
+                            ),
+                            in: 200...280,
+                            step: 10
+                        )
+                        .frame(width: 140)
+                        .accessibilityLabel("External display width")
+                        Text("\(Int(externalBarWidth.rounded())) pt")
+                            .monospacedDigit()
+                            .foregroundStyle(.secondary)
+                            .frame(width: 48, alignment: .trailing)
+                    }
+                }
+                Text("Adapts automatically to narrow displays.").font(.caption).foregroundStyle(.secondary)
+            }
             Toggle("Show the time", isOn: Binding(get: { closedClock }, set: { on in closedClock = on; store.update { $0.closedClock = on } }))
-            Text("Music, headphones and a focus session still take their place when they happen.").font(.caption).foregroundStyle(.secondary)
+            Text("On notched MacBooks and Compact Pill, music, headphones or focus can take its place.").font(.caption).foregroundStyle(.secondary)
         }
     }
 
@@ -548,6 +602,21 @@ private struct SettingsView: View {
         appSection("Codex", .codex, .codex, prompts: "Show Codex sessions, approvals and questions on the Notch", sound: "Sound when Codex finishes",
                    note: "New hooks need review in Codex. Open Settings › Hooks and trust CatNotch’s hooks. In the Codex CLI, use /hooks.")
         if let problem = claude.problem { Section { Text(problem).font(.caption).foregroundStyle(.red) } }
+        Section("Multi-display") {
+            Picker("Show agent prompts on", selection: Binding(
+                get: { agentNotificationDisplay },
+                set: { mode in agentNotificationDisplay = mode; store.update { $0.agentNotificationDisplay = mode } }
+            )) {
+                Text("Active display").tag(AgentNotificationDisplay.activeDisplay)
+                Text("Primary display").tag(AgentNotificationDisplay.primaryDisplay)
+                Text("All displays").tag(AgentNotificationDisplay.allDisplays)
+            }
+            Toggle("Independent display interaction", isOn: Binding(
+                get: { independentDisplayInteraction },
+                set: { on in independentDisplayInteraction = on; store.update { $0.independentDisplayInteraction = on } }
+            ))
+            Text("Hovering, expanding and typing on one Notch stays independent of other displays.").font(.caption).foregroundStyle(.secondary)
+        }
         Section {
             SourceNote(source: .aiUsage)
             SourceNote(source: .claude)
@@ -612,14 +681,14 @@ private struct SettingsView: View {
     private var updateStatus: String {
         switch update.state {
         case .idle: ""
-        case .checking: "Checking…"
+        case .checking: "Checking for updates…"
         case .upToDate: "Up to date"
         case .available: "A new version is out"
         case .downloading(let percent): percent.map { "Downloading \($0)%" } ?? "Downloading…"
         case .installing: "Installing…"
         case .installed(let version): "\(version) installed. Restart to use it"
         case .unwritable: "Move CatNotch to Applications to update it"
-        case .checkFailed: "Could not check for updates"
+        case .checkFailed: "Couldn't check for updates"
         case .failed: "Update failed"
         }
     }

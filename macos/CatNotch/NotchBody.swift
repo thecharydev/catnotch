@@ -76,6 +76,13 @@ final class NotchModel {
     var calendarMonth = Calendar.current.date(from: Calendar.current.dateComponents([.year, .month], from: Date()))!
     /// A file is being dragged over the open Notch, so the shelf shows where it goes.
     var fileDrag = false
+    /// Per-display identifier and UI state.
+    var displayID: UInt32 = 0
+    var claudeOpen = false
+    var claudeShut = false
+    var externalBarLayout: ExternalBarLayout = .balancedGlance
+    var externalBarWidth: CGFloat = NotchSize.defaultExternalWidth
+    var menuBarHeight: CGFloat = 25
     /// Called when the open size changes, so the panel can follow it.
     var resized: (() -> Void)?
     /// Called when the lock is pressed, so the panel can look again.
@@ -184,7 +191,7 @@ private struct NotchFill<S: Shape>: View {
 /// What the closed Notch's left side holds, most urgent first.
 private enum ClosedLeft { case headphones, focus, companion, clock, none }
 
-private struct ClosedClock: View {
+struct ClosedClock: View {
     var body: some View {
         TimelineView(.everyMinute) { context in
             let text = WallClock.text(context.date)
@@ -198,7 +205,7 @@ private struct ClosedClock: View {
 }
 
 /// A ring that fills to `fraction`, starting at the top.
-private struct FocusRing: View {
+struct FocusRing: View {
     let fraction: Double
     let width: CGFloat
     var color = Color.white
@@ -486,7 +493,7 @@ private struct Art: View {
 
 /// The closed Notch's art: it swells and eases back while audio plays. Read off the clock rather than a repeatForever
 /// animation (that shared the wing resize's transaction and slid the art sideways); pauses when Reduce Motion is enabled.
-private struct PulsingArt: View {
+struct PulsingArt: View {
     let image: NSImage?
     let tint: Color
     var playing = true
@@ -1216,7 +1223,7 @@ struct NotchView: View {
         let request = model.launchMode == .idle ? claude.requests.first : nil
         let finished = model.launchMode == .idle && request == nil ? claude.finished : nil
         let stripOnly = model.peek && (request != nil || finished != nil)
-        let stripHeight = request?.stripHeight(open: claude.open) ?? finished.map { _ in NotchLayout.claudeFinished }
+        let stripHeight = request?.stripHeight(open: model.claudeOpen) ?? finished.map { _ in NotchLayout.claudeFinished }
         let content = stripHeight.map { NotchLayout.withStrip(stripOnly ? nil : pageContent(), strip: $0) } ?? pageContent()
         let wanted = NotchLayout.open(content: content, closedHeight: closed.height)
         // On a hardware notch the closed shape overlaps the real one a little, so no edge of it shows around ours.
@@ -1239,6 +1246,9 @@ struct NotchView: View {
         VStack(spacing: 4) {
         ZStack(alignment: .top) {
             NotchFill(style: (model.launchMode == .idle || model.launchMode == .onboarding) ? model.style : .black, flavor: model.flavor, shape: shape, rimShape: shape.rimShape)
+            if model.cutout == 0 && !model.isOpen && !claude.requests.isEmpty && !model.peek {
+                shape.rimShape.stroke(Color(hex: model.tint.rim ?? model.accent).opacity(0.65), lineWidth: 1.2)
+            }
             // The hardware cutout stays black in every style, so the Notch still grows out of it.
             // Its bottom corners are curved like the real notch's, or a square block would poke out of them.
             if model.cutout > 0 {
@@ -1297,8 +1307,24 @@ struct NotchView: View {
                         .id(model.onboardingSessionID)
                     case .idle:
                         VStack(spacing: NotchLayout.gap) {
-                            if let request { ClaudeStrip(request: request, count: claude.requests.count, accent: Color(hex: model.accent), claude: claude).id(request.id) }
-                            if let finished { ClaudeFinishedBanner(banner: finished, claude: claude).id(finished.id) }
+                            if let request {
+                                ClaudeStrip(
+                                    request: request,
+                                    count: claude.requests.count,
+                                    accent: Color(hex: model.accent),
+                                    claude: claude,
+                                    displayID: model.displayID,
+                                    open: Bindable(model).claudeOpen,
+                                    shut: Bindable(model).claudeShut
+                                ).id(request.id)
+                            }
+                            if let finished {
+                                ClaudeFinishedBanner(
+                                    banner: finished,
+                                    claude: claude,
+                                    displayID: model.displayID
+                                ).id(finished.id)
+                            }
                             if !stripOnly {
                                 let pageSize = pageContent()
                                 ZStack(alignment: .top) {
@@ -1322,40 +1348,7 @@ struct NotchView: View {
                 .frame(width: wanted.width, height: wanted.height, alignment: .top)
                 .transition(notchOpenTransition(reduceMotion: reduceMotion))
             } else {
-                // The Electron Notch's closed bar: what is happening on the left, inset from the edge (8pt on a hardware notch,
-                // 20pt on the pill); the time on the right. Nothing is drawn inside the cutout.
-                let left: ClosedLeft = system.headphones != nil ? .headphones : focus.phase == .running ? .focus : model.closedCompanion ? .companion : model.closedClock ? .clock : .none
-                let rightClock = model.closedClock && left != .clock && left != .headphones && !(model.showMusic && nowPlaying.hasTrack) // the clock moves over when the left has something else
-                ZStack {
-                    Group {
-                        switch left {
-                        case .headphones: ClosedHeadphones(name: system.headphones ?? "")
-                        case .focus: ClosedFocus(focus: focus)
-                        // The companion (the ghost unless chosen), at rest: a still picture, so a closed Notch costs no frames.
-                        case .companion:
-                            if model.character == .photo { ClosedPhoto(photo: model.photo, flavor: model.flavor) }
-                            else { CompanionStill(character: model.character, flavor: model.flavor, coat: model.coat, size: 20) }
-                        case .clock: ClosedClock()
-                        case .none: EmptyView()
-                        }
-                    }
-                    .fixedSize() // hug the content: a flexible frame would take all the room offered and read as a full wing
-                    .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { leftWidth = $0 }
-                    .id(left)
-                    .transition(.opacity)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    HStack(spacing: 8) {
-                        if rightClock { ClosedClock().transition(.opacity) }
-                        if model.showMusic && nowPlaying.hasTrack { PulsingArt(image: nowPlaying.art, tint: nowPlaying.tint, playing: nowPlaying.isPlaying).transition(.opacity) } // the art on the right, swelling and easing back while playing, still when paused
-                    }
-                    .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { rightWidth = $0 }
-                    .frame(maxWidth: .infinity, alignment: .trailing)
-                }
-                .animation(reduceMotion ? .linear(duration: 0.12) : .easeOut(duration: 0.18), value: left)
-                .animation(reduceMotion ? .linear(duration: 0.12) : .easeOut(duration: 0.18), value: rightClock)
-                .animation(reduceMotion ? .linear(duration: 0.12) : .easeOut(duration: 0.18), value: nowPlaying.hasTrack)
-                .padding(.horizontal, model.cutout > 0 ? NotchLayout.closedInset : NotchLayout.closedInsetPill)
-                .frame(width: size.width, height: closed.height)
+                closedBarContent(size: size, closed: closed)
             }
         }
         // Top aligned: a taller page's content is at its full height at once while this frame springs to it, and a centred
@@ -1431,6 +1424,56 @@ struct NotchView: View {
         .ignoresSafeArea() // a hardware notch would otherwise push the drawing below the hit rect
     }
 
+    @ViewBuilder private func closedBarContent(size: CGSize, closed: CGSize) -> some View {
+        if model.cutout == 0 && model.externalBarLayout == .balancedGlance {
+            BalancedGlanceBar(
+                model: model,
+                claude: claude,
+                focus: focus,
+                nowPlaying: nowPlaying,
+                agenda: agenda,
+                shelf: shelf,
+                system: system,
+                accent: Color(hex: model.accent),
+                reduceMotion: reduceMotion
+            )
+            .padding(.horizontal, NotchLayout.closedInsetBalanced)
+            .frame(width: size.width, height: closed.height)
+        } else {
+            let left: ClosedLeft = system.headphones != nil ? .headphones : focus.phase == .running ? .focus : model.closedCompanion ? .companion : model.closedClock ? .clock : .none
+            let rightClock = model.closedClock && left != .clock && left != .headphones && !(model.showMusic && nowPlaying.hasTrack)
+            ZStack {
+                Group {
+                    switch left {
+                    case .headphones: ClosedHeadphones(name: system.headphones ?? "")
+                    case .focus: ClosedFocus(focus: focus)
+                    case .companion:
+                        if model.character == .photo { ClosedPhoto(photo: model.photo, flavor: model.flavor) }
+                        else { CompanionStill(character: model.character, flavor: model.flavor, coat: model.coat, size: 20) }
+                    case .clock: ClosedClock()
+                    case .none: EmptyView()
+                    }
+                }
+                .fixedSize()
+                .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { leftWidth = $0 }
+                .id(left)
+                .transition(.opacity)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                HStack(spacing: 8) {
+                    if rightClock { ClosedClock().transition(.opacity) }
+                    if model.showMusic && nowPlaying.hasTrack { PulsingArt(image: nowPlaying.art, tint: nowPlaying.tint, playing: nowPlaying.isPlaying).transition(.opacity) }
+                }
+                .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { rightWidth = $0 }
+                .frame(maxWidth: .infinity, alignment: .trailing)
+            }
+            .animation(reduceMotion ? .linear(duration: 0.12) : .easeOut(duration: 0.18), value: left)
+            .animation(reduceMotion ? .linear(duration: 0.12) : .easeOut(duration: 0.18), value: rightClock)
+            .animation(reduceMotion ? .linear(duration: 0.12) : .easeOut(duration: 0.18), value: nowPlaying.hasTrack)
+            .padding(.horizontal, model.cutout > 0 ? NotchLayout.closedInset : NotchLayout.closedInsetPill)
+            .frame(width: size.width, height: closed.height)
+        }
+    }
+
     @ViewBuilder private var pageView: some View {
         switch model.page {
         case .desk:
@@ -1491,7 +1534,7 @@ struct NotchView: View {
 }
 
 /// The photo companion on the closed bar, a 20pt circle; the ghost until (or if) the picture loads. Loaded once per picture.
-private struct ClosedPhoto: View {
+struct ClosedPhoto: View {
     let photo: FileRef?
     let flavor: Flavor
     @State private var image: NSImage?

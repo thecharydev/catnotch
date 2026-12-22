@@ -34,3 +34,69 @@ import CoreGraphics
     #expect(NotchSize.wing(content: 4) == NotchSize.idleWing) // never tighter than the idle wing
     #expect(NotchSize.wing(content: 200) == NotchSize.wing) // never wider than the Electron wing
 }
+
+@Test func externalBarSizeSupportsBalancedGlanceAndCompactPill() {
+    #expect(NotchLayout.closedInsetBalanced == 14)
+
+    let pill = NotchSize.externalBarSize(
+        screenWidth: 1920,
+        menuBarHeight: 24,
+        layout: .compactPill,
+        configuredWidth: 400
+    )
+    #expect(pill == NotchSize.fallback)
+
+    let balanced = NotchSize.externalBarSize(
+        screenWidth: 1920,
+        menuBarHeight: 24,
+        layout: .balancedGlance,
+        configuredWidth: 240
+    )
+    #expect(balanced == CGSize(width: 240, height: 24))
+}
+
+@Test func externalBarSizeClampsWidthAndMenuBarHeight() {
+    // Configured width clamped to 200...280.
+    let tooNarrow = NotchSize.externalBarSize(screenWidth: 2560, menuBarHeight: 24, layout: .balancedGlance, configuredWidth: 150)
+    #expect(tooNarrow.width == 200)
+    let tooWide = NotchSize.externalBarSize(screenWidth: 2560, menuBarHeight: 24, layout: .balancedGlance, configuredWidth: 500)
+    #expect(tooWide.width == 280)
+
+    // Narrow screen clamps width to floor(screenWidth * 0.34), never below 200.
+    let scaled = NotchSize.externalBarSize(screenWidth: 700, menuBarHeight: 24, layout: .balancedGlance, configuredWidth: 280)
+    #expect(scaled.width == 238)
+    let tiny = NotchSize.externalBarSize(screenWidth: 500, menuBarHeight: 24, layout: .balancedGlance, configuredWidth: 240)
+    #expect(tiny.width == 200)
+
+    // Menu bar clearance height clamped to 24...32.
+    let shortMenu = NotchSize.externalBarSize(screenWidth: 1920, menuBarHeight: 18, layout: .balancedGlance, configuredWidth: 240)
+    #expect(shortMenu.height == 24)
+    let tallMenu = NotchSize.externalBarSize(screenWidth: 1920, menuBarHeight: 34, layout: .balancedGlance, configuredWidth: 240)
+    #expect(tallMenu.height == 32)
+}
+
+@Test func closedWithWingsExternalOverloadPreservesMacBookAndSizesExternal() {
+    let macbook = NotchSize.closedWithWings(
+        screenWidth: 1512,
+        safeTop: 32,
+        leftWidth: 660,
+        rightWidth: 660,
+        externalLayout: .balancedGlance,
+        externalWidth: 380,
+        menuBarHeight: 24
+    )
+    #expect(macbook.cutout == 192)
+    #expect(macbook.size == CGSize(width: 192 + 2 * NotchSize.wing, height: 32))
+
+    let external = NotchSize.closedWithWings(
+        screenWidth: 2560,
+        safeTop: 0,
+        leftWidth: nil,
+        rightWidth: nil,
+        externalLayout: .balancedGlance,
+        externalWidth: 260,
+        menuBarHeight: 25
+    )
+    #expect(external.cutout == 0)
+    #expect(external.size == CGSize(width: 260, height: 25))
+}
