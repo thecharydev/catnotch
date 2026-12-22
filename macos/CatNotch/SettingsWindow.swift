@@ -529,6 +529,19 @@ private struct SettingsView: View {
             }
             .pickerStyle(.segmented)
         }
+        Section("Notifications") {
+            Picker("Completion notifications", selection: Binding(
+                get: { store.data.claudeHooks.completionMode },
+                set: { mode in store.update { $0.claudeHooks.completionMode = mode } }
+            )) {
+                ForEach(AgentCompletionNotificationMode.allCases, id: \.self) { mode in
+                    Text(mode.label).tag(mode)
+                }
+            }
+            Text("Smart groups sub-agent completions quietly and highlights main session completions.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
         appSection("Claude", .claude, .claude, prompts: "Show Claude Code prompts on the Notch", sound: "Sound when Claude finishes")
         appSection("Antigravity", .antigravity, .antigravity, prompts: "Show Antigravity approvals on the Notch", sound: "Sound when Antigravity finishes",
                    note: "Reopen Antigravity after switching this on, so it loads the hook.")

@@ -1298,7 +1298,7 @@ struct NotchView: View {
                     case .idle:
                         VStack(spacing: NotchLayout.gap) {
                             if let request { ClaudeStrip(request: request, count: claude.requests.count, accent: Color(hex: model.accent), claude: claude).id(request.id) }
-                            if let finished { ClaudeFinishedBanner(title: finished.title, accent: Color(hex: model.accent), claude: claude).id(finished.id) }
+                            if let finished { ClaudeFinishedBanner(banner: finished, claude: claude).id(finished.id) }
                             if !stripOnly {
                                 let pageSize = pageContent()
                                 ZStack(alignment: .top) {
