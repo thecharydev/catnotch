@@ -23,6 +23,23 @@ final class NotchController {
     private var foreground: ForegroundState?
     private var dragEscapeKey: GlobalShortcut?
     private var launchMode: LaunchMode
+    private var coordinator = MultiDisplayCoordinator()
+    private var previousFrontApp: NSRunningApplication?
+    private var isTransferringFocus = false
+
+    /// Invisible 1×1 panel owned by the controller to hand off key status without calling `orderOut` on a Notch panel.
+    private lazy var keyHandoffPanel: NSPanel = {
+        let p = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 1, height: 1), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        p.level = .statusBar
+        p.isOpaque = false
+        p.backgroundColor = .clear
+        p.alphaValue = 0
+        p.hasShadow = false
+        p.isReleasedWhenClosed = false
+        p.ignoresMouseEvents = true
+        p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient]
+        return p
+    }()
 
     init(store: CatNotchStore, focus: FocusModel, tasks: TaskModel, nowPlaying: NowPlayingModel, agenda: AgendaModel, shelf: ShelfModel, screenshots: ScreenshotModel, system: SystemModel, usage: UsageModel, claude: ClaudeModel, update: UpdateModel, initialLaunchMode: LaunchMode = .idle) {
         self.store = store
@@ -40,13 +57,27 @@ final class NotchController {
         selection = store.data.displaySelection
         // Update panels synchronously when requests or finished state change so SwiftUI never renders an intermediate frame.
         claude.onWaitingChange = { [weak self] in
-            self?.panels.values.forEach { $0.update() }
+            guard let self else { return }
+            if self.claude.requests.isEmpty && self.claude.finished == nil {
+                self.coordinator.clearPeekingDisplay()
+            }
+            self.panels.values.forEach { $0.update(reconcileFocus: false) }
+            self.reconcileAllFocus()
         }
         // Settings changes the rule through the store; every Notch follows live. Lives as long as the app.
+        var lastPromptDisplay = store.data.agentNotificationDisplay
+        var lastIndependent = store.data.independentDisplayInteraction
         _ = store.observe { [weak self] data in MainActor.assumeIsolated { // other settings share the store: only a real change re-syncs
             guard let self else { return }
             if data.displaySelection != self.selection { self.selection = data.displaySelection }
+            let multiDisplayChanged = data.agentNotificationDisplay != lastPromptDisplay || data.independentDisplayInteraction != lastIndependent
+            lastPromptDisplay = data.agentNotificationDisplay
+            lastIndependent = data.independentDisplayInteraction
             self.panels.values.forEach { $0.apply(data) } // the look changed in Settings
+            if multiDisplayChanged {
+                self.panels.values.forEach { $0.update(reconcileFocus: false) }
+                self.reconcileAllFocus()
+            }
             self.applyForeground() // Hide in fullscreen may have changed
         } }
         // Monitors live as long as the app. Global sees moves over other apps (panels ignore the mouse), local over ours.
@@ -54,6 +85,9 @@ final class NotchController {
         let press: (NSEvent) -> Void = { [weak self] _ in MainActor.assumeIsolated { self?.pressed() } }
         NSEvent.addGlobalMonitorForEvents(matching: .leftMouseDown, handler: press)
         NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { event in press(event); return event }
+        let release: (NSEvent) -> Void = { [weak self] _ in MainActor.assumeIsolated { self?.mouseReleased() } }
+        NSEvent.addGlobalMonitorForEvents(matching: .leftMouseUp, handler: release)
+        NSEvent.addLocalMonitorForEvents(matching: .leftMouseUp) { event in release(event); return event }
         NSEvent.addGlobalMonitorForEvents(matching: .mouseMoved) { [weak self] _ in MainActor.assumeIsolated { self?.pointerMoved() } }
         NSEvent.addGlobalMonitorForEvents(matching: .leftMouseDragged) { [weak self] _ in MainActor.assumeIsolated { self?.pointerMoved(dragging: true) } }
         NSEvent.addLocalMonitorForEvents(matching: .mouseMoved) { [weak self] event in MainActor.assumeIsolated { self?.pointerMoved() }; return event }
@@ -79,6 +113,11 @@ final class NotchController {
                 }
             }
         }
+        workspace.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.claude.ensureListenerRunningOnWake()
+            }
+        }
         sync()
         refreshForeground()
     }
@@ -90,10 +129,96 @@ final class NotchController {
 
     private func pressed() { boardAtPress = dragBoard.changeCount }
 
+    private func mouseReleased() {
+        panels.values.forEach { $0.clearStaleFileDrag() }
+    }
+
     private func pointerMoved(dragging: Bool = false) {
+        let cursor = NSEvent.mouseLocation
+        if !dragging, !panels.values.contains(where: { $0.fastShouldHandlePointer(dragging: false, cursor: cursor) }) {
+            return
+        }
         let files = dragging && dragBoard.changeCount != boardAtPress
             && dragBoard.canReadObject(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true])
-        panels.values.forEach { $0.update(fileDrag: files) }
+        panels.values.forEach { $0.update(fileDrag: files, reconcileFocus: false) }
+        reconcileAllFocus()
+    }
+
+    private var hasAuxiliaryKeyWindow: Bool {
+        guard let keyWindow = NSApp.keyWindow else { return false }
+        if keyWindow === keyHandoffPanel { return false }
+        return !panels.values.contains { $0.ownsWindow(keyWindow) }
+    }
+
+    private func capturePreviousFrontAppIfNeeded() {
+        if let front = NSWorkspace.shared.frontmostApplication,
+           front.processIdentifier != ProcessInfo.processInfo.processIdentifier {
+            previousFrontApp = front
+        }
+    }
+
+    private func restorePreviousFrontAppIfNeeded() {
+        guard !hasAuxiliaryKeyWindow else {
+            previousFrontApp = nil
+            return
+        }
+        if let previousFrontApp, !previousFrontApp.isTerminated {
+            NSApp.yieldActivation(to: previousFrontApp)
+            _ = previousFrontApp.activate()
+        }
+        previousFrontApp = nil
+    }
+
+    private func handoffKey(from panel: NSPanel, restoreExternalApp: Bool) {
+        panel.makeFirstResponder(nil)
+        keyHandoffPanel.orderFrontRegardless()
+        keyHandoffPanel.makeKey()
+        keyHandoffPanel.orderOut(nil)
+        if restoreExternalApp {
+            restorePreviousFrontAppIfNeeded()
+        }
+    }
+
+    private func reconcileAllFocus(explicitDisplayID: UInt32? = nil) {
+        var wantedByDisplay: [UInt32: Bool] = [:]
+        for (id, panel) in panels {
+            wantedByDisplay[id] = panel.desiredFocus()
+        }
+        let plan = coordinator.reconcileFocus(
+            wantedByDisplay: wantedByDisplay,
+            independentMode: store.data.independentDisplayInteraction,
+            explicitDisplayID: explicitDisplayID
+        )
+        if plan.shouldCapturePreviousFrontApp {
+            capturePreviousFrontAppIfNeeded()
+        }
+        isTransferringFocus = true
+        defer { isTransferringFocus = false }
+        let handoffOnRelease = plan.acquireDisplayID == nil
+        for id in plan.releaseDisplayIDs {
+            panels[id]?.releaseKeyboard(handoffKey: handoffOnRelease, restoreExternalApp: false)
+        }
+        if let acquireID = plan.acquireDisplayID {
+            panels[acquireID]?.acquireKeyboard(explicit: explicitDisplayID == acquireID)
+        }
+        if plan.shouldRestorePreviousFrontApp {
+            restorePreviousFrontAppIfNeeded()
+        }
+    }
+
+    private func shouldAutoPeek(displayID: UInt32) -> Bool {
+        let screens = NSScreen.screens
+        let primary = screens.first.flatMap(\.displayID)
+        let cursor = NSEvent.mouseLocation
+        let cursorDisplay = screens.first { $0.frame.contains(cursor) }?.displayID
+        let targets = selection.targets(available: screens.compactMap(\.displayID), primary: primary ?? displayID)
+        return coordinator.shouldAutoPeek(
+            displayID: displayID,
+            mode: store.data.agentNotificationDisplay,
+            targets: targets,
+            primary: primary,
+            cursorDisplay: cursorDisplay
+        )
     }
 
     
@@ -144,14 +269,28 @@ final class NotchController {
         let screens = NSScreen.screens
         // The primary display is the one with the menu bar, first in the list.
         guard let primary = screens.first.flatMap(\.displayID) else { return }
-        let targets = Set(selection.targets(available: screens.compactMap(\.displayID), primary: primary))
+        let targetList = selection.targets(available: screens.compactMap(\.displayID), primary: primary)
+        let targets = Set(targetList)
+        let syncResult = coordinator.sync(targetDisplays: targetList, primaryDisplay: primary)
 
         for (id, panel) in panels where !targets.contains(id) {
-            panel.setHidden(true)
+            claude.clearHolds(displayID: id)
+            panel.tearDown()
             panels[id] = nil
+        }
+        if syncResult.droppedActiveExternalSession,
+           !panels.values.contains(where: { $0.desiredFocus() }) {
+            restorePreviousFrontAppIfNeeded()
         }
         for id in targets {
             if let panel = panels[id] { panel.reposition() } else { let panel = NotchPanel(displayID: id, data: store.data, focus: focus, tasks: tasks, nowPlaying: nowPlaying, agenda: agenda, shelf: shelf, screenshots: screenshots, system: system, usage: usage, claude: claude, update: update)
+                panel.shouldAutoPeek = { [weak self] displayID in self?.shouldAutoPeek(displayID: displayID) ?? false }
+                panel.canActivateAppForKeyboard = { [weak self] in !(self?.hasAuxiliaryKeyWindow ?? false) }
+                panel.onHandoffKey = { [weak self] window, restore in self?.handoffKey(from: window, restoreExternalApp: restore) }
+                panel.onRestorePreviousFrontApp = { [weak self] in self?.restorePreviousFrontAppIfNeeded() }
+                panel.onClearPreviousFrontApp = { [weak self] in self?.previousFrontApp = nil }
+                panel.isExternalResignAllowed = { [weak self] in !(self?.isTransferringFocus ?? false) }
+                panel.onFocusNeedsReconcile = { [weak self] explicitID in self?.reconcileAllFocus(explicitDisplayID: explicitID) }
                 panel.onKeysChanged = { [weak self] in self?.syncHoverKeys() }
                 panel.onHomeOrderChanged = { [weak self] order in self?.store.update { $0.homeOrder = order } }
                 panel.onLaunchDismiss = { [weak self] in self?.dismissMoveToApplications() }

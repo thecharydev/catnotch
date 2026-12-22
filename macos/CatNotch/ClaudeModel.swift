@@ -2,12 +2,29 @@ import AppKit
 import Observation
 import CatNotchCore
 
+/// Preserved per-request question draft state so moving the cursor between displays never loses typed answers.
+struct ClaudeDraft: Equatable {
+    var step: Int = 0
+    var picked: [String: [String]] = [:]
+    var typed: [String: String] = [:]
+}
+
 /// Claude Code's questions for every display's Notch: one hook server, one queue, shared. The Notch shows the first
 /// request and its buttons answer it.
 @MainActor @Observable
 final class ClaudeModel {
     /// Waiting for a click, oldest first.
-    private(set) var requests: [ClaudeRequest] = [] { didSet { onWaitingChange?() } }
+    private(set) var requests: [ClaudeRequest] = [] {
+        didSet {
+            let activeIDs = Set(requests.map(\.id))
+            if drafts.keys.contains(where: { !activeIDs.contains($0) }) {
+                drafts = drafts.filter { activeIDs.contains($0.key) }
+            }
+            onWaitingChange?()
+        }
+    }
+    /// Preserved response drafts keyed by `ClaudeRequest.id`.
+    var drafts: [String: ClaudeDraft] = [:]
     /// Every live session, and the ones hidden from the page until they have news.
     private var all: [ClaudeSession] = []
     private var archived: [String: Double]
@@ -58,11 +75,11 @@ final class ClaudeModel {
     @ObservationIgnored var onWaitingChange: (() -> Void)?
     private var finishedTimer: Task<Void, Never>?
     private var pollTask: Task<Void, Never>?
-    private var finishedHeld = false
-    /// The first request is opened out: a permission's whole command, or a question's card. Hovering opens it;
-    /// each new first request starts shut.
+    private var finishedHeldDisplays: Set<UInt32> = []
+    private var finishedHeld: Bool { !finishedHeldDisplays.isEmpty }
+    /// Legacy global open/shut state; `ClaudeStrip` now uses per-display bindings owned by `NotchModel`.
+    /// Retained temporarily until `NotchBody` and `NotchPanel` are migrated in Wave 2B.
     var open = false
-    /// The arrow shut the card with the pointer still on it: it stays shut until the pointer leaves and comes back.
     var shut = false
     private let hooks: ClaudeHooks
     private let store: CatNotchStore
@@ -150,6 +167,7 @@ final class ClaudeModel {
     private func refreshAntigravity() async {
         guard setting.antigravity else { antigravity = []; return }
         let list = await Task.detached { AntigravitySessions.read() }.value
+        guard setting.antigravity else { antigravity = []; return }
         if list != antigravity {
             if let done = AntigravitySessions.finished(old: antigravity, new: list).first {
                 announceAntigravityFinished(done.id, done.title)
@@ -162,12 +180,14 @@ final class ClaudeModel {
         guard setting.codex else { codex = []; return }
         let keep = Set(codexWorking.keys)
         let list = await Task.detached { CodexSessions.read(keep: keep) }.value
+        guard setting.codex else { codex = []; return }
         if list != codex { codex = list }
     }
 
     private func announceAntigravityFinished(_ id: String, _ title: String) {
         let now = Date()
-        if let last = antigravityAnnounced[id], now.timeIntervalSince(last) < 10 { return }
+        if let last = antigravityAnnounced[id], now.timeIntervalSince(last) < 30 { return }
+        antigravityAnnounced = antigravityAnnounced.filter { now.timeIntervalSince($0.value) < 30 }
         antigravityAnnounced[id] = now
         announceFinished(id, title, .antigravity)
     }
@@ -189,15 +209,41 @@ final class ClaudeModel {
         }
     }
 
-    /// The pointer on the banner pauses its 1 second timer; letting go restarts it.
+    /// The pointer on the banner on `displayID` pauses its 1 second timer; letting go on all displays restarts it.
+    func holdFinished(_ held: Bool, displayID: UInt32) {
+        if held {
+            finishedHeldDisplays.insert(displayID)
+            finishedTimer?.cancel()
+        } else {
+            finishedHeldDisplays.remove(displayID)
+            if finishedHeldDisplays.isEmpty, finished != nil {
+                startFinishedTimer()
+            }
+        }
+    }
+
+    /// Convenience overload for callers without a display ID.
     func holdFinished(_ on: Bool) {
-        finishedHeld = on
-        if on { finishedTimer?.cancel() } else if finished != nil { startFinishedTimer() }
+        holdFinished(on, displayID: 0)
+    }
+
+    /// Clears all hook and finished-banner holds for a disconnected display.
+    func clearHolds(displayID: UInt32) {
+        hooks.clearHolds(displayID: displayID)
+        holdFinished(false, displayID: displayID)
+    }
+
+    /// Re-starts the local hook listener on system wake if it stopped.
+    func ensureListenerRunningOnWake() {
+        if hooks.port == 0 {
+            start()
+        }
     }
 
     /// Dismisses the finished banner immediately (e.g., on Escape).
     func dismissFinished() {
         finishedTimer?.cancel()
+        finishedHeldDisplays.removeAll()
         finished = nil
     }
 
@@ -217,11 +263,13 @@ final class ClaudeModel {
         store.update {
             switch app { case .claude: $0.claudeHooks.sound = name; case .antigravity: $0.claudeHooks.antigravitySound = name; case .codex: $0.claudeHooks.codexSound = name }
         }
-        play(name)
+        play(name, interrupt: true)
     }
 
-    private func play(_ name: String?) {
+    private func play(_ name: String?, interrupt: Bool = false) {
         guard let name, let url = ClaudeSounds.url(name) else { return }
+        if !interrupt, player?.isPlaying == true { return }
+        player?.stop()
         player = NSSound(contentsOf: url, byReference: true)
         player?.play()
     }
@@ -341,12 +389,31 @@ final class ClaudeModel {
         if let app = workspace.urlForApplication(withBundleIdentifier: "com.openai.codex") { workspace.open(app) }
     }
 
-    func answer(_ id: String, _ choice: ClaudeChoice) {
+    /// Returns the draft for `id`, or a fresh default draft if none exists yet.
+    func draft(for id: String) -> ClaudeDraft {
+        drafts[id] ?? ClaudeDraft()
+    }
+
+    /// Mutates the draft for `id` in place, creating an entry if needed.
+    func updateDraft(for id: String, _ mutate: (inout ClaudeDraft) -> Void) {
+        var entry = drafts[id] ?? ClaudeDraft()
+        mutate(&entry)
+        drafts[id] = entry
+    }
+
+    @discardableResult
+    func answer(_ id: String, _ choice: ClaudeChoice) -> Bool {
         let request = requests.first { $0.id == id }
-        hooks.answer(id, choice)
-        // "Ask in Codex" / "Answer in Codex": take the user there.
-        if choice == .pass, let request, request.app == .codex { openCodex(request.sessionId) }
+        let accepted = hooks.answer(id, choice)
+        if accepted {
+            drafts.removeValue(forKey: id)
+            // "Ask in Codex" / "Answer in Codex": take the user there.
+            if choice == .pass, let request, request.app == .codex { openCodex(request.sessionId) }
+        }
+        return accepted
     }
     /// The pointer on a request, or an answer being typed, pauses its 60 second timer.
-    func hold(_ id: String, _ on: Bool, _ why: ClaudeHooks.Hold) { hooks.hold(id, on, why) }
+    func hold(_ id: String, _ on: Bool, _ why: ClaudeHooks.Hold, displayID: UInt32 = 0) {
+        hooks.hold(id, on, why, displayID: displayID)
+    }
 }

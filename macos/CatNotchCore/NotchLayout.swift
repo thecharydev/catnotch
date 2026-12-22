@@ -17,6 +17,8 @@ public enum NotchLayout {
     /// The closed Notch's content sits this far in from its edge: on a hardware notch, and on the pill (the Electron `px-2` / `px-5`).
     public static let closedInset: CGFloat = 8
     public static let closedInsetPill: CGFloat = 20
+    /// Horizontal content inset for the Balanced Glance bar on external displays without a hardware cutout.
+    public static let closedInsetBalanced: CGFloat = 14
     /// How far the concave curves at the closed Notch's top corners reach along the screen's edge (the Electron `EAR`).
     public static let ear: CGFloat = 8
     /// The same curves on the open Notch, which grow from `ear` as it opens (Vibe Notch's open top radius).

@@ -20,6 +20,7 @@ struct ClaudeFinishedBanner: View {
     let title: String
     let accent: Color
     var claude: ClaudeModel
+    var displayID: UInt32 = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -28,8 +29,8 @@ struct ClaudeFinishedBanner: View {
             Text("\(title) finished").font(.system(size: 12, weight: .semibold)).lineLimit(1)
         }
         .frame(maxWidth: .infinity, minHeight: NotchLayout.claudeFinished)
-        .onHover { claude.holdFinished($0) }
-        .onDisappear { claude.holdFinished(false) }
+        .onHover { claude.holdFinished($0, displayID: displayID) }
+        .onDisappear { claude.holdFinished(false, displayID: displayID) }
         .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(y: -8)))
         .accessibilityElement(children: .combine)
     }
@@ -87,7 +88,7 @@ struct ClaudeSessionsPage: View {
         case .waiting:
             PulsingDot(color: waitingColor, still: reduceMotion)
         case .done:
-            Image(systemName: "checkmark").font(.system(size: 9, weight: .bold)).foregroundStyle(accent).transition(.scale.combined(with: .opacity))
+            Image(systemName: "checkmark").font(.system(size: 9, weight: .bold)).foregroundStyle(accent).transition(reduceMotion ? .opacity : .scale.combined(with: .opacity))
         case .idle:
             Circle().fill(.white.opacity(0.3)).frame(width: 6, height: 6)
         }
@@ -232,16 +233,19 @@ struct ClaudeStrip: View {
     let count: Int
     let accent: Color
     var claude: ClaudeModel
+    var displayID: UInt32 = 0
+    @Binding var open: Bool
+    @Binding var shut: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var showSource = false
-    @State private var step = 0
     @State private var stepDirection: CGFloat = 1
-    @State private var picked: [String: [String]] = [:]
-    @State private var typed: [String: String] = [:]
     @FocusState private var typing: Bool
     @FocusState private var cardFocused: Bool // the card itself, so Enter lands even when no field or button has focus
 
-    private var open: Bool { claude.open }
+    private var draft: ClaudeDraft { claude.draft(for: request.id) }
+    private var step: Int { draft.step }
+    private var picked: [String: [String]] { draft.picked }
+    private var typed: [String: String] { draft.typed }
     private var isPermission: Bool { if case .permission = request.kind { true } else { false } }
     /// The timer waits while a box has focus, text is typed, or an option is picked.
     private var working: Bool { typing || typed.values.contains { !$0.trimmed.isEmpty } || picked.values.contains { !$0.isEmpty } }
@@ -267,12 +271,19 @@ struct ClaudeStrip: View {
         .animation(NotchMotion.swap(reduceMotion: reduceMotion), value: open)
         .animation(NotchMotion.micro(reduceMotion: reduceMotion), value: showSource)
         .background(PointerOver { on in
-            claude.hold(request.id, on, .hover)
-            if isPermission, !on { claude.open = false } // leaving a permission folds the command; a question's card stays
-            if !isPermission, on, !claude.shut { claude.open = true }
-            if !isPermission, !on { claude.shut = false }
+            claude.hold(request.id, on, .hover, displayID: displayID)
+            if isPermission, !on { open = false } // leaving a permission folds the command; a question's card stays
+            if !isPermission, on, !shut { open = true }
+            if !isPermission, !on { shut = false }
         })
-        .onChange(of: working) { claude.hold(request.id, working, .typing) }
+        .onAppear {
+            if working { claude.hold(request.id, true, .typing, displayID: displayID) }
+        }
+        .onChange(of: working) { claude.hold(request.id, working, .typing, displayID: displayID) }
+        .onDisappear {
+            claude.hold(request.id, false, .hover, displayID: displayID)
+            claude.hold(request.id, false, .typing, displayID: displayID)
+        }
         .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(y: -10)))
         .accessibilityElement(children: .contain)
     }
@@ -333,7 +344,7 @@ struct ClaudeStrip: View {
                 SourceInfo(source: .claude, open: $showSource)
             }
             .frame(height: 20).contentShape(Rectangle())
-            .onHover { if $0 { claude.open = true } }
+            .onHover { if $0 { open = true } }
 
             if showSource {
                 sourceLines.frame(maxHeight: .infinity)
@@ -347,7 +358,7 @@ struct ClaudeStrip: View {
                     .frame(height: 108).background(RoundedRectangle(cornerRadius: 8).fill(.black.opacity(0.4)))
                     .transition(.opacity)
                 } else {
-                    Button { claude.open = true } label: {
+                    Button { open = true } label: {
                         Text(text.components(separatedBy: "\n")[0]).font(.system(size: 11, design: .monospaced)).lineLimit(1).truncationMode(.tail)
                             .foregroundStyle(.white).frame(maxWidth: .infinity, alignment: .leading)
                             .padding(.horizontal, 8).frame(height: 26)
@@ -355,7 +366,7 @@ struct ClaudeStrip: View {
                     }
                     .buttonStyle(.interactiveRow(cornerRadius: 8, baseOpacity: 0.4, hoverOpacity: 0.55, tint: .black))
                     .accessibilityLabel("Show the whole command")
-                    .onHover { if $0 { claude.open = true } }
+                    .onHover { if $0 { open = true } }
                     .transition(.opacity)
                 }
                 HStack(spacing: 8) {
@@ -387,7 +398,7 @@ struct ClaudeStrip: View {
                 sourceBadge
                 countLabel
                 SourceInfo(source: .claude, open: $showSource)
-                icon("chevron.down", "Open the question") { claude.shut = false; claude.open = true }
+                icon("chevron.down", "Open the question") { shut = false; open = true }
             }
             if showSource {
                 sourceLines
@@ -397,7 +408,7 @@ struct ClaudeStrip: View {
                         pill(option.label, inset: 12) { claude.answer(request.id, .answers([q.question: [option.label]])) }
                             .frame(maxWidth: 130).help(option.description)
                     }
-                    if more > 0 { pill("+\(more)", inset: 12) { claude.shut = false; claude.open = true }.accessibilityLabel("\(more) more options, open the question") }
+                    if more > 0 { pill("+\(more)", inset: 12) { shut = false; open = true }.accessibilityLabel("\(more) more options, open the question") }
                     if !simple { Text("Open to answer").font(.system(size: 11)).foregroundStyle(.white.opacity(0.6)) }
                 }
                 .padding(.leading, 14)
@@ -405,7 +416,7 @@ struct ClaudeStrip: View {
         }
         .frame(maxHeight: .infinity, alignment: .center)
         .contentShape(Rectangle())
-        .onTapGesture { claude.shut = false; claude.open = true }
+        .onTapGesture { shut = false; open = true }
         .pointerCursor()
     }
 
@@ -449,14 +460,18 @@ struct ClaudeStrip: View {
         let text = Binding(
             get: { typed[q.question] ?? "" },
             set: { value in
-                typed[q.question] = String(value.prefix(2000))
-                if !q.multiSelect, !value.isEmpty { picked[q.question] = [] } // one choice or typed words, not both
+                claude.updateDraft(for: request.id) {
+                    $0.typed[q.question] = String(value.prefix(2000))
+                    if !q.multiSelect, !value.isEmpty { $0.picked[q.question] = [] } // one choice or typed words, not both
+                }
             })
         let next = {
             guard ready else { return }
             if !last {
                 stepDirection = 1
-                withAnimation(NotchMotion.swap(reduceMotion: reduceMotion)) { step = part + 1 }
+                withAnimation(NotchMotion.swap(reduceMotion: reduceMotion)) {
+                    claude.updateDraft(for: request.id) { $0.step = part + 1 }
+                }
             } else if allReady {
                 send(questions)
             } // Enter moves on, or sends once Send is lit
@@ -469,7 +484,7 @@ struct ClaudeStrip: View {
                 if count > 1 { Text("1 of \(count)").font(.system(size: 11)).foregroundStyle(.white.opacity(0.6)) }
                 Spacer(minLength: 0)
                 SourceInfo(source: .claude, open: $showSource)
-                icon("chevron.up", "Back to the strip", size: 22) { claude.shut = true; claude.open = false }
+                icon("chevron.up", "Back to the strip", size: 22) { shut = true; open = false }
             }
             .foregroundStyle(accent)
             if showSource {
@@ -489,11 +504,13 @@ struct ClaudeStrip: View {
                                 let isChosen = chosen.contains(option.label)
                                 Button {
                                     cardFocused = true // a plain button takes no focus on a click, which left Enter with nowhere to go
-                                    if q.multiSelect {
-                                        picked[q.question] = isChosen ? chosen.filter { $0 != option.label } : chosen + [option.label]
-                                    } else {
-                                        picked[q.question] = [option.label]
-                                        typed[q.question] = ""
+                                    claude.updateDraft(for: request.id) {
+                                        if q.multiSelect {
+                                            $0.picked[q.question] = isChosen ? chosen.filter { $0 != option.label } : chosen + [option.label]
+                                        } else {
+                                            $0.picked[q.question] = [option.label]
+                                            $0.typed[q.question] = ""
+                                        }
                                     }
                                 } label: {
                                     VStack(alignment: .leading, spacing: 0) {
@@ -524,7 +541,9 @@ struct ClaudeStrip: View {
                     if part > 0 {
                         pill("Back") {
                             stepDirection = -1
-                            withAnimation(NotchMotion.swap(reduceMotion: reduceMotion)) { step = part - 1 }
+                            withAnimation(NotchMotion.swap(reduceMotion: reduceMotion)) {
+                                claude.updateDraft(for: request.id) { $0.step = part - 1 }
+                            }
                         }
                     }
                     pill(last ? "Send" : "Next", solid: true) {
@@ -532,7 +551,9 @@ struct ClaudeStrip: View {
                             send(questions)
                         } else {
                             stepDirection = 1
-                            withAnimation(NotchMotion.swap(reduceMotion: reduceMotion)) { step = part + 1 }
+                            withAnimation(NotchMotion.swap(reduceMotion: reduceMotion)) {
+                                claude.updateDraft(for: request.id) { $0.step = part + 1 }
+                            }
                         }
                     }
                     .overlay(Capsule().strokeBorder(.white.opacity(0.9), lineWidth: 1.5).padding(-3).opacity(last && allReady ? 1 : 0)) // lit: Enter sends

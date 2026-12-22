@@ -542,6 +542,50 @@ extension ClaudeHookServer {
         #expect(isEmpty(await sent.json))
         #expect(rig.hooks.requests.isEmpty)
     }
+
+    @Test func perDisplayHoldsAreRefCountedIndependently() async throws {
+        let rig = try Rig(fallThrough: 0.25); defer { rig.finish() }
+        await rig.launch()
+        async let sent = call(rig, "/desknotch/permission", body: permission())
+        let view = try #require(await rig.waitPending())
+
+        // Both display 1 and display 2 hold the request.
+        rig.hooks.hold(view.id, true, .hover, displayID: 1)
+        rig.hooks.hold(view.id, true, .hover, displayID: 2)
+        try await Task.sleep(for: .milliseconds(350))
+        #expect(rig.hooks.requests.count == 1)
+
+        // Releasing display 2 must not release display 1's hold.
+        rig.hooks.hold(view.id, false, .hover, displayID: 2)
+        try await Task.sleep(for: .milliseconds(350))
+        #expect(rig.hooks.requests.count == 1)
+
+        // Releasing display 1 restarts the fall-through timer and clears the request.
+        rig.hooks.hold(view.id, false, .hover, displayID: 1)
+        #expect(isEmpty(await sent.json))
+        #expect(rig.hooks.requests.isEmpty)
+    }
+
+    @Test func duplicateAnswerAttemptsReturnFalseOnSecondAttempt() async throws {
+        let rig = try Rig(); defer { rig.finish() }
+        await rig.launch()
+
+        async let permSent = call(rig, "/desknotch/permission", body: permission())
+        let permView = try #require(await rig.waitPending())
+        #expect(rig.hooks.answer(permView.id, .allow))
+        #expect(!rig.hooks.answer(permView.id, .deny))
+        #expect(!rig.hooks.answer(permView.id, .allow))
+        #expect(same(await permSent.json as Any, ["hookSpecificOutput": ["hookEventName": "PermissionRequest", "decision": ["behavior": "allow"]]]))
+        #expect(rig.hooks.requests.isEmpty)
+
+        async let qSent = call(rig, "/desknotch/question", body: question())
+        let qView = try #require(await rig.waitPending())
+        #expect(rig.hooks.answer(qView.id, .answers(["Which?": ["A"], "Many?": ["X"]])))
+        #expect(!rig.hooks.answer(qView.id, .answers(["Which?": ["B"], "Many?": ["Y"]])))
+        #expect(!rig.hooks.answer(qView.id, .pass))
+        #expect((await qSent).status == 200)
+        #expect(rig.hooks.requests.isEmpty)
+    }
 }
 }
 

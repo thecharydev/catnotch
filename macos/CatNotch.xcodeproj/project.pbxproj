@@ -26,6 +26,10 @@
 		B00000000000000000000141 /* NotchKeysTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000141 /* NotchKeysTests.swift */; };
 		B00000000000000000000008 /* NotchHoverTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000009 /* NotchHoverTests.swift */; };
 		B00000000000000000000021 /* DisplaySelection.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000021 /* DisplaySelection.swift */; };
+		B00000000000000000000320 /* MultiDisplayCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000320 /* MultiDisplayCoordinator.swift */; };
+		B00000000000000000000321 /* BalancedGlance.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000321 /* BalancedGlance.swift */; };
+		B00000000000000000000322 /* MultiDisplayCoordinatorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000322 /* MultiDisplayCoordinatorTests.swift */; };
+		B00000000000000000000323 /* BalancedGlanceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000323 /* BalancedGlanceTests.swift */; };
 		B00000000000000000000050 /* NotchLook.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000050 /* NotchLook.swift */; };
 		B00000000000000000000053 /* FocusTimer.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000053 /* FocusTimer.swift */; };
 		B000000000000000000000F3 /* Update.swift in Sources */ = {isa = PBXBuildFile; fileRef = A000000000000000000000F3 /* Update.swift */; };
@@ -137,6 +141,10 @@
 		A00000000000000000000141 /* NotchKeysTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotchKeysTests.swift; sourceTree = "<group>"; };
 		A00000000000000000000009 /* NotchHoverTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotchHoverTests.swift; sourceTree = "<group>"; };
 		A00000000000000000000021 /* DisplaySelection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DisplaySelection.swift; sourceTree = "<group>"; };
+		A00000000000000000000320 /* MultiDisplayCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MultiDisplayCoordinator.swift; sourceTree = "<group>"; };
+		A00000000000000000000321 /* BalancedGlance.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BalancedGlance.swift; sourceTree = "<group>"; };
+		A00000000000000000000322 /* MultiDisplayCoordinatorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MultiDisplayCoordinatorTests.swift; sourceTree = "<group>"; };
+		A00000000000000000000323 /* BalancedGlanceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BalancedGlanceTests.swift; sourceTree = "<group>"; };
 		A00000000000000000000050 /* NotchLook.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotchLook.swift; sourceTree = "<group>"; };
 		A00000000000000000000053 /* FocusTimer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FocusTimer.swift; sourceTree = "<group>"; };
 		A000000000000000000000F3 /* Update.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Update.swift; sourceTree = "<group>"; };
@@ -316,6 +324,8 @@
 				A000000000000000000000F1 /* NotchLayout.swift */,
 				A00000000000000000000240 /* HomeTiles.swift */,
 				A00000000000000000000021 /* DisplaySelection.swift */,
+				A00000000000000000000320 /* MultiDisplayCoordinator.swift */,
+				A00000000000000000000321 /* BalancedGlance.swift */,
 				A00000000000000000000002 /* CatNotchCore.swift */,
 				A00000000000000000000008 /* NotchHover.swift */,
 				A00000000000000000000140 /* NotchKeys.swift */,
@@ -349,6 +359,8 @@
 				A000000000000000000000F2 /* NotchLayoutTests.swift */,
 				A00000000000000000000241 /* HomeTilesTests.swift */,
 				A00000000000000000000024 /* DisplaySelectionTests.swift */,
+				A00000000000000000000322 /* MultiDisplayCoordinatorTests.swift */,
+				A00000000000000000000323 /* BalancedGlanceTests.swift */,
 				A00000000000000000000003 /* CatNotchCoreTests.swift */,
 				A00000000000000000000009 /* NotchHoverTests.swift */,
 				A00000000000000000000141 /* NotchKeysTests.swift */,
@@ -554,6 +566,8 @@
 				B000000000000000000000F1 /* NotchLayout.swift in Sources */,
 				B00000000000000000000240 /* HomeTiles.swift in Sources */,
 				B00000000000000000000021 /* DisplaySelection.swift in Sources */,
+				B00000000000000000000320 /* MultiDisplayCoordinator.swift in Sources */,
+				B00000000000000000000321 /* BalancedGlance.swift in Sources */,
 				B00000000000000000000002 /* CatNotchCore.swift in Sources */,
 				B00000000000000000000007 /* NotchHover.swift in Sources */,
 				B00000000000000000000140 /* NotchKeys.swift in Sources */,
@@ -587,6 +601,8 @@
 				B000000000000000000000F2 /* NotchLayoutTests.swift in Sources */,
 				B00000000000000000000241 /* HomeTilesTests.swift in Sources */,
 				B00000000000000000000024 /* DisplaySelectionTests.swift in Sources */,
+				B00000000000000000000322 /* MultiDisplayCoordinatorTests.swift in Sources */,
+				B00000000000000000000323 /* BalancedGlanceTests.swift in Sources */,
 				B00000000000000000000003 /* CatNotchCoreTests.swift in Sources */,
 				B00000000000000000000008 /* NotchHoverTests.swift in Sources */,
 				B00000000000000000000141 /* NotchKeysTests.swift in Sources */,
