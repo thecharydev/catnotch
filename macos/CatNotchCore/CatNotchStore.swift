@@ -63,6 +63,17 @@ public struct StoreData: Codable, Equatable, Sendable {
     /// The photo chosen in Settings.
     public var photo: FileRef?
     public var settings: [String: JSONValue] = [:]
+    public var externalBarLayout: ExternalBarLayout = .balancedGlance
+    public var externalBarWidth: Double = 380 {
+        didSet {
+            let clamped = externalBarWidth.isFinite ? min(420, max(350, externalBarWidth)) : 380
+            if externalBarWidth != clamped {
+                externalBarWidth = clamped
+            }
+        }
+    }
+    public var agentNotificationDisplay: AgentNotificationDisplay = .activeDisplay
+    public var independentDisplayInteraction: Bool = true
 
     public init() {}
 
@@ -74,6 +85,11 @@ public struct StoreData: Codable, Equatable, Sendable {
         shelf = try c.decodeIfPresent([FileRef].self, forKey: .shelf) ?? []
         photo = try? c.decodeIfPresent(FileRef.self, forKey: .photo)
         settings = try c.decodeIfPresent([String: JSONValue].self, forKey: .settings) ?? [:]
+        externalBarLayout = (try? c.decodeIfPresent(ExternalBarLayout.self, forKey: .externalBarLayout)) ?? .balancedGlance
+        let decodedWidth = (try? c.decodeIfPresent(Double.self, forKey: .externalBarWidth)) ?? 380
+        externalBarWidth = decodedWidth.isFinite ? min(420, max(350, decodedWidth)) : 380
+        agentNotificationDisplay = (try? c.decodeIfPresent(AgentNotificationDisplay.self, forKey: .agentNotificationDisplay)) ?? .activeDisplay
+        independentDisplayInteraction = (try? c.decodeIfPresent(Bool.self, forKey: .independentDisplayInteraction)) ?? true
     }
 
     /// Reads what an old DeskNotch store holds. A field that is missing or the wrong shape comes out empty.

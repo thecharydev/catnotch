@@ -158,3 +158,51 @@ struct Folders {
     let folders = try Folders(oldContents: #"{ "settings": { "selectedDisplayId": "all" } }"#)
     #expect(folders.launch().data.displaySelection == .all)
 }
+
+@Test func multiDisplaySettingsDefaultAndPersistAcrossLaunches() throws {
+    let folders = try Folders(oldContents: nil)
+    let store = folders.launch()
+    #expect(store.data.externalBarLayout == .balancedGlance)
+    #expect(store.data.externalBarWidth == 380)
+    #expect(store.data.agentNotificationDisplay == .activeDisplay)
+    #expect(store.data.independentDisplayInteraction == true)
+
+    store.update {
+        $0.externalBarLayout = .compactPill
+        $0.externalBarWidth = 410
+        $0.agentNotificationDisplay = .primaryDisplay
+        $0.independentDisplayInteraction = false
+    }
+
+    let reloaded = folders.launch()
+    #expect(reloaded.data.externalBarLayout == .compactPill)
+    #expect(reloaded.data.externalBarWidth == 410)
+    #expect(reloaded.data.agentNotificationDisplay == .primaryDisplay)
+    #expect(reloaded.data.independentDisplayInteraction == false)
+}
+
+@Test func multiDisplaySettingsDecodeMissingKeysAndClampWidth() throws {
+    let folders = try Folders(oldContents: nil)
+    try FileManager.default.createDirectory(at: folders.new, withIntermediateDirectories: true)
+
+    // Missing new keys -> safe defaults.
+    try Data(#"{ "tasks": [] }"#.utf8).write(to: folders.new.appendingPathComponent("catnotch-store.json"))
+    let missingKeys = folders.launch()
+    #expect(missingKeys.data.externalBarLayout == .balancedGlance)
+    #expect(missingKeys.data.externalBarWidth == 380)
+    #expect(missingKeys.data.agentNotificationDisplay == .activeDisplay)
+    #expect(missingKeys.data.independentDisplayInteraction == true)
+
+    // Out-of-range widths on decode and mutation -> clamped to 350...420.
+    try Data(#"{ "externalBarWidth": 120 }"#.utf8).write(to: folders.new.appendingPathComponent("catnotch-store.json"))
+    #expect(folders.launch().data.externalBarWidth == 350)
+
+    try Data(#"{ "externalBarWidth": 900 }"#.utf8).write(to: folders.new.appendingPathComponent("catnotch-store.json"))
+    let store = folders.launch()
+    #expect(store.data.externalBarWidth == 420)
+
+    store.update { $0.externalBarWidth = 200 }
+    #expect(store.data.externalBarWidth == 350)
+    store.update { $0.externalBarWidth = 500 }
+    #expect(store.data.externalBarWidth == 420)
+}
