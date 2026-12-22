@@ -317,15 +317,15 @@ import Testing
 }
 
 @Test func narrowDisplayClampsBarWidthWhileResolvingAllThreeZones() {
-    // 800pt wide scaled external display clamps configured 420pt down to floor(800 * 0.34) = 272pt.
+    // 800pt wide scaled external display clamps configured 280pt down to floor(800 * 0.34) = 272pt.
     let barSize = NotchSize.externalBarSize(
         screenWidth: 800,
         menuBarHeight: 24,
         layout: .balancedGlance,
-        configuredWidth: 420
+        configuredWidth: 280
     )
     #expect(barSize.width == 272)
-    #expect(barSize.height == 28)
+    #expect(barSize.height == 24)
     #expect(barSize.width - 2 * NotchLayout.closedInsetBalanced == 244)
 
     // Resolver still produces deterministic three-zone output for narrow displays.

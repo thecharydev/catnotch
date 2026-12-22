@@ -64,9 +64,12 @@ public struct StoreData: Codable, Equatable, Sendable {
     public var photo: FileRef?
     public var settings: [String: JSONValue] = [:]
     public var externalBarLayout: ExternalBarLayout = .balancedGlance
-    public var externalBarWidth: Double = 380 {
+    public var externalBarWidth: Double = Double(NotchSize.defaultExternalWidth) {
         didSet {
-            let clamped = externalBarWidth.isFinite ? min(420, max(350, externalBarWidth)) : 380
+            let low = Double(NotchSize.externalWidthRange.lowerBound)
+            let high = Double(NotchSize.externalWidthRange.upperBound)
+            let fallbackWidth = Double(NotchSize.defaultExternalWidth)
+            let clamped = externalBarWidth.isFinite ? min(high, max(low, externalBarWidth)) : fallbackWidth
             if externalBarWidth != clamped {
                 externalBarWidth = clamped
             }
@@ -86,8 +89,11 @@ public struct StoreData: Codable, Equatable, Sendable {
         photo = try? c.decodeIfPresent(FileRef.self, forKey: .photo)
         settings = try c.decodeIfPresent([String: JSONValue].self, forKey: .settings) ?? [:]
         externalBarLayout = (try? c.decodeIfPresent(ExternalBarLayout.self, forKey: .externalBarLayout)) ?? .balancedGlance
-        let decodedWidth = (try? c.decodeIfPresent(Double.self, forKey: .externalBarWidth)) ?? 380
-        externalBarWidth = decodedWidth.isFinite ? min(420, max(350, decodedWidth)) : 380
+        let low = Double(NotchSize.externalWidthRange.lowerBound)
+        let high = Double(NotchSize.externalWidthRange.upperBound)
+        let fallbackWidth = Double(NotchSize.defaultExternalWidth)
+        let decodedWidth = (try? c.decodeIfPresent(Double.self, forKey: .externalBarWidth)) ?? fallbackWidth
+        externalBarWidth = decodedWidth.isFinite ? min(high, max(low, decodedWidth)) : fallbackWidth
         agentNotificationDisplay = (try? c.decodeIfPresent(AgentNotificationDisplay.self, forKey: .agentNotificationDisplay)) ?? .activeDisplay
         independentDisplayInteraction = (try? c.decodeIfPresent(Bool.self, forKey: .independentDisplayInteraction)) ?? true
     }
