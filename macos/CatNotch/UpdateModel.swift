@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import Network
 import Observation
 import CatNotchCore
 
@@ -10,14 +11,53 @@ final class UpdateModel {
     /// What Settings tells about the release: the one on offer, or the one just restarted into (shown once).
     private(set) var whatsNew: WhatsNewPage?
     private(set) var lastChecked: Date?
+    private(set) var lastAttempted: Date?
+    private(set) var nextScheduledCheck: Date?
     var isWhatsNewExpanded = false
     private var zip: ReleaseFile?
     private var next = ""
     private let store: CatNotchStore
+    private var scheduler: UpdateScheduler!
+    private var observedFrequency: UpdateFrequency
+    private var observersInstalled = false
+    nonisolated(unsafe) private var storeUnsubscribe: (() -> Void)?
+    nonisolated(unsafe) private var wakeObserver: NSObjectProtocol?
+    nonisolated(unsafe) private var clockObserver: NSObjectProtocol?
+    nonisolated(unsafe) private var pathMonitor: NWPathMonitor?
+
+    private static let checkSession: URLSession = {
+        let config = URLSessionConfiguration.ephemeral
+        config.requestCachePolicy = .reloadIgnoringLocalCacheData
+        config.timeoutIntervalForRequest = 20
+        config.timeoutIntervalForResource = 30
+        return URLSession(configuration: config)
+    }()
 
     init(store: CatNotchStore) {
         self.store = store
+        self.observedFrequency = store.data.updateFrequency
         self.lastChecked = store.data.lastUpdateCheck
+        self.lastAttempted = store.data.lastUpdateAttempt
+        self.scheduler = UpdateScheduler(
+            store: store,
+            clock: .live,
+            fetcher: { [weak self] in
+                guard let self else { return .failed(.network) }
+                return await self.fetchFeed()
+            },
+            onStateChange: { [weak self] in
+                self?.syncFromScheduler()
+            }
+        )
+        self.nextScheduledCheck = UpdateSchedule.nextCheckDate(
+            lastCheck: lastChecked,
+            now: Date(),
+            frequency: observedFrequency
+        )
+    }
+
+    deinit {
+        teardownObservers()
     }
 
     static let releases = "https://github.com/thecharydev/catnotch/releases"
@@ -62,38 +102,123 @@ final class UpdateModel {
         isWhatsNewExpanded.toggle()
     }
 
-    /// `quiet` is the automatic check: a failure changes nothing on screen and is tried again later.
+    /// Runs an update check (`quiet: false` for manual checks, `quiet: true` for automatic checks).
     func check(quiet: Bool = false) async {
-        guard !busy, !isInstalled else { return }
-        let before = state
-        state = .checking
+        await scheduler.checkNow(manual: !quiet, trigger: quiet ? .automatic : .manual)
+    }
+
+    /// Release builds evaluate updates shortly after launch and schedule dynamically using `UpdateScheduler`
+    /// with wake, clock-change, connectivity, and frequency-change observers. Debug runs make no network calls.
+    func startAutomatic() {
+        guard !Self.isDebugBuild else { return }
+        installObserversIfNeeded()
+        scheduler.startAutomatic(initialDelay: 10)
+    }
+
+    func stopAutomatic() {
+        scheduler.stopAutomatic()
+        teardownObservers()
+        observersInstalled = false
+    }
+
+    nonisolated private func teardownObservers() {
+        storeUnsubscribe?()
+        storeUnsubscribe = nil
+        if let wakeObserver {
+            NSWorkspace.shared.notificationCenter.removeObserver(wakeObserver)
+            self.wakeObserver = nil
+        }
+        if let clockObserver {
+            NotificationCenter.default.removeObserver(clockObserver)
+            self.clockObserver = nil
+        }
+        pathMonitor?.cancel()
+        pathMonitor = nil
+    }
+
+    private func syncFromScheduler() {
+        state = scheduler.state
+        lastChecked = scheduler.lastSuccessfulCheck
+        lastAttempted = scheduler.lastAttemptedCheck
+        nextScheduledCheck = scheduler.nextScheduledCheck
+    }
+
+    private func installObserversIfNeeded() {
+        guard !observersInstalled else { return }
+        observersInstalled = true
+
+        storeUnsubscribe = store.observe { [weak self] data in
+            Task { @MainActor [weak self] in
+                guard let self, data.updateFrequency != self.observedFrequency else { return }
+                self.observedFrequency = data.updateFrequency
+                self.scheduler.handleFrequencyChanged(data.updateFrequency)
+            }
+        }
+
+        wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didWakeNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.scheduler.handleSystemWake()
+            }
+        }
+
+        clockObserver = NotificationCenter.default.addObserver(
+            forName: .NSSystemClockDidChange,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.scheduler.handleSystemClockChanged()
+            }
+        }
+
+        let monitor = NWPathMonitor()
+        monitor.pathUpdateHandler = { [weak self] path in
+            let online = path.status == .satisfied
+            Task { @MainActor [weak self] in
+                self?.scheduler.handleConnectivityChanged(isOnline: online)
+            }
+        }
+        monitor.start(queue: DispatchQueue(label: "com.thecharydev.catnotch.update.network"))
+        pathMonitor = monitor
+    }
+
+    private func fetchFeed() async -> UpdateCheckResult {
+        guard let url = URL(string: "\(Self.releases)/latest/download/latest-mac.yml") else {
+            return .failed(.invalidResponse)
+        }
+        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 20)
+        request.setValue("no-cache", forHTTPHeaderField: "Cache-Control")
         do {
-            let (data, _) = try await URLSession.shared.data(from: URL(string: "\(Self.releases)/latest/download/latest-mac.yml")!)
+            let (data, response) = try await Self.checkSession.data(for: request)
+            if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
+                let retryAfter = http.value(forHTTPHeaderField: "Retry-After")
+                return .failed(UpdateFeed.classifyHTTPFailure(statusCode: http.statusCode, retryAfterHeader: retryAfter))
+            }
             let release = try UpdateFeed.parse(String(decoding: data, as: UTF8.self))
-            let checkedAt = Date()
-            store.update { $0.lastUpdateCheck = checkedAt }
-            lastChecked = checkedAt
-            guard UpdateFeed.isNewer(release.version, than: current) else { zip = nil; return state = .upToDate }
+            guard UpdateFeed.isNewer(release.version, than: current) else {
+                zip = nil
+                return .upToDate(version: release.version)
+            }
             (next, zip) = (release.version, release.zip)
             let info = await notes(for: release.version)
             whatsNew = WhatsNewPage(version: release.version, titles: info.titles, level: info.level, justUpdated: false)
             isWhatsNewExpanded = false
-            state = .available(version: release.version)
-        } catch {
-            state = quiet ? before : .checkFailed
-        }
-    }
-
-    /// Release builds look by themselves a little after launch and then as often as Settings says (daily by default). Waking hourly and asking
-    /// `UpdateSchedule` survives sleep; the check only ever reports. Debug runs make no network calls.
-    func startAutomatic() {
-        guard !Self.isDebugBuild else { return }
-        Task {
-            try? await Task.sleep(for: .seconds(10))
-            while !Task.isCancelled {
-                if UpdateSchedule.isDue(lastCheck: store.data.lastUpdateCheck, now: Date(), frequency: store.data.updateFrequency) { await check(quiet: true) }
-                try? await Task.sleep(for: .seconds(3600))
+            return .available(version: release.version, zip: release.zip)
+        } catch is UpdateError {
+            return .failed(.invalidResponse)
+        } catch let error as URLError {
+            switch error.code {
+            case .notConnectedToInternet, .networkConnectionLost, .dataNotAllowed:
+                return .failed(.offline)
+            default:
+                return .failed(.network)
             }
+        } catch {
+            return .failed(.network)
         }
     }
 
@@ -139,21 +264,22 @@ final class UpdateModel {
         // A disk image or read-only folder cannot be replaced: say so before downloading, and point at the Release.
         guard UpdateInstall.writable(installed.deletingLastPathComponent()) else {
             NSWorkspace.shared.open(URL(string: "\(Self.releases)/latest")!)
-            return state = .unwritable
+            scheduler.setInstallState(.unwritable)
+            return
         }
-        state = .downloading(percent: nil)
+        scheduler.setInstallState(.downloading(percent: nil))
         do {
             guard let url = URL(string: "\(Self.releases)/download/\(next)/\(zip.url)") else { throw UpdateError.feed }
             let file = FileManager.default.temporaryDirectory.appending(path: "CatNotch-update-\(UUID().uuidString).zip")
             defer { try? FileManager.default.removeItem(at: file) }
             try await download(url, to: file, expectedSize: zip.size)
-            state = .installing
+            scheduler.setInstallState(.installing)
             // Hashing and unzipping a large file blocks, so not on the main actor, or "Installing…" never paints.
             let installed = installed
             try await Task.detached { try UpdateInstall.install(zip: file, sha512: zip.sha512, installed: installed) }.value
-            state = .installed(version: next) // the user picks when to `restart()`
+            scheduler.setInstallState(.installed(version: next)) // the user picks when to `restart()`
         } catch {
-            state = .failed // the old app is still in place
+            scheduler.setInstallState(.failed) // the old app is still in place
         }
     }
 
@@ -161,7 +287,7 @@ final class UpdateModel {
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
             let delegate = DownloadDelegate(to: file, expectedSize: expectedSize) { [weak self] percent in
                 Task { @MainActor in
-                    if case .downloading = self?.state { self?.state = .downloading(percent: percent) }
+                    if case .downloading = self?.state { self?.scheduler.setInstallState(.downloading(percent: percent)) }
                 }
             } completion: { result in
                 continuation.resume(with: result)

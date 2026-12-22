@@ -289,7 +289,7 @@ private struct SettingsView: View {
 
     /// Combined Update section: version/status/progress row, frequency picker, and inline What's new details.
     @ViewBuilder private var updateSection: some View {
-        Section("Update") {
+        Section {
             LabeledContent("CatNotch \(update.version)") {
                 if update.isProgressVisible {
                     updateProgressView
@@ -313,9 +313,6 @@ private struct SettingsView: View {
             Picker("Check automatically", selection: Binding(get: { updateFrequency }, set: { choice in updateFrequency = choice; store.update { $0.updateFrequency = choice } })) {
                 ForEach(UpdateFrequency.allCases, id: \.self) { Text($0.label).tag($0) }
             }
-            Text(UpdateSchedule.lastCheckedText(update.lastChecked))
-                .font(.caption)
-                .foregroundStyle(.secondary)
             if let page = update.whatsNew, update.canToggleWhatsNew {
                 HStack(spacing: 8) {
                     Text("CatNotch \(page.version)").font(.subheadline.weight(.medium))
@@ -343,6 +340,22 @@ private struct SettingsView: View {
                 }
                 .padding(.vertical, 4)
                 .transition(.opacity)
+            }
+        } header: {
+            Text("Update")
+        } footer: {
+            TimelineView(.periodic(from: .now, by: 60)) { context in
+                let last = UpdateSchedule.lastCheckedText(update.lastChecked)
+                if let next = UpdateSchedule.nextCheckText(
+                    update.nextScheduledCheck,
+                    now: context.date,
+                    state: update.state,
+                    frequency: updateFrequency
+                ) {
+                    Text("\(last)  ·  \(next)")
+                } else {
+                    Text(last)
+                }
             }
         }
     }
@@ -599,14 +612,14 @@ private struct SettingsView: View {
     private var updateStatus: String {
         switch update.state {
         case .idle: ""
-        case .checking: "Checking…"
+        case .checking: "Checking for updates…"
         case .upToDate: "Up to date"
         case .available: "A new version is out"
         case .downloading(let percent): percent.map { "Downloading \($0)%" } ?? "Downloading…"
         case .installing: "Installing…"
         case .installed(let version): "\(version) installed. Restart to use it"
         case .unwritable: "Move CatNotch to Applications to update it"
-        case .checkFailed: "Could not check for updates"
+        case .checkFailed: "Couldn't check for updates"
         case .failed: "Update failed"
         }
     }
