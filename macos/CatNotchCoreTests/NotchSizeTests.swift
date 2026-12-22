@@ -50,28 +50,28 @@ import CoreGraphics
         screenWidth: 1920,
         menuBarHeight: 24,
         layout: .balancedGlance,
-        configuredWidth: 380
+        configuredWidth: 240
     )
-    #expect(balanced == CGSize(width: 380, height: 28))
+    #expect(balanced == CGSize(width: 240, height: 24))
 }
 
 @Test func externalBarSizeClampsWidthAndMenuBarHeight() {
-    // Configured width clamped to 350...420.
-    let tooNarrow = NotchSize.externalBarSize(screenWidth: 2560, menuBarHeight: 24, layout: .balancedGlance, configuredWidth: 280)
-    #expect(tooNarrow.width == 350)
+    // Configured width clamped to 200...280.
+    let tooNarrow = NotchSize.externalBarSize(screenWidth: 2560, menuBarHeight: 24, layout: .balancedGlance, configuredWidth: 150)
+    #expect(tooNarrow.width == 200)
     let tooWide = NotchSize.externalBarSize(screenWidth: 2560, menuBarHeight: 24, layout: .balancedGlance, configuredWidth: 500)
-    #expect(tooWide.width == 420)
+    #expect(tooWide.width == 280)
 
-    // Narrow screen clamps width to floor(screenWidth * 0.34), never below 240.
-    let scaled = NotchSize.externalBarSize(screenWidth: 1000, menuBarHeight: 24, layout: .balancedGlance, configuredWidth: 420)
-    #expect(scaled.width == 340)
-    let tiny = NotchSize.externalBarSize(screenWidth: 600, menuBarHeight: 24, layout: .balancedGlance, configuredWidth: 380)
-    #expect(tiny.width == 240)
+    // Narrow screen clamps width to floor(screenWidth * 0.34), never below 200.
+    let scaled = NotchSize.externalBarSize(screenWidth: 700, menuBarHeight: 24, layout: .balancedGlance, configuredWidth: 280)
+    #expect(scaled.width == 238)
+    let tiny = NotchSize.externalBarSize(screenWidth: 500, menuBarHeight: 24, layout: .balancedGlance, configuredWidth: 240)
+    #expect(tiny.width == 200)
 
-    // Menu bar clearance height clamped to 26...32.
-    let shortMenu = NotchSize.externalBarSize(screenWidth: 1920, menuBarHeight: 18, layout: .balancedGlance, configuredWidth: 380)
-    #expect(shortMenu.height == 26)
-    let tallMenu = NotchSize.externalBarSize(screenWidth: 1920, menuBarHeight: 34, layout: .balancedGlance, configuredWidth: 380)
+    // Menu bar clearance height clamped to 24...32.
+    let shortMenu = NotchSize.externalBarSize(screenWidth: 1920, menuBarHeight: 18, layout: .balancedGlance, configuredWidth: 240)
+    #expect(shortMenu.height == 24)
+    let tallMenu = NotchSize.externalBarSize(screenWidth: 1920, menuBarHeight: 34, layout: .balancedGlance, configuredWidth: 240)
     #expect(tallMenu.height == 32)
 }
 
@@ -94,9 +94,9 @@ import CoreGraphics
         leftWidth: nil,
         rightWidth: nil,
         externalLayout: .balancedGlance,
-        externalWidth: 400,
+        externalWidth: 260,
         menuBarHeight: 25
     )
     #expect(external.cutout == 0)
-    #expect(external.size == CGSize(width: 400, height: 29))
+    #expect(external.size == CGSize(width: 260, height: 25))
 }

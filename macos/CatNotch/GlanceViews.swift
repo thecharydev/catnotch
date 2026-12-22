@@ -285,15 +285,13 @@ struct BalancedGlanceBar: View {
             .accessibilityElement(children: .combine)
 
         case .music(let title):
-            HStack(spacing: 6) {
-                PulsingArt(image: nowPlaying.art, tint: nowPlaying.tint, playing: nowPlaying.isPlaying)
-                Text(title)
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(.white.opacity(0.9))
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-            }
-            .accessibilityElement(children: .combine)
+            Text(title)
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(.white.opacity(0.9))
+                .lineLimit(1)
+                .truncationMode(.tail)
+                .frame(maxWidth: 160)
+                .accessibilityLabel(title)
 
         case .calendar(let label):
             HStack(spacing: 5) {
@@ -343,6 +341,9 @@ struct BalancedGlanceBar: View {
 
     private func rightZone(layout: BalancedGlanceLayout) -> some View {
         HStack(spacing: 7) {
+            if case .music = layout.center, layout.secondary == .none {
+                PulsingArt(image: nowPlaying.art, tint: nowPlaying.tint, playing: nowPlaying.isPlaying)
+            }
             switch layout.secondary {
             case .none:
                 EmptyView()
@@ -366,7 +367,8 @@ struct BalancedGlanceBar: View {
     }
 
     private func hasRightZone(_ layout: BalancedGlanceLayout) -> Bool {
-        layout.secondary != .none || (layout.showRightClock && !layout.centerClockFallback)
+        let isMusicCenter: Bool = if case .music = layout.center { true } else { false }
+        return layout.secondary != .none || isMusicCenter || (layout.showRightClock && !layout.centerClockFallback)
     }
 
     // MARK: - Input Mapping
@@ -404,15 +406,14 @@ struct BalancedGlanceBar: View {
         let working = sessions.filter { $0.state == .working || $0.state == .compacting }
         guard !working.isEmpty else { return nil }
         if working.count == 1, let first = working.first {
-            let name = first.title.isEmpty ? first.project : first.title
             let source: String = switch first.source {
             case .codex, .codexCLI: "Codex"
             case .antigravity: "Antigravity"
             default: "Claude"
             }
-            return name.isEmpty ? "\(source) working" : "\(source) · \(name)"
+            return source
         }
-        return "\(working.count) agents working"
+        return "\(working.count) agents"
     }
 
     private var focusSnapshot: FocusPhaseSnapshot {
@@ -428,9 +429,7 @@ struct BalancedGlanceBar: View {
 
     private var nowPlayingLabel: String? {
         guard nowPlaying.isPlaying, let current = nowPlaying.current else { return nil }
-        if current.artist.isEmpty { return current.title }
-        if current.title.isEmpty { return current.artist }
-        return "\(current.title) — \(current.artist)"
+        return current.title.isEmpty ? current.artist : current.title
     }
 
     private var upcomingEventLabel: String? {

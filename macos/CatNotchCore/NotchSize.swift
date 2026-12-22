@@ -5,9 +5,9 @@ public enum NotchSize {
     public static let fallback = CGSize(width: 240, height: 30)
 
     /// Allowed width range for the Balanced Glance bar on external displays.
-    public static let externalWidthRange: ClosedRange<CGFloat> = 350...420
+    public static let externalWidthRange: ClosedRange<CGFloat> = 200...280
     /// Default width for the Balanced Glance bar on external displays.
-    public static let defaultExternalWidth: CGFloat = 380
+    public static let defaultExternalWidth: CGFloat = 240
 
     /// The closed Notch size on an external display without a hardware cutout.
     public static func externalBarSize(
@@ -21,9 +21,9 @@ public enum NotchSize {
             return fallback
         case .balancedGlance:
             let clampedConfig = min(externalWidthRange.upperBound, max(externalWidthRange.lowerBound, configuredWidth))
-            let maxAvailable = max(fallback.width, floor(screenWidth * 0.34))
+            let maxAvailable = max(externalWidthRange.lowerBound, floor(screenWidth * 0.34))
             let width = min(clampedConfig, maxAvailable)
-            let height = min(32, max(26, menuBarHeight + 4))
+            let height = min(32, max(24, menuBarHeight))
             return CGSize(width: width, height: height)
         }
     }

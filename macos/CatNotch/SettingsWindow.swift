@@ -464,7 +464,7 @@ private struct SettingsView: View {
                                 get: { externalBarWidth },
                                 set: { width in externalBarWidth = width; store.update { $0.externalBarWidth = width } }
                             ),
-                            in: 350...420,
+                            in: 200...280,
                             step: 10
                         )
                         .frame(width: 140)

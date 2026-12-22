@@ -163,20 +163,20 @@ struct Folders {
     let folders = try Folders(oldContents: nil)
     let store = folders.launch()
     #expect(store.data.externalBarLayout == .balancedGlance)
-    #expect(store.data.externalBarWidth == 380)
+    #expect(store.data.externalBarWidth == 240)
     #expect(store.data.agentNotificationDisplay == .activeDisplay)
     #expect(store.data.independentDisplayInteraction == true)
 
     store.update {
         $0.externalBarLayout = .compactPill
-        $0.externalBarWidth = 410
+        $0.externalBarWidth = 260
         $0.agentNotificationDisplay = .primaryDisplay
         $0.independentDisplayInteraction = false
     }
 
     let reloaded = folders.launch()
     #expect(reloaded.data.externalBarLayout == .compactPill)
-    #expect(reloaded.data.externalBarWidth == 410)
+    #expect(reloaded.data.externalBarWidth == 260)
     #expect(reloaded.data.agentNotificationDisplay == .primaryDisplay)
     #expect(reloaded.data.independentDisplayInteraction == false)
 }
@@ -189,20 +189,20 @@ struct Folders {
     try Data(#"{ "tasks": [] }"#.utf8).write(to: folders.new.appendingPathComponent("catnotch-store.json"))
     let missingKeys = folders.launch()
     #expect(missingKeys.data.externalBarLayout == .balancedGlance)
-    #expect(missingKeys.data.externalBarWidth == 380)
+    #expect(missingKeys.data.externalBarWidth == 240)
     #expect(missingKeys.data.agentNotificationDisplay == .activeDisplay)
     #expect(missingKeys.data.independentDisplayInteraction == true)
 
-    // Out-of-range widths on decode and mutation -> clamped to 350...420.
+    // Out-of-range widths on decode and mutation -> clamped to 200...280.
     try Data(#"{ "externalBarWidth": 120 }"#.utf8).write(to: folders.new.appendingPathComponent("catnotch-store.json"))
-    #expect(folders.launch().data.externalBarWidth == 350)
+    #expect(folders.launch().data.externalBarWidth == 200)
 
     try Data(#"{ "externalBarWidth": 900 }"#.utf8).write(to: folders.new.appendingPathComponent("catnotch-store.json"))
     let store = folders.launch()
-    #expect(store.data.externalBarWidth == 420)
+    #expect(store.data.externalBarWidth == 280)
 
-    store.update { $0.externalBarWidth = 200 }
-    #expect(store.data.externalBarWidth == 350)
+    store.update { $0.externalBarWidth = 150 }
+    #expect(store.data.externalBarWidth == 200)
     store.update { $0.externalBarWidth = 500 }
-    #expect(store.data.externalBarWidth == 420)
+    #expect(store.data.externalBarWidth == 280)
 }
