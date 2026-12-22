@@ -390,3 +390,71 @@ private final class Clock: @unchecked Sendable {
     #expect(CodexSessions.source(transcript: "/etc/passwd", home: home) == .unknown)
     #expect(CodexSessions.source(transcript: "", home: home) == .unknown)
 }
+
+@Test func antigravityMetadataResolvesNestedSubagentHierarchy() throws {
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let db = dir.appendingPathComponent("conversation_summaries.db")
+    let sql = """
+        CREATE TABLE conversation_summaries (conversation_id TEXT PRIMARY KEY, title TEXT, preview TEXT, workspace_uris TEXT, status TEXT, parent_conversation_id TEXT, nesting_depth INTEGER, killed INTEGER, not_fully_idle INTEGER, last_modified_time TEXT);
+        INSERT INTO conversation_summaries VALUES ('root', 'Main Task', '', '["file:///Users/me/catNotch"]', 'CASCADE_RUN_STATUS_RUNNING', '', 0, 0, 0, '2026-12-02T10:00:00Z');
+        INSERT INTO conversation_summaries VALUES ('sub1', 'Sub 1', '', '["file:///Users/me/catNotch"]', 'CASCADE_RUN_STATUS_IDLE', 'root', 1, 0, 0, '2026-12-02T10:00:01Z');
+        INSERT INTO conversation_summaries VALUES ('sub2', 'Sub 2', '', '["file:///Users/me/catNotch"]', 'CASCADE_RUN_STATUS_IDLE', 'sub1', 2, 0, 0, '2026-12-02T10:00:02Z');
+        """
+    let task = Process()
+    task.executableURL = URL(fileURLWithPath: "/usr/bin/sqlite3")
+    task.arguments = [db.path, sql]
+    try task.run(); task.waitUntilExit()
+
+    let meta = try #require(AntigravitySessions.metadata(for: "sub2", db: db))
+    #expect(meta.title == "Sub 2")
+    #expect(meta.project == "catNotch")
+    #expect(meta.parentConversationId == "sub1")
+    #expect(meta.nestingDepth == 2)
+    #expect(meta.ancestors.map(\.childId) == ["sub2", "sub1"])
+    #expect(meta.ancestors.map(\.parentId) == ["sub1", "root"])
+}
+
+@Test func codexMetadataResolvesSubagentThreadSpawnAndTranscriptFallback() throws {
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    let sessions = dir.appendingPathComponent("sessions/2026/12/02")
+    try FileManager.default.createDirectory(at: sessions, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let db = dir.appendingPathComponent("state_5.sqlite")
+    let subSource = #"{"subagent":{"thread_spawn":{"parent_thread_id":"root-t","depth":1,"agent_nickname":"Reviewer","agent_role":"explorer"}}}"#
+    let sql = """
+        CREATE TABLE threads (id TEXT PRIMARY KEY, name TEXT, title TEXT, first_user_message TEXT, cwd TEXT, source TEXT, originator TEXT, updated_at_ms INTEGER, archived INTEGER, agent_nickname TEXT, agent_role TEXT, attached_thread_parent_id TEXT);
+        INSERT INTO threads VALUES ('root-t', 'Main', 'Main', '', '/Users/me/catNotch', 'cli', 'codex_cli_rs', 1000, 0, NULL, NULL, NULL);
+        INSERT INTO threads VALUES ('sub-t', NULL, '', '', '/Users/me/catNotch', '\(subSource)', 'codex_cli_rs', 1001, 0, 'Reviewer', 'explorer', NULL);
+        INSERT INTO threads VALUES ('sub-attached', 'Attached', '', '', '/Users/me/catNotch', 'vscode', 'Codex Desktop', 1002, 0, NULL, NULL, 'sub-t');
+        """
+    let task = Process()
+    task.executableURL = URL(fileURLWithPath: "/usr/bin/sqlite3")
+    task.arguments = [db.path, sql]
+    try task.run(); task.waitUntilExit()
+
+    let subMeta = try #require(CodexSessions.metadata(for: "sub-t", db: db, home: dir))
+    #expect(subMeta.isSubagent == true)
+    #expect(subMeta.source == .codexCLI)
+    #expect(subMeta.parentThreadId == "root-t")
+    #expect(subMeta.title == "Reviewer")
+    #expect(subMeta.project == "catNotch")
+
+    let attachedMeta = try #require(CodexSessions.metadata(for: "sub-attached", db: db, home: dir))
+    #expect(attachedMeta.isSubagent == true)
+    #expect(attachedMeta.parentThreadId == "sub-t")
+    #expect(attachedMeta.ancestors.map(\.parentId) == ["sub-t", "root-t"])
+
+    // Transcript fallback when DB row is absent.
+    let rollout = sessions.appendingPathComponent("sub.jsonl")
+    try #"{"type":"session_meta","payload":{"id":"t-only","cwd":"/Users/me/catNotch","source":{"subagent":{"thread_spawn":{"parent_thread_id":"root-t","agent_nickname":"Worker"}}}}}"#
+        .write(to: rollout, atomically: true, encoding: .utf8)
+    let fallbackMeta = try #require(CodexSessions.metadata(for: "t-only", transcript: rollout.path, db: db, home: dir))
+    #expect(fallbackMeta.isSubagent == true)
+    #expect(fallbackMeta.parentThreadId == "root-t")
+    #expect(fallbackMeta.title == "Worker")
+
+    // Missing metadata returns nil.
+    #expect(CodexSessions.metadata(for: "missing", db: db, home: dir) == nil)
+}

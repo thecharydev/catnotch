@@ -158,3 +158,14 @@ struct Folders {
     let folders = try Folders(oldContents: #"{ "settings": { "selectedDisplayId": "all" } }"#)
     #expect(folders.launch().data.displaySelection == .all)
 }
+
+@Test func claudeHooksCompletionModeDefaultsToSmartAndRoundTrips() throws {
+    let folders = try Folders(oldContents: nil)
+    let store = folders.launch()
+    #expect(store.data.claudeHooks.completionMode == .smart)
+
+    for mode in AgentCompletionNotificationMode.allCases {
+        store.update { $0.claudeHooks.completionMode = mode }
+        #expect(folders.launch().data.claudeHooks.completionMode == mode)
+    }
+}

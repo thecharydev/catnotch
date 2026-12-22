@@ -940,5 +940,40 @@ extension ClaudeHookServer {
         #expect(isEmpty(await call(rig, "/desknotch/codex", body: ["hook_event_name": "Stop", "session_id": "c", "transcript_path": rollout.path]).json))
         #expect(finished.isEmpty && rig.asked == [.codexCLI, .codexCLI])
     }
+
+    @Test func claudeSubagentStartAndStopEmitSubagentCompletionWithoutMarkingParentDone() async throws {
+        let rig = try Rig(); defer { rig.finish() }
+        await rig.launch()
+
+        var completions: [AgentCompletionEvent] = []
+        var subagentLinks: [(AIApp, String, String)] = []
+        rig.hooks.onCompletion = { completions.append($0) }
+        rig.hooks.onSubagentStart = { subagentLinks.append(($0, $1, $2)) }
+
+        // Parent starts working.
+        _ = await call(rig, "/desknotch/event", body: ["hook_event_name": "UserPromptSubmit", "session_id": "parent-1", "cwd": "/work/catNotch"])
+        #expect(rig.hooks.sessions.list.first { $0.id == "parent-1" }?.state == .working)
+
+        // Subagent starts and stops.
+        _ = await call(rig, "/desknotch/event", body: ["hook_event_name": "SubagentStart", "session_id": "parent-1", "agent_id": "agent-42", "agent_type": "Explore"])
+        #expect(subagentLinks.count == 1 && subagentLinks[0].1 == "parent-1" && subagentLinks[0].2 == "agent-42")
+
+        _ = await call(rig, "/desknotch/event", body: [
+            "hook_event_name": "SubagentStop",
+            "session_id": "parent-1",
+            "agent_id": "agent-42",
+            "agent_type": "Explore",
+            "cwd": "/work/catNotch",
+        ])
+
+        #expect(completions.count == 1)
+        #expect(completions[0].isSubagent == true)
+        #expect(completions[0].parentSessionId == "parent-1")
+        #expect(completions[0].agentId == "agent-42")
+        #expect(completions[0].taskName == "Explore")
+        #expect(completions[0].projectName == "catNotch")
+        // Parent remains .working, not prematurely marked .done.
+        #expect(rig.hooks.sessions.list.first { $0.id == "parent-1" }?.state == .working)
+    }
 }
 }
