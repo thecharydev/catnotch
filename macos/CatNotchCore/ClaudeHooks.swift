@@ -122,6 +122,16 @@ public final class ClaudeHooks {
     public var onAntigravityTurnEnd: (_ id: String) -> Void = { _ in }
     /// Called with the session id when a Codex turn ends (`Stop`), unless the window showing that session is in front.
     public var onCodexTurnEnd: (_ id: String) -> Void = { _ in }
+    /// Structured completion event emitted for any provider (parent or sub-agent).
+    public var onCompletion: (_ event: AgentCompletionEvent) -> Void = { _ in }
+    /// Emitted when a provider starts a new turn, so fallback deduplication resets.
+    public var onTurnStarted: (_ app: AIApp, _ sessionId: String) -> Void = { _, _ in }
+    /// Emitted when a sub-agent starts under a parent session.
+    public var onSubagentStart: (_ app: AIApp, _ parentId: String, _ childId: String) -> Void = { _, _, _ in }
+    /// Emitted when an Antigravity `Stop` hook includes optional hierarchy metadata.
+    public var onAntigravityStop: (_ id: String, _ parentId: String?, _ nestingDepth: Int?, _ taskName: String?, _ projectName: String?) -> Void = { _, _, _, _, _ in }
+    /// Emitted when a Codex `Stop` hook fires with transcript and optional hierarchy metadata.
+    public var onCodexStop: (_ id: String, _ transcript: String, _ turnId: String?, _ parentId: String?, _ taskName: String?, _ projectName: String?) -> Void = { _, _, _, _, _, _ in }
     /// Called on `Stop` for any provider (with optional transcript path for Codex), even when its window is in front.
     public var onUsageTurnEnd: (_ provider: LimitsProvider, _ transcriptPath: String?) -> Void = { _, _ in }
     /// Codex sessions running a turn, and what each is doing now ("" while it thinks), from its hooks (spec 0052).
@@ -284,13 +294,7 @@ public final class ClaudeHooks {
         }
         guard let json, route != "event" else {
             reply(connection, [:]) // reports never wait, and a body we cannot read gets Claude's own prompt
-            if let json, Self.text(json["hook_event_name"], max: 40) == "PostToolUse" { dropAnswered(json) }
-            if let json, Self.text(json["hook_event_name"], max: 40) == "Stop" { onUsageTurnEnd(.claude, nil) }
-            if let json, ClaudeSettingsFile.reporting.contains(Self.text(json["hook_event_name"], max: 40)), sessions.seen(json),
-               !isTerminalInFront(sourceOf(transcript: Self.text(json["transcript_path"], max: 1000))) {
-                let id = Self.text(json["session_id"], max: 100)
-                onTurnEnd(id, sessions.list.first { $0.id == id }?.title ?? "Claude")
-            }
+            if let json { handleClaudeReportingEvent(json) }
             return true
         }
         add(route, json, connection)
@@ -302,6 +306,79 @@ public final class ClaudeHooks {
         let want = Array("Bearer \(setting.token)".utf8), got = Array(header.utf8)
         guard want.count == got.count else { return false }
         return zip(want, got).reduce(0) { $0 | ($1.0 ^ $1.1) } == 0 // the same time whatever the guess
+    }
+
+    private static func projectName(from path: String) -> String? {
+        guard !path.isEmpty else { return nil }
+        let folder = URL(fileURLWithPath: path).lastPathComponent
+        return (folder.isEmpty || folder == "/") ? nil : folder
+    }
+
+    private func handleClaudeReportingEvent(_ json: [String: Any]) {
+        let event = Self.text(json["hook_event_name"], max: 40)
+        let id = Self.text(json["session_id"], max: 100)
+        if event == "PostToolUse" { dropAnswered(json) }
+        if event == "UserPromptSubmit" || event == "PreToolUse", !id.isEmpty {
+            onTurnStarted(.claude, id)
+        }
+        if event == "SubagentStart" {
+            let agentId = Self.text(json["agent_id"], max: 100)
+            if !id.isEmpty, !agentId.isEmpty {
+                onSubagentStart(.claude, id, agentId)
+            }
+            return
+        }
+        if event == "SubagentStop" {
+            let transcript = Self.text(json["transcript_path"], max: 1000)
+            let source = sourceOf(transcript: transcript)
+            guard !isTerminalInFront(source) else { return }
+            let agentId = Self.text(json["agent_id"], max: 100)
+            let agentType = Self.text(json["agent_type"], max: 120)
+            let project = Self.projectName(from: Self.text(json["cwd"], max: 1000))
+            let providerLabel = Self.claudeProviderLabel(source)
+            let dedup = agentId.isEmpty ? nil : "subagent:\(id):\(agentId)"
+            onCompletion(AgentCompletionEvent(
+                app: .claude,
+                providerLabel: providerLabel,
+                sessionId: agentId.isEmpty ? id : agentId,
+                parentSessionId: id.isEmpty ? nil : id,
+                agentId: agentId.isEmpty ? nil : agentId,
+                taskName: agentType.isEmpty ? nil : agentType,
+                projectName: project,
+                dedupKey: dedup,
+                isSubagent: true
+            ))
+            return
+        }
+        if event == "Stop" { onUsageTurnEnd(.claude, nil) }
+        let transcript = Self.text(json["transcript_path"], max: 1000)
+        let source = sourceOf(transcript: transcript)
+        if ClaudeSettingsFile.reporting.contains(event), sessions.seen(json), !isTerminalInFront(source) {
+            let session = sessions.list.first { $0.id == id }
+            let title = session?.title ?? "Claude"
+            let parentId = Self.text(json["parent_session_id"], max: 100)
+            let agentId = Self.text(json["agent_id"], max: 100)
+            let project = session?.project ?? Self.projectName(from: Self.text(json["cwd"], max: 1000))
+            onTurnEnd(id, title)
+            onCompletion(AgentCompletionEvent(
+                app: .claude,
+                providerLabel: Self.claudeProviderLabel(source),
+                sessionId: id,
+                parentSessionId: parentId.isEmpty ? nil : parentId,
+                agentId: agentId.isEmpty ? nil : agentId,
+                taskName: title == project ? nil : title,
+                projectName: project,
+                isSubagent: !parentId.isEmpty || !agentId.isEmpty
+            ))
+        }
+    }
+
+    private static func claudeProviderLabel(_ source: ClaudeSource) -> String {
+        switch source {
+        case .cli: "Claude CLI"
+        case .vscode: "VS Code"
+        default: "Claude"
+        }
     }
 
     private static let reasons = [400: "Bad Request", 401: "Unauthorized", 403: "Forbidden", 404: "Not Found", 405: "Method Not Allowed", 413: "Payload Too Large", 431: "Request Header Fields Too Large"]
@@ -478,6 +555,18 @@ public final class ClaudeHooks {
                 antigravityActivity[convId] = nil
                 onAntigravityChange()
                 onAntigravityTurnEnd(convId)
+                let parentRaw = Self.text(body["parentConversationId"] ?? body["parent_conversation_id"], max: 100)
+                let depth = (body["nestingDepth"] as? Int) ?? (body["nesting_depth"] as? Int)
+                let task = Self.text(body["agentName"] ?? body["taskName"], max: 120)
+                let cwd = Self.text(body["cwd"], max: 1000)
+                let folder = cwd.isEmpty ? ((body["workspacePaths"] as? [String])?.first ?? "") : cwd
+                onAntigravityStop(
+                    convId,
+                    parentRaw.isEmpty ? nil : parentRaw,
+                    depth,
+                    task.isEmpty ? nil : task,
+                    Self.projectName(from: folder)
+                )
             }
             return
         }
@@ -493,6 +582,7 @@ public final class ClaudeHooks {
         let tool = Self.text(call["name"], max: 80), args = call["args"] as? [String: Any] ?? [:]
         claudeLogger.info("Antigravity hook: \(tool, privacy: .public)")
         if !convId.isEmpty && !tool.isEmpty {
+            onTurnStarted(.antigravity, convId)
             antigravityActivity[convId] = Self.agyActivity(tool: tool, args: args)
             onAntigravityChange()
         }
@@ -533,9 +623,13 @@ public final class ClaudeHooks {
         let tool = Self.text(body["tool_name"], max: 80), input = body["tool_input"] as? [String: Any] ?? [:]
         switch Self.text(body["hook_event_name"], max: 40) {
         case "UserPromptSubmit", "PostToolUse":
+            if Self.text(body["hook_event_name"], max: 40) == "UserPromptSubmit" {
+                onTurnStarted(.codex, id)
+            }
             codexWorking[id] = ""
             if tool == "request_user_input" { dropNotice { $0.toolUseId == Self.text(body["tool_use_id"], max: 100) } }
         case "PreToolUse":
+            onTurnStarted(.codex, id)
             codexWorking[id] = ClaudeActivity.describe(tool: tool, input: input)
             let questions = Self.questions(input)
             if tool == "request_user_input", !questions.isEmpty, waiting.count + notices.count < Self.maxWaiting {
@@ -554,7 +648,20 @@ public final class ClaudeHooks {
             let source = CodexSessions.source(transcript: transcript, home: codexFile.deletingLastPathComponent())
             if body["hook_event_name"] as? String == "Stop" {
                 onUsageTurnEnd(.codex, transcript.isEmpty ? nil : transcript)
-                if !isTerminalInFront(source) { onCodexTurnEnd(id) }
+                if !isTerminalInFront(source) {
+                    onCodexTurnEnd(id)
+                    let turnId = Self.text(body["turn_id"], max: 100)
+                    let parentId = Self.text(body["parent_session_id"] ?? body["parent_thread_id"], max: 100)
+                    let task = Self.text(body["agent_type"], max: 120)
+                    onCodexStop(
+                        id,
+                        transcript,
+                        turnId.isEmpty ? nil : turnId,
+                        parentId.isEmpty ? nil : parentId,
+                        task.isEmpty ? nil : task,
+                        Self.projectName(from: Self.text(body["cwd"], max: 1000))
+                    )
+                }
             }
         default: return
         }

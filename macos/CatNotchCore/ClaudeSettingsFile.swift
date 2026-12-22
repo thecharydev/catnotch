@@ -23,11 +23,14 @@ public struct ClaudeHooksSetting: Equatable, Sendable {
     /// Codex on the Notch (specs 0050, 0052), and the sound when a Codex turn finishes.
     public var codex: Bool
     public var codexSound: String?
+    /// How parent and sub-agent completion notifications behave.
+    public var completionMode: AgentCompletionNotificationMode
 
     public init(enabled: Bool = false, token: String = "", port: Int = ClaudeSettingsFile.basePort, sound: String? = nil, antigravity: Bool = false,
-                antigravitySound: String? = nil, codex: Bool = false, codexSound: String? = nil) {
+                antigravitySound: String? = nil, codex: Bool = false, codexSound: String? = nil,
+                completionMode: AgentCompletionNotificationMode = .smart) {
         self.enabled = enabled; self.token = token; self.port = port; self.sound = sound; self.antigravity = antigravity; self.antigravitySound = antigravitySound
-        self.codex = codex; self.codexSound = codexSound
+        self.codex = codex; self.codexSound = codexSound; self.completionMode = completionMode
     }
 }
 
@@ -44,11 +47,13 @@ extension StoreData {
             if case .string(let v)? = o["antigravitySound"], ClaudeSounds.url(v) != nil { s.antigravitySound = v }
             if case .bool(let v)? = o["codex"] { s.codex = v }
             if case .string(let v)? = o["codexSound"], ClaudeSounds.url(v) != nil { s.codexSound = v }
+            if case .string(let v)? = o["completionMode"], let mode = AgentCompletionNotificationMode(rawValue: v) { s.completionMode = mode }
             return s
         }
         set {
             var o: [String: JSONValue] = ["enabled": .bool(newValue.enabled), "token": .string(newValue.token), "port": .number(Double(newValue.port)),
-                                          "antigravity": .bool(newValue.antigravity), "codex": .bool(newValue.codex)]
+                                          "antigravity": .bool(newValue.antigravity), "codex": .bool(newValue.codex),
+                                          "completionMode": .string(newValue.completionMode.rawValue)]
             if let sound = newValue.sound, ClaudeSounds.url(sound) != nil { o["sound"] = .string(sound) }
             if let sound = newValue.antigravitySound, ClaudeSounds.url(sound) != nil { o["antigravitySound"] = .string(sound) }
             if let sound = newValue.codexSound, ClaudeSounds.url(sound) != nil { o["codexSound"] = .string(sound) }
@@ -63,7 +68,7 @@ public enum ClaudeSettingsFile {
     /// Longer than the server's own 60 s, so its empty reply always arrives first.
     static let hookTimeout = 65
     /// Events that only report (for the Claude page), so they get an empty reply at once and a short timeout.
-    static let reporting = ["SessionEnd", "UserPromptSubmit", "Stop", "PreCompact", "PostCompact", "PostToolUse", "PreToolUse"]
+    static let reporting = ["SessionEnd", "UserPromptSubmit", "Stop", "SubagentStart", "SubagentStop", "PreCompact", "PostCompact", "PostToolUse", "PreToolUse"]
     static let reportTimeout = 5
     /// Events whose entries we write.
     static let events = ["PermissionRequest"] + reporting

@@ -91,9 +91,11 @@
 		B00000000000000000000069 /* ShelfModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000069 /* ShelfModel.swift */; };
 		B00000000000000000000042 /* SettingsWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000042 /* SettingsWindow.swift */; };
 		B00000000000000000000080 /* ClaudeHooks.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000080 /* ClaudeHooks.swift */; };
+		B00000000000000000000261 /* AgentCompletionCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000261 /* AgentCompletionCoordinator.swift */; };
 		B00000000000000000000230 /* ClaudeSessions.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000230 /* ClaudeSessions.swift */; };
 		B00000000000000000000082 /* ClaudeSettingsFile.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000082 /* ClaudeSettingsFile.swift */; };
 		B00000000000000000000081 /* ClaudeHooksTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000081 /* ClaudeHooksTests.swift */; };
+		B00000000000000000000262 /* AgentCompletionCoordinatorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000262 /* AgentCompletionCoordinatorTests.swift */; };
 		B00000000000000000000231 /* ClaudeSessionsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000231 /* ClaudeSessionsTests.swift */; };
 /* End PBXBuildFile section */
 
@@ -200,9 +202,11 @@
 		A00000000000000000000065 /* CalendarViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CalendarViews.swift; sourceTree = "<group>"; };
 		A00000000000000000000042 /* SettingsWindow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsWindow.swift; sourceTree = "<group>"; };
 		A00000000000000000000080 /* ClaudeHooks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClaudeHooks.swift; sourceTree = "<group>"; };
+		A00000000000000000000261 /* AgentCompletionCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentCompletionCoordinator.swift; sourceTree = "<group>"; };
 		A00000000000000000000230 /* ClaudeSessions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClaudeSessions.swift; sourceTree = "<group>"; };
 		A00000000000000000000082 /* ClaudeSettingsFile.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClaudeSettingsFile.swift; sourceTree = "<group>"; };
 		A00000000000000000000081 /* ClaudeHooksTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClaudeHooksTests.swift; sourceTree = "<group>"; };
+		A00000000000000000000262 /* AgentCompletionCoordinatorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentCompletionCoordinatorTests.swift; sourceTree = "<group>"; };
 		A00000000000000000000231 /* ClaudeSessionsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClaudeSessionsTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -285,6 +289,7 @@
 			children = (
 				A00000000000000000000082 /* ClaudeSettingsFile.swift */,
 				A00000000000000000000080 /* ClaudeHooks.swift */,
+				A00000000000000000000261 /* AgentCompletionCoordinator.swift */,
 				A00000000000000000000230 /* ClaudeSessions.swift */,
 				A00000000000000000000094 /* DataSources.swift */,
 				A00000000000000000000031 /* CatNotchStore.swift */,
@@ -322,6 +327,7 @@
 			isa = PBXGroup;
 			children = (
 				A00000000000000000000081 /* ClaudeHooksTests.swift */,
+				A00000000000000000000262 /* AgentCompletionCoordinatorTests.swift */,
 				A00000000000000000000231 /* ClaudeSessionsTests.swift */,
 				A00000000000000000000032 /* CatNotchStoreTests.swift */,
 				A00000000000000000000026 /* ForegroundStateTests.swift */,
@@ -521,6 +527,7 @@
 			files = (
 				B00000000000000000000082 /* ClaudeSettingsFile.swift in Sources */,
 				B00000000000000000000080 /* ClaudeHooks.swift in Sources */,
+				B00000000000000000000261 /* AgentCompletionCoordinator.swift in Sources */,
 				B00000000000000000000230 /* ClaudeSessions.swift in Sources */,
 				B00000000000000000000094 /* DataSources.swift in Sources */,
 				B00000000000000000000031 /* CatNotchStore.swift in Sources */,
@@ -558,6 +565,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				B00000000000000000000081 /* ClaudeHooksTests.swift in Sources */,
+				B00000000000000000000262 /* AgentCompletionCoordinatorTests.swift in Sources */,
 				B00000000000000000000231 /* ClaudeSessionsTests.swift in Sources */,
 				B00000000000000000000032 /* CatNotchStoreTests.swift in Sources */,
 				B00000000000000000000026 /* ForegroundStateTests.swift in Sources */,
