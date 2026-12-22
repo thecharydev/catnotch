@@ -281,7 +281,7 @@ public final class AgentCompletionCoordinator {
             subtitle: Self.formatSubtitle(task: event.taskName, project: event.projectName),
             providerLabel: event.providerLabel,
             app: event.app,
-            autoDismissAfter: 5.0,
+            autoDismissAfter: 2.0,
             rootSessionId: rootId
         )
     }
@@ -302,7 +302,7 @@ public final class AgentCompletionCoordinator {
             subtitle: subtitle,
             providerLabel: event.providerLabel,
             app: event.app,
-            autoDismissAfter: 2.0,
+            autoDismissAfter: 1.5,
             rootSessionId: rootId
         )
     }

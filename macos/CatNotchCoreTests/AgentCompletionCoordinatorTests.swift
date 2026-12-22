@@ -27,11 +27,11 @@ import Testing
         #expect(decision?.banner?.accent == .success)
         #expect(decision?.banner?.title == "Session finished")
         #expect(decision?.banner?.subtitle == "Refactor auth • catNotch")
-        #expect(decision?.banner?.autoDismissAfter == 5.0)
+        #expect(decision?.banner?.autoDismissAfter == 2.0)
         #expect(decision?.banner?.providerLabel == "Claude")
     }
 
-    @Test func singleSubagentInSmartModeShowsMutedNoSoundAndTwoSecondDismiss() {
+    @Test func singleSubagentInSmartModeShowsMutedNoSoundAndShortDismiss() {
         let clock = Clock()
         let coordinator = AgentCompletionCoordinator(now: { clock.now })
         let decision = coordinator.handle(
@@ -53,7 +53,7 @@ import Testing
         #expect(decision?.banner?.accent == .muted)
         #expect(decision?.banner?.title == "Sub-agent finished")
         #expect(decision?.banner?.subtitle == "Explore • catNotch")
-        #expect(decision?.banner?.autoDismissAfter == 2.0)
+        #expect(decision?.banner?.autoDismissAfter == 1.5)
     }
 
     @Test func multipleSubagentsCoalesceInPlaceWithinThreeSeconds() {
@@ -85,7 +85,7 @@ import Testing
         #expect(current?.kind == .subagent(count: 4))
         #expect(current?.title == "4 sub-agents finished")
         #expect(current?.subtitle == "catNotch")
-        #expect(current?.autoDismissAfter == 2.0)
+        #expect(current?.autoDismissAfter == 1.5)
     }
 
     @Test func subagentOutsideThreeSecondWindowStartsFreshGroup() {
