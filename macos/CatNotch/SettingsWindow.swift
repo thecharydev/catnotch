@@ -313,9 +313,21 @@ private struct SettingsView: View {
             Picker("Check automatically", selection: Binding(get: { updateFrequency }, set: { choice in updateFrequency = choice; store.update { $0.updateFrequency = choice } })) {
                 ForEach(UpdateFrequency.allCases, id: \.self) { Text($0.label).tag($0) }
             }
-            Text(UpdateSchedule.lastCheckedText(update.lastChecked))
+            TimelineView(.periodic(from: .now, by: 60)) { context in
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(UpdateSchedule.lastCheckedText(update.lastChecked))
+                    if let nextText = UpdateSchedule.nextCheckText(
+                        update.nextScheduledCheck,
+                        now: context.date,
+                        state: update.state,
+                        frequency: updateFrequency
+                    ) {
+                        Text(nextText)
+                    }
+                }
                 .font(.caption)
                 .foregroundStyle(.secondary)
+            }
             if let page = update.whatsNew, update.canToggleWhatsNew {
                 HStack(spacing: 8) {
                     Text("CatNotch \(page.version)").font(.subheadline.weight(.medium))
@@ -599,14 +611,14 @@ private struct SettingsView: View {
     private var updateStatus: String {
         switch update.state {
         case .idle: ""
-        case .checking: "Checking…"
+        case .checking: "Checking for updates…"
         case .upToDate: "Up to date"
         case .available: "A new version is out"
         case .downloading(let percent): percent.map { "Downloading \($0)%" } ?? "Downloading…"
         case .installing: "Installing…"
         case .installed(let version): "\(version) installed. Restart to use it"
         case .unwritable: "Move CatNotch to Applications to update it"
-        case .checkFailed: "Could not check for updates"
+        case .checkFailed: "Couldn't check for updates"
         case .failed: "Update failed"
         }
     }
