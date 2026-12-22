@@ -272,10 +272,11 @@ private struct ShelfWell: View {
 
 /// Drags files out through AppKit: SwiftUI's drag carries one file and never says how the drop went.
 /// Several files go at once; with Command held they leave the Notch after an accepted drop. The drag only ever offers a copy, so the user's files are never moved.
-@MainActor private final class FileDrag: NSObject, NSDraggingSource {
+@MainActor final class FileDrag: NSObject, NSDraggingSource {
     static let shared = FileDrag()
     private var onCommandDrop: (() -> Void)?
-    private var dragging = false
+    private(set) var isDragging = false
+    private(set) var sourceDisplayID: UInt32?
     /// Command was down at the last look during the drag: letting go of it just before the drop still counts.
     private var command = false
     private var lastMouseEvent: NSEvent?
@@ -304,10 +305,11 @@ private struct ShelfWell: View {
             guard let t = $0?.type else { return false }
             return t == .leftMouseDown || t == .leftMouseDragged
         }
-        guard !dragging,
+        guard !isDragging,
               let event = isMouse(lastMouseEvent) ? lastMouseEvent : (isMouse(current) ? current : nil),
               let view = event.window?.contentView else { return }
-        dragging = true
+        isDragging = true
+        sourceDisplayID = view.window?.screen?.displayID
         command = event.modifierFlags.contains(.command)
         self.onCommandDrop = onCommandDrop
         let point = view.convert(event.locationInWindow, from: nil)
@@ -330,7 +332,8 @@ private struct ShelfWell: View {
     }
 
     func draggingSession(_ session: NSDraggingSession, endedAt screenPoint: NSPoint, operation: NSDragOperation) {
-        dragging = false
+        isDragging = false
+        sourceDisplayID = nil
         if !operation.isEmpty && command { onCommandDrop?() }
         onCommandDrop = nil
     }

@@ -12,6 +12,8 @@ private let trayRoom: CGFloat = 48 + NotchLayout.openEar // and past the open No
 /// Hosting view with a tracking area, so the pointer leaving the panel is seen while it takes mouse events.
 private final class TrackedHostingView<Content: View>: NSHostingView<Content> {
     var onPointer: () -> Void = {}
+    var shouldTakeKeyOnClick: () -> Bool = { true }
+    var onClickFocus: () -> Void = {}
     private var area: NSTrackingArea?
 
     override func updateTrackingAreas() {
@@ -22,6 +24,12 @@ private final class TrackedHostingView<Content: View>: NSHostingView<Content> {
         area = new
     }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true } // the panel can be key now; a first click must still land
+    override func mouseDown(with event: NSEvent) {
+        if shouldTakeKeyOnClick() {
+            onClickFocus()
+        }
+        super.mouseDown(with: event)
+    }
     // Always call super: SwiftUI's own tracking areas deliver through these, so without it `onHover` never fires (no remove cross, no row highlight).
     override func mouseMoved(with event: NSEvent) { super.mouseMoved(with: event); HandCursor.cursor.set(); onPointer() }
     override func mouseEntered(with event: NSEvent) { super.mouseEntered(with: event); HandCursor.cursor.set(); onPointer() }
@@ -57,8 +65,19 @@ final class NotchPanel {
     private var leaveExpired = false // the pointer stopped past the reach for long enough
     private var lastOpenSize = CGSize.zero
     private var resizedAt = Date.distantPast
+    private var externalBarLayout: ExternalBarLayout = .balancedGlance
+    private var externalBarWidth: CGFloat = NotchSize.defaultExternalWidth
+    nonisolated(unsafe) private var observers: [NSObjectProtocol] = []
+    private var isReleasingKeyboard = false
     /// Told when drag-escape hot key state may have changed.
     var onKeysChanged: () -> Void = {}
+    var shouldAutoPeek: ((UInt32) -> Bool)?
+    var canActivateAppForKeyboard: (() -> Bool)?
+    var onHandoffKey: ((NSPanel, Bool) -> Void)?
+    var onRestorePreviousFrontApp: (() -> Void)?
+    var onClearPreviousFrontApp: (() -> Void)?
+    var isExternalResignAllowed: (() -> Bool)?
+    var onFocusNeedsReconcile: ((UInt32?) -> Void)?
     var onHomeOrderChanged: (([HomeTile]) -> Void)?
     var onLaunchDismiss: (() -> Void)?
     var onWelcomeComplete: (() -> Void)?
@@ -82,6 +101,12 @@ final class NotchPanel {
 
         let view = TrackedHostingView(rootView: NotchView(model: model, focus: focus, tasks: tasks, nowPlaying: nowPlaying, agenda: agenda, shelf: shelf, screenshots: screenshots, system: system, usage: usage, claude: claude, update: update))
         view.onPointer = { [weak self] in self?.update() }
+        view.shouldTakeKeyOnClick = { [weak self] in self?.model.peek == false }
+        view.onClickFocus = { [weak self] in
+            guard let self else { return }
+            self.onFocusNeedsReconcile?(self.displayID)
+        }
+        model.displayID = displayID
         model.resized = { [weak self] in self?.resized() }
         model.onLock = { [weak self] in self?.update() }
         model.onHomeOrderChanged = { [weak self] order in self?.onHomeOrderChanged?(order) }
@@ -111,12 +136,34 @@ final class NotchPanel {
         apply(data)
         reposition()
         // Another app took the keyboard (a click elsewhere): a pinned Notch lets go.
-        NotificationCenter.default.addObserver(forName: NSWindow.didResignKeyNotification, object: panel, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { if self?.pinned == true { self?.pinned = false; self?.update() }; self?.onKeysChanged() }
-        }
-        NotificationCenter.default.addObserver(forName: NSWindow.didBecomeKeyNotification, object: panel, queue: .main) { [weak self] _ in
+        observers.append(NotificationCenter.default.addObserver(forName: NSWindow.didResignKeyNotification, object: panel, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                if !self.isReleasingKeyboard && (self.isExternalResignAllowed?() ?? true) {
+                    self.onClearPreviousFrontApp?()
+                    if self.pinned { self.pinned = false; self.update() }
+                }
+                self.onKeysChanged()
+            }
+        })
+        observers.append(NotificationCenter.default.addObserver(forName: NSWindow.didBecomeKeyNotification, object: panel, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.onKeysChanged() }
-        }
+        })
+    }
+
+    deinit {
+        observers.forEach { NotificationCenter.default.removeObserver($0) }
+    }
+
+    func tearDown() {
+        shrink?.cancel()
+        leaveTimer?.cancel()
+        settleTimer?.cancel()
+        setHidden(true)
+        observers.forEach { NotificationCenter.default.removeObserver($0) }
+        observers.removeAll()
+        panel.orderOut(nil)
+        panel.close()
     }
 
     private var screen: NSScreen? {
@@ -132,9 +179,15 @@ final class NotchPanel {
     /// Sizes the closed Notch from the hardware notch (or the default) and pins the panel to the display.
     func reposition() {
         guard let screen else { return }
+        let menuBarHeight = max(24, screen.frame.maxY - screen.visibleFrame.maxY)
         let bar = NotchSize.closedWithWings(
             screenWidth: screen.frame.width, safeTop: screen.safeAreaInsets.top,
-            leftWidth: screen.auxiliaryTopLeftArea?.width, rightWidth: screen.auxiliaryTopRightArea?.width)
+            leftWidth: screen.auxiliaryTopLeftArea?.width, rightWidth: screen.auxiliaryTopRightArea?.width,
+            externalLayout: externalBarLayout, externalWidth: externalBarWidth, menuBarHeight: menuBarHeight)
+        model.displayID = displayID
+        model.externalBarLayout = externalBarLayout
+        model.externalBarWidth = bar.size.width
+        model.menuBarHeight = menuBarHeight
         model.hover.closed = bar.size
         model.cutout = bar.cutout
         if bar.cutout > 0 { model.hover.closed.width = bar.cutout + 2 * model.wing } // as wide as what it shows
@@ -208,17 +261,53 @@ final class NotchPanel {
         if !data.showCalendar && model.page == .calendar {
             withAnimation(NotchMotion.page(reduceMotion: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)) { model.page = .home }
         }
+        let nextLayout = data.externalBarLayout
+        let nextWidth = CGFloat(data.externalBarWidth)
+        if nextLayout != externalBarLayout || nextWidth != externalBarWidth {
+            externalBarLayout = nextLayout
+            externalBarWidth = nextWidth
+            reposition()
+        }
+    }
+
+    private var hasInteractionHold: Bool {
+        model.draggingHomeTile != nil ||
+        (FileDrag.shared.isDragging && (FileDrag.shared.sourceDisplayID == nil || FileDrag.shared.sourceDisplayID == displayID))
+    }
+
+    func fastShouldHandlePointer(dragging: Bool, cursor: CGPoint) -> Bool {
+        if dragging || model.isOpen || pinned || peeking || model.launchMode != .idle || hasInteractionHold {
+            return true
+        }
+        guard let screen else { return false }
+        let triggerBand = screen.frame.maxY - max(model.hover.closed.height, 48) - NotchHover.dragReach
+        return cursor.y >= triggerBand && cursor.x >= screen.frame.minX && cursor.x <= screen.frame.maxX
+    }
+
+    func clearStaleFileDrag() {
+        if model.fileDrag {
+            model.fileDrag = false
+            update()
+        }
+    }
+
+    func ownsWindow(_ window: NSWindow) -> Bool { window === panel }
+
+    func desiredFocus() -> Bool {
+        guard panel.alphaValue > 0 else { return false }
+        return (model.isOpen && !model.peek && !model.fileDrag && model.pointerInside) || pinned || model.launchMode != .idle || hasInteractionHold
     }
 
     /// `fileDrag`: a file is being dragged and the pointer is moving it. The Notch opens from further off, on Files,
     /// so the file can be dropped straight onto the shelf.
-    func update(fileDrag: Bool = false) {
+    func update(fileDrag: Bool = false, reconcileFocus: Bool = true) {
         guard let screen, panel.alphaValue > 0 else { return } // hidden: no hover, no clicks
         defer { onKeysChanged() }
         let cursor = NSEvent.mouseLocation
         var inside = model.hover.isOpen(cursor: cursor, in: screen.frame, wasOpen: model.isOpen, dragging: fileDrag)
         let near = inside
         if model.isOpen {
+            model.hover.settle(cursor: cursor, in: screen.frame)
             // Active launch experience or Home tile drag keeps the Notch open until finished or dismissed.
             if model.draggingHomeTile != nil || model.launchMode != .idle {
                 leaveTimer?.cancel()
@@ -266,16 +355,17 @@ final class NotchPanel {
         }
         leaveExpired = false
         let waiting = !claude.requests.isEmpty || claude.finished != nil
+        let allowAutoPeek = waiting && (shouldAutoPeek?(displayID) ?? true)
         // The request that opened it alone was answered (or gone): fold, not open the page under the pointer that clicked it.
         if !waiting && peeking && !pinned { suppressed = true }
         if suppressed { if inside { inside = false } else { suppressed = false } } // Esc: not again until the pointer has left
         // A waiting request keeps the Notch open, to the request alone while the pointer is elsewhere.
         // The request alone stays alone for as long as it waits, even with the pointer on it (as the Electron strip does),
         // so hovering a question opens its card, not the whole page under it. It is alone only if it came to a closed Notch.
-        if !waiting || pinned { peeking = false } else if !model.isOpen && !inside { peeking = true }
+        if !allowAutoPeek || pinned { peeking = false } else if !model.isOpen && !inside { peeking = true }
         model.peek = peeking
         model.pointerInside = inside && near // the pointer itself, not the beat the Notch waits before letting go
-        let open = inside || waiting || pinned || model.locked || model.launchMode != .idle
+        let open = inside || allowAutoPeek || pinned || model.locked || model.launchMode != .idle || hasInteractionHold
         model.fileDrag = fileDrag && inside && model.launchMode == .idle
         if inside && fileDrag && model.launchMode == .idle && model.page != .files { withAnimation(NotchMotion.page(reduceMotion: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)) { model.page = .files } }
         // Open, the panel takes the mouse only over the Notch: the margin that keeps it open must let clicks through.
@@ -284,9 +374,18 @@ final class NotchPanel {
         if model.peek || model.launchMode != .idle { hitArea.chrome = 0; hitArea.side = 0 }
         let solid = open && hitArea.hits(cursor: cursor, in: screen.frame)
         if panel.ignoresMouseEvents == solid { panel.ignoresMouseEvents = !solid }
-        guard open != model.isOpen else { return }
-        model.isOpen = open
-        if !open { model.hover.shrunkFrom = nil; releaseKeyboard() }
+        if open != model.isOpen {
+            model.isOpen = open
+            if !open {
+                shrink?.cancel()
+                leaveTimer?.cancel()
+                settleTimer?.cancel()
+                model.hover.shrunkFrom = nil
+                model.claudeOpen = false
+                model.claudeShut = false
+            }
+        }
+        if reconcileFocus { onFocusNeedsReconcile?(nil) }
     }
 
     // MARK: keyboard (spec 0031)
@@ -304,8 +403,8 @@ final class NotchPanel {
         if model.isOpen && !model.peek { dismiss(); return } // a request peek is not the page: the shortcut opens that
         suppressed = false
         pinned = true
-        update()
-        panel.makeKey() // nonactivating: the app in front stays in front
+        update(reconcileFocus: false)
+        onFocusNeedsReconcile?(displayID)
     }
 
     /// Activates or clears a one-time launch experience (`moveToApplications`, `welcome`, or `onboarding`).
@@ -322,9 +421,9 @@ final class NotchPanel {
         if mode != .idle {
             suppressed = false
             pinned = true
-            update()
+            update(reconcileFocus: false)
             panel.orderFrontRegardless()
-            panel.makeKey()
+            onFocusNeedsReconcile?(displayID)
         } else {
             pinned = false
             if suppress { suppressed = true }
@@ -340,31 +439,26 @@ final class NotchPanel {
         update()
     }
 
-    /// Invisible 1×1 panel used only to steal key status away from the Notch without calling `orderOut` on it,
-    /// avoiding any close-animation interruption, blink, or multi-Space hiccup.
-    private static let keyHandoffPanel: TopPanel = {
-        let p = TopPanel(contentRect: NSRect(x: 0, y: 0, width: 1, height: 1), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
-        p.level = .statusBar
-        p.isOpaque = false
-        p.backgroundColor = .clear
-        p.alphaValue = 0
-        p.hasShadow = false
-        p.isReleasedWhenClosed = false
-        p.ignoresMouseEvents = true
-        p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient]
-        return p
-    }()
+    func acquireKeyboard(explicit: Bool = false) {
+        guard explicit || (canActivateAppForKeyboard?() ?? true) else { return }
+        if !panel.isKeyWindow {
+            panel.makeKey()
+        }
+    }
 
-    /// A closed Notch must not keep the keyboard, or the app the user was in would stop hearing keys. Briefly making
-    /// an invisible nonactivating panel key and ordering it out hands key back to the previous app without ordering out
-    /// the Notch panel itself (which killed the close animation or blinked the closed Notch).
-    private func releaseKeyboard() {
-        guard panel.isKeyWindow else { return }
-        panel.makeFirstResponder(nil) // a field left in focus would swallow the arrows next time
-        let handoff = Self.keyHandoffPanel
-        handoff.orderFrontRegardless()
-        handoff.makeKey()
-        handoff.orderOut(nil)
+    func releaseKeyboard(handoffKey: Bool = true, restoreExternalApp: Bool = false) {
+        guard panel.isKeyWindow else {
+            if restoreExternalApp { onRestorePreviousFrontApp?() }
+            return
+        }
+        isReleasingKeyboard = true
+        defer { isReleasingKeyboard = false }
+        panel.makeFirstResponder(nil)
+        if handoffKey, let onHandoffKey {
+            onHandoffKey(panel, restoreExternalApp)
+        } else if restoreExternalApp {
+            onRestorePreviousFrontApp?()
+        }
     }
 
     /// Routes a key to what it means on the current page. False means it is not ours and goes on to its owner.
@@ -393,9 +487,9 @@ final class NotchPanel {
             case .dismissPeek:
                 if claude.finished != nil {
                     claude.dismissFinished()
-                } else if claude.open {
-                    claude.shut = true
-                    claude.open = false
+                } else if model.claudeOpen {
+                    model.claudeShut = true
+                    model.claudeOpen = false
                 } else if let first = claude.requests.first {
                     claude.answer(first.id, .pass)
                 } else {
@@ -426,7 +520,8 @@ final class NotchPanel {
             model.isOpen = false
             panel.ignoresMouseEvents = true
             panel.alphaValue = 0
-            releaseKeyboard()
+            releaseKeyboard(handoffKey: true, restoreExternalApp: false)
+            onFocusNeedsReconcile?(nil)
         } else {
             if panel.alphaValue == 0 {
                 model.isOpen = false
