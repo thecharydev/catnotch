@@ -29,6 +29,7 @@
 		B00000000000000000000050 /* NotchLook.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000050 /* NotchLook.swift */; };
 		B00000000000000000000053 /* FocusTimer.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000053 /* FocusTimer.swift */; };
 		B000000000000000000000F3 /* Update.swift in Sources */ = {isa = PBXBuildFile; fileRef = A000000000000000000000F3 /* Update.swift */; };
+		B000000000000000000000F6 /* UpdateScheduler.swift in Sources */ = {isa = PBXBuildFile; fileRef = A000000000000000000000F6 /* UpdateScheduler.swift */; };
 		B00000000000000000000253 /* AppInstall.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000253 /* AppInstall.swift */; };
 		B00000000000000000000254 /* LaunchExperience.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000254 /* LaunchExperience.swift */; };
 		B00000000000000000000259 /* Onboarding.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000259 /* Onboarding.swift */; };
@@ -53,6 +54,7 @@
 		B00000000000000000000051 /* NotchLookTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000051 /* NotchLookTests.swift */; };
 		B00000000000000000000054 /* FocusTimerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000054 /* FocusTimerTests.swift */; };
 		B000000000000000000000F4 /* UpdateTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A000000000000000000000F4 /* UpdateTests.swift */; };
+		B000000000000000000000F7 /* UpdateSchedulerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A000000000000000000000F7 /* UpdateSchedulerTests.swift */; };
 		B00000000000000000000256 /* AppInstallTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000256 /* AppInstallTests.swift */; };
 		B00000000000000000000257 /* LaunchExperienceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000257 /* LaunchExperienceTests.swift */; };
 		B00000000000000000000260 /* OnboardingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000260 /* OnboardingTests.swift */; };
@@ -138,6 +140,7 @@
 		A00000000000000000000050 /* NotchLook.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotchLook.swift; sourceTree = "<group>"; };
 		A00000000000000000000053 /* FocusTimer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FocusTimer.swift; sourceTree = "<group>"; };
 		A000000000000000000000F3 /* Update.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Update.swift; sourceTree = "<group>"; };
+		A000000000000000000000F6 /* UpdateScheduler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UpdateScheduler.swift; sourceTree = "<group>"; };
 		A00000000000000000000253 /* AppInstall.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppInstall.swift; sourceTree = "<group>"; };
 		A00000000000000000000254 /* LaunchExperience.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LaunchExperience.swift; sourceTree = "<group>"; };
 		A00000000000000000000259 /* Onboarding.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Onboarding.swift; sourceTree = "<group>"; };
@@ -154,6 +157,7 @@
 		A00000000000000000000051 /* NotchLookTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotchLookTests.swift; sourceTree = "<group>"; };
 		A00000000000000000000054 /* FocusTimerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FocusTimerTests.swift; sourceTree = "<group>"; };
 		A000000000000000000000F4 /* UpdateTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UpdateTests.swift; sourceTree = "<group>"; };
+		A000000000000000000000F7 /* UpdateSchedulerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UpdateSchedulerTests.swift; sourceTree = "<group>"; };
 		A00000000000000000000256 /* AppInstallTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppInstallTests.swift; sourceTree = "<group>"; };
 		A00000000000000000000257 /* LaunchExperienceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LaunchExperienceTests.swift; sourceTree = "<group>"; };
 		A00000000000000000000260 /* OnboardingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnboardingTests.swift; sourceTree = "<group>"; };
@@ -292,6 +296,7 @@
 				A00000000000000000000050 /* NotchLook.swift */,
 				A00000000000000000000053 /* FocusTimer.swift */,
 				A000000000000000000000F3 /* Update.swift */,
+				A000000000000000000000F6 /* UpdateScheduler.swift */,
 				A00000000000000000000253 /* AppInstall.swift */,
 				A00000000000000000000254 /* LaunchExperience.swift */,
 				A00000000000000000000259 /* Onboarding.swift */,
@@ -328,6 +333,7 @@
 				A00000000000000000000051 /* NotchLookTests.swift */,
 				A00000000000000000000054 /* FocusTimerTests.swift */,
 				A000000000000000000000F4 /* UpdateTests.swift */,
+				A000000000000000000000F7 /* UpdateSchedulerTests.swift */,
 				A00000000000000000000256 /* AppInstallTests.swift */,
 				A00000000000000000000257 /* LaunchExperienceTests.swift */,
 				A00000000000000000000260 /* OnboardingTests.swift */,
@@ -528,6 +534,7 @@
 				B00000000000000000000050 /* NotchLook.swift in Sources */,
 				B00000000000000000000053 /* FocusTimer.swift in Sources */,
 				B000000000000000000000F3 /* Update.swift in Sources */,
+				B000000000000000000000F6 /* UpdateScheduler.swift in Sources */,
 				B00000000000000000000253 /* AppInstall.swift in Sources */,
 				B00000000000000000000254 /* LaunchExperience.swift in Sources */,
 				B00000000000000000000259 /* Onboarding.swift in Sources */,
@@ -564,6 +571,7 @@
 				B00000000000000000000051 /* NotchLookTests.swift in Sources */,
 				B00000000000000000000054 /* FocusTimerTests.swift in Sources */,
 				B000000000000000000000F4 /* UpdateTests.swift in Sources */,
+				B000000000000000000000F7 /* UpdateSchedulerTests.swift in Sources */,
 				B00000000000000000000256 /* AppInstallTests.swift in Sources */,
 				B00000000000000000000257 /* LaunchExperienceTests.swift in Sources */,
 				B00000000000000000000260 /* OnboardingTests.swift in Sources */,

@@ -269,16 +269,28 @@ private let generatedBody = """
 
 // MARK: - Remembered across launches
 
-@Test func lastCheckAndSeenVersionSurviveARelaunchAndDefaultToNothing() throws {
+@Test func lastCheckAndAttemptAndSeenVersionSurviveARelaunchAndDefaultToNothing() throws {
     let folders = try Folders()
     let first = folders.launch()
     #expect(first.data.lastUpdateCheck == nil)
+    #expect(first.data.lastUpdateAttempt == nil)
     #expect(first.data.seenVersion == nil)
     let when = Date(timeIntervalSince1970: 1_790_000_000)
-    first.update { $0.lastUpdateCheck = when; $0.seenVersion = "2.0.7" }
+    let attempted = Date(timeIntervalSince1970: 1_790_000_120)
+    first.update { $0.lastUpdateCheck = when; $0.lastUpdateAttempt = attempted; $0.seenVersion = "2.0.7" }
     let again = folders.launch()
     #expect(again.data.lastUpdateCheck == when)
+    #expect(again.data.lastUpdateAttempt == attempted)
     #expect(again.data.seenVersion == "2.0.7")
+}
+
+@Test func retryAfterParsesNumericAndHttpDateHeaders() {
+    let now = Date(timeIntervalSince1970: 1_700_000_000) // Tue, 14 Nov 2023 22:13:20 GMT
+    #expect(UpdateFeed.parseRetryAfter("120", now: now) == 120)
+    #expect(UpdateFeed.parseRetryAfter("Tue, 14 Nov 2023 22:18:20 GMT", now: now) == 300)
+    #expect(UpdateFeed.parseRetryAfter("invalid", now: now) == nil)
+    #expect(UpdateFeed.classifyHTTPFailure(statusCode: 429, retryAfterHeader: "45", now: now) == .rateLimited(retryAfter: 45))
+    #expect(UpdateFeed.classifyHTTPFailure(statusCode: 503, retryAfterHeader: nil, now: now) == .httpError(statusCode: 503))
 }
 
 // MARK: - Update levels and hiding

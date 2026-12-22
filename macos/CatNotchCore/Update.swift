@@ -84,6 +84,34 @@ public enum UpdateFeed {
         String(line.dropFirst(key.count)).trimmingCharacters(in: CharacterSet(charactersIn: " \"'"))
     }
 
+    /// Parses a `Retry-After` header value (delta seconds or HTTP-date) into a non-negative delay.
+    public static func parseRetryAfter(_ raw: String?, now: Date = Date()) -> TimeInterval? {
+        guard let trimmed = raw?.trimmingCharacters(in: .whitespacesAndNewlines), !trimmed.isEmpty else {
+            return nil
+        }
+        if let seconds = TimeInterval(trimmed) {
+            return max(0, seconds)
+        }
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = TimeZone(secondsFromGMT: 0)
+        for format in ["EEE, dd MMM yyyy HH:mm:ss zzz", "EEEE, dd-MMM-yy HH:mm:ss zzz", "EEE MMM d HH:mm:ss yyyy"] {
+            formatter.dateFormat = format
+            if let date = formatter.date(from: trimmed) {
+                return max(0, date.timeIntervalSince(now))
+            }
+        }
+        return nil
+    }
+
+    /// Maps a non-2xx HTTP status code and optional `Retry-After` header into an `UpdateCheckFailure`.
+    public static func classifyHTTPFailure(statusCode: Int, retryAfterHeader: String?, now: Date = Date()) -> UpdateCheckFailure {
+        if statusCode == 429 {
+            return .rateLimited(retryAfter: parseRetryAfter(retryAfterHeader, now: now))
+        }
+        return .httpError(statusCode: statusCode)
+    }
+
     /// Whether `a` is a later version than `b`, number by number.
     public static func isNewer(_ a: String, than b: String) -> Bool {
         let (x, y) = (a.split(separator: ".").map { Int($0) ?? 0 }, b.split(separator: ".").map { Int($0) ?? 0 })
@@ -96,10 +124,16 @@ public enum UpdateFeed {
 }
 
 extension StoreData {
-    /// When the app last looked for a new version by itself (`lastUpdateCheck`, seconds since 1970).
+    /// When the app last successfully checked for a new version (`lastUpdateCheck`, seconds since 1970).
     public var lastUpdateCheck: Date? {
         get { if case .number(let at)? = settings["lastUpdateCheck"] { Date(timeIntervalSince1970: at) } else { nil } }
         set { settings["lastUpdateCheck"] = newValue.map { .number($0.timeIntervalSince1970) } ?? .null }
+    }
+
+    /// When the app last attempted an update check (`lastUpdateAttempt`, seconds since 1970).
+    public var lastUpdateAttempt: Date? {
+        get { if case .number(let at)? = settings["lastUpdateAttempt"] { Date(timeIntervalSince1970: at) } else { nil } }
+        set { settings["lastUpdateAttempt"] = newValue.map { .number($0.timeIntervalSince1970) } ?? .null }
     }
 
     /// The newest version whose "What's new" the user has been shown (`seenVersion`).
@@ -149,16 +183,55 @@ public enum UpdateSchedule {
         return age < 0 || age >= interval
     }
 
+    /// When the next automatic check becomes due, or `nil` when automatic checks are disabled.
+    public static func nextCheckDate(
+        lastCheck: Date?,
+        now: Date,
+        frequency: UpdateFrequency = .daily,
+        retryAt: Date? = nil
+    ) -> Date? {
+        guard let interval = frequency.interval else { return nil }
+        if let retryAt { return retryAt }
+        guard let lastCheck else { return now }
+        if now.timeIntervalSince(lastCheck) < 0 { return now }
+        return lastCheck.addingTimeInterval(interval)
+    }
+
     /// Human-readable "Last checked: ..." label for Settings.
     public static func lastCheckedText(_ date: Date?, locale: Locale = .current, calendar: Calendar = .current) -> String {
         guard let date else { return "Last checked: Never" }
+        return "Last checked: \(format(date, locale: locale, calendar: calendar))"
+    }
+
+    /// Human-readable "Next check: ..." or overdue label for Settings; `nil` when not applicable.
+    public static func nextCheckText(
+        _ nextDate: Date?,
+        now: Date,
+        state: UpdateState,
+        frequency: UpdateFrequency,
+        locale: Locale = .current,
+        calendar: Calendar = .current
+    ) -> String? {
+        guard frequency.interval != nil else { return nil }
+        switch state {
+        case .checking, .downloading, .installing, .installed:
+            return nil
+        default:
+            break
+        }
+        guard let nextDate else { return nil }
+        if nextDate <= now { return "Update check overdue" }
+        return "Next check: \(format(nextDate, locale: locale, calendar: calendar))"
+    }
+
+    private static func format(_ date: Date, locale: Locale, calendar: Calendar) -> String {
         let formatter = DateFormatter()
         formatter.locale = locale
         formatter.calendar = calendar
         formatter.dateStyle = .medium
         formatter.timeStyle = .short
         formatter.doesRelativeDateFormatting = true
-        return "Last checked: \(formatter.string(from: date))"
+        return formatter.string(from: date)
     }
 }
 
