@@ -337,6 +337,7 @@ public final class ClaudeHooks {
             let project = Self.projectName(from: Self.text(json["cwd"], max: 1000))
             let providerLabel = Self.claudeProviderLabel(source)
             let dedup = agentId.isEmpty ? nil : "subagent:\(id):\(agentId)"
+            claudeLogger.info("Claude SubagentStop: session=\(id, privacy: .public) agent=\(agentId, privacy: .public)")
             onCompletion(AgentCompletionEvent(
                 app: .claude,
                 providerLabel: providerLabel,
@@ -358,7 +359,11 @@ public final class ClaudeHooks {
             let title = session?.title ?? "Claude"
             let parentId = Self.text(json["parent_session_id"], max: 100)
             let agentId = Self.text(json["agent_id"], max: 100)
+            let agentTranscript = Self.text(json["agent_transcript_path"], max: 1000)
+            let isSubagentTranscript = !agentTranscript.isEmpty || transcript.contains("/subagents/")
+            let isSubagent = !parentId.isEmpty || !agentId.isEmpty || isSubagentTranscript
             let project = session?.project ?? Self.projectName(from: Self.text(json["cwd"], max: 1000))
+            claudeLogger.info("Claude Stop: session=\(id, privacy: .public) subagent=\(isSubagent, privacy: .public)")
             onTurnEnd(id, title)
             onCompletion(AgentCompletionEvent(
                 app: .claude,
@@ -368,7 +373,7 @@ public final class ClaudeHooks {
                 agentId: agentId.isEmpty ? nil : agentId,
                 taskName: title == project ? nil : title,
                 projectName: project,
-                isSubagent: !parentId.isEmpty || !agentId.isEmpty
+                isSubagent: isSubagent
             ))
         }
     }
