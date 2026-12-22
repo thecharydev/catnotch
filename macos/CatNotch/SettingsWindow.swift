@@ -289,7 +289,7 @@ private struct SettingsView: View {
 
     /// Combined Update section: version/status/progress row, frequency picker, and inline What's new details.
     @ViewBuilder private var updateSection: some View {
-        Section("Update") {
+        Section {
             LabeledContent("CatNotch \(update.version)") {
                 if update.isProgressVisible {
                     updateProgressView
@@ -312,21 +312,6 @@ private struct SettingsView: View {
             }
             Picker("Check automatically", selection: Binding(get: { updateFrequency }, set: { choice in updateFrequency = choice; store.update { $0.updateFrequency = choice } })) {
                 ForEach(UpdateFrequency.allCases, id: \.self) { Text($0.label).tag($0) }
-            }
-            TimelineView(.periodic(from: .now, by: 60)) { context in
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(UpdateSchedule.lastCheckedText(update.lastChecked))
-                    if let nextText = UpdateSchedule.nextCheckText(
-                        update.nextScheduledCheck,
-                        now: context.date,
-                        state: update.state,
-                        frequency: updateFrequency
-                    ) {
-                        Text(nextText)
-                    }
-                }
-                .font(.caption)
-                .foregroundStyle(.secondary)
             }
             if let page = update.whatsNew, update.canToggleWhatsNew {
                 HStack(spacing: 8) {
@@ -355,6 +340,22 @@ private struct SettingsView: View {
                 }
                 .padding(.vertical, 4)
                 .transition(.opacity)
+            }
+        } header: {
+            Text("Update")
+        } footer: {
+            TimelineView(.periodic(from: .now, by: 60)) { context in
+                let last = UpdateSchedule.lastCheckedText(update.lastChecked)
+                if let next = UpdateSchedule.nextCheckText(
+                    update.nextScheduledCheck,
+                    now: context.date,
+                    state: update.state,
+                    frequency: updateFrequency
+                ) {
+                    Text("\(last)  ·  \(next)")
+                } else {
+                    Text(last)
+                }
             }
         }
     }
