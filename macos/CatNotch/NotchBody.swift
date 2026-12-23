@@ -86,6 +86,11 @@ final class NotchModel {
     var externalBarLayout: ExternalBarLayout = .balancedGlance
     var externalBarWidth: CGFloat = NotchSize.defaultExternalWidth
     var menuBarHeight: CGFloat = 25
+    /// Which Files-page section has intentional keyboard focus (set by click/interaction, never by hover).
+    enum FilesSection: Equatable { case shelf, screenshots }
+    var activeFilesSection: FilesSection?
+    /// Approximate grid column count for arrow-key navigation when expanded.
+    var filesGridColumns: Int = 7
     /// Called when the open size changes, so the panel can follow it.
     var resized: (() -> Void)?
     /// Called when the lock is pressed, so the panel can look again.
@@ -1438,14 +1443,16 @@ struct NotchView: View {
                                     displayID: model.displayID,
                                     open: Bindable(model).claudeOpen,
                                     shut: Bindable(model).claudeShut
-                                ).id(request.id)
+                                )
+                                .id(request.id)
                             }
                             if let finished {
                                 ClaudeFinishedBanner(
                                     banner: finished,
                                     claude: claude,
                                     displayID: model.displayID
-                                ).id(finished.id)
+                                )
+                                .id(finished.id)
                             }
                             if !stripOnly {
                                 let pageSize = pageContent()
@@ -1605,7 +1612,6 @@ struct NotchView: View {
             .frame(width: size.width, height: closed.height)
         }
     }
-
     @ViewBuilder private var pageView: some View {
         switch model.page {
         case .desk:
@@ -1631,11 +1637,12 @@ struct NotchView: View {
         case .reminders:
             RemindersPage(agenda: agenda)
         default:
-            FilesPage(shelf: shelf, screenshots: screenshots, targeted: dropTargeted || model.fileDrag)
+            FilesPage(model: model, shelf: shelf, screenshots: screenshots, targeted: dropTargeted || model.fileDrag)
         }
     }
 
     private func drop(_ providers: [NSItemProvider]) -> Bool {
+        guard FileDrag.shared.activeShelfSourceId == nil else { return false }
         guard providers.contains(where: { $0.hasItemConformingToTypeIdentifier("public.file-url") }) else { return false }
         for provider in providers {
             _ = provider.loadObject(ofClass: URL.self) { [shelf, model] url, _ in

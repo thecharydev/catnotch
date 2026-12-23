@@ -320,6 +320,7 @@ struct BalancedGlanceBar: View {
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(.white.opacity(0.9))
                     .lineLimit(1)
+                    .truncationMode(.tail)
             }
             .accessibilityElement(children: .combine)
 
@@ -332,6 +333,7 @@ struct BalancedGlanceBar: View {
                     .font(.system(size: 11, weight: .medium))
                     .foregroundStyle(.white.opacity(0.75))
                     .lineLimit(1)
+                    .truncationMode(.tail)
             }
             .accessibilityElement(children: .combine)
 

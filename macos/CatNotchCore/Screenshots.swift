@@ -39,24 +39,66 @@ public enum Screenshots {
         return types.contains { image.contains($0) } && !types.contains { other.contains($0) }
     }
 
-    /// The `limit` newest PNG and JPEG files in `folder` that `isCapture` accepts, newest first (every one by default).
+    public static let imageExtensions: Set<String> = ["png", "jpg", "jpeg"]
+    public static let videoExtensions: Set<String> = ["mov", "mp4"]
+    public static let captureExtensions: Set<String> = imageExtensions.union(videoExtensions)
+
+    public static func isVideo(_ url: URL) -> Bool {
+        videoExtensions.contains(url.pathExtension.lowercased())
+    }
+
+    public static func isImage(_ url: URL) -> Bool {
+        imageExtensions.contains(url.pathExtension.lowercased())
+    }
+
+    /// The `limit` newest screenshot and screen-recording files in `folder` that `isCapture` accepts, newest first (every one by default).
     public static func newest(in folder: URL, limit: Int = .max, isCapture: (URL) -> Bool) -> [URL] {
         let keys: [URLResourceKey] = [.creationDateKey]
         let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: keys, options: .skipsHiddenFiles)) ?? []
-        let images = files.filter { ["png", "jpg", "jpeg"].contains($0.pathExtension.lowercased()) }
+        let captures = files.filter { captureExtensions.contains($0.pathExtension.lowercased()) }
             .map { ($0, (try? $0.resourceValues(forKeys: Set(keys)).creationDate) ?? .distantPast) }
             .sorted { $0.1 > $1.1 }
         var found: [URL] = []
-        for (url, _) in images where found.count < limit && isCapture(url) { found.append(url) }
+        for (url, _) in captures where found.count < limit && isCapture(url) { found.append(url) }
         return found
     }
 
-    /// The `count` newest images in `folder`, newest first. The older ones are deleted: Clipboard captures are
-    /// CatNotch's own copies, and with every screenshot on the card none would ever fall off by itself.
-    public static func keepNewest(in folder: URL, count: Int) -> [URL] {
+    /// The `count` newest images in `folder`, newest first, preserving any `pinned` paths. Older unpinned copies are deleted:
+    /// Clipboard captures are CatNotch's own copies, and with every screenshot on the card none would ever fall off by itself.
+    public static func keepNewest(in folder: URL, count: Int, pinned: Set<String> = []) -> [URL] {
         let all = newest(in: folder) { _ in true }
-        for old in all.dropFirst(count) { try? FileManager.default.removeItem(at: old) }
-        return Array(all.prefix(count))
+        var kept: [URL] = []
+        var unpinnedCount = 0
+        for url in all {
+            if pinned.contains(url.standardizedFileURL.path) {
+                kept.append(url)
+            } else if unpinnedCount < count {
+                kept.append(url)
+                unpinnedCount += 1
+            } else {
+                try? FileManager.default.removeItem(at: url)
+            }
+        }
+        return kept
+    }
+
+    /// Applies a configurable history limit while ensuring pinned items always survive.
+    /// `limit <= 0` means unlimited.
+    public static func applyHistoryLimit(_ items: [URL], limit: Int, pinned: Set<String>) -> [URL] {
+        guard limit > 0 else { return items }
+        var result: [URL] = []
+        var unpinnedIncluded = 0
+        let pinnedCount = items.filter { pinned.contains($0.standardizedFileURL.path) }.count
+        let allowedUnpinned = max(0, limit - pinnedCount)
+        for url in items {
+            if pinned.contains(url.standardizedFileURL.path) {
+                result.append(url)
+            } else if unpinnedIncluded < allowedUnpinned {
+                result.append(url)
+                unpinnedIncluded += 1
+            }
+        }
+        return result
     }
 
     /// The tiles a selection box touches, from each tile's frame in the box's coordinates.

@@ -1,35 +1,75 @@
 import AppKit
 import QuickLookThumbnailing
 import SwiftUI
+import UniformTypeIdentifiers
 import CatNotchCore
 
-/// A picture of the file itself where macOS has one (image, video frame, PDF page), else its icon.
+/// A picture of the file itself where macOS has one (image, video frame, PDF page), else its native icon.
 private struct FileThumb: View {
     let url: URL?
     let side: CGFloat
+    var pinned: Bool = false
     @State private var image: NSImage?
 
     var body: some View {
-        Group {
-            if let image { Image(nsImage: image).resizable().scaledToFill() }
-            else if let url { Image(nsImage: NSWorkspace.shared.icon(forFile: url.path)).resizable().scaledToFit() }
-            else { Image(systemName: "questionmark.square.dashed").resizable().scaledToFit().foregroundStyle(.white.opacity(0.5)) }
+        ZStack {
+            Group {
+                if let image {
+                    Image(nsImage: image)
+                        .resizable()
+                        .scaledToFill()
+                } else if let url {
+                    Image(nsImage: NSWorkspace.shared.icon(forFile: url.path))
+                        .resizable()
+                        .scaledToFit()
+                        .padding(4)
+                } else {
+                    Image(systemName: "questionmark.square.dashed")
+                        .resizable()
+                        .scaledToFit()
+                        .padding(10)
+                        .foregroundStyle(.white.opacity(0.5))
+                }
+            }
+            .frame(width: side, height: side)
+            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+
+            if let url, Screenshots.isVideo(url) {
+                Image(systemName: "play.fill")
+                    .font(.system(size: 8, weight: .bold))
+                    .foregroundStyle(.white)
+                    .padding(4)
+                    .background(Circle().fill(.black.opacity(0.58)))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+                    .padding(3)
+            }
+
+            if pinned {
+                Image(systemName: "pin.fill")
+                    .font(.system(size: 8, weight: .bold))
+                    .foregroundStyle(.white)
+                    .padding(3)
+                    .background(Circle().fill(.black.opacity(0.58)))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                    .padding(3)
+            }
         }
         .frame(width: side, height: side)
-        .clipShape(RoundedRectangle(cornerRadius: 8))
         .task(id: url) {
             guard let url else { image = nil; return }
-            let request = QLThumbnailGenerator.Request(fileAt: url, size: CGSize(width: side, height: side), scale: 2, representationTypes: .thumbnail)
-            // The completion form: the async one returns a non-Sendable QLThumbnailRepresentation, which Xcode 16.4 rejects.
-            image = await withCheckedContinuation { (done: CheckedContinuation<NSImage?, Never>) in
-                QLThumbnailGenerator.shared.generateBestRepresentation(for: request) { rep, _ in done.resume(returning: rep?.nsImage) }
+            if let cached = FileThumbnailCache.shared.cachedThumbnail(for: url, side: side) {
+                image = cached
+                return
             }
+            image = await FileThumbnailCache.shared.thumbnail(for: url, side: side)
+        }
+        .onDisappear {
+            if let url { FileThumbnailCache.shared.cancel(for: url, side: side) }
         }
     }
 }
 
 /// A mouse wheel only turns vertically, so a sideways row never moved for it (a trackpad sends sideways scrolls itself).
-/// Placed inside a horizontal scroll view's content, it turns the wheel over that view into a sideways scroll.
 private struct WheelScrollsSideways: NSViewRepresentable {
     func makeNSView(context: Context) -> Anchor { Anchor() }
     func updateNSView(_ view: Anchor, context: Context) {}
@@ -58,7 +98,7 @@ private struct WheelScrollsSideways: NSViewRepresentable {
                   scroll.bounds.contains(scroll.convert(point, from: nil)) else { return false }
             let clip = scroll.contentView
             let room = document.frame.width - clip.bounds.width
-            guard room > 0 else { return false } // all in view: nothing to move
+            guard room > 0 else { return false }
             var origin = clip.bounds.origin
             origin.x = min(max(origin.x - delta * 12, 0), room)
             clip.setBoundsOrigin(origin)
@@ -68,20 +108,66 @@ private struct WheelScrollsSideways: NSViewRepresentable {
     }
 }
 
-/// A file you can open (click), drag into another app, and act on from its menu. A missing file shows dimmed and does nothing.
-/// With `onRemove`, a cross on its corner appears on hover (the Electron shelf's chip) and grows when pointed at, like the tile.
+/// Auto-scrolls the enclosing `NSScrollView` when a pointer or selection box nears its edges.
+private struct EdgeAutoScroller: NSViewRepresentable {
+    let activePoint: CGPoint?
+    let horizontal: Bool
+
+    func makeNSView(context: Context) -> ScrollerView { ScrollerView() }
+    func updateNSView(_ view: ScrollerView, context: Context) {
+        view.step(pointInDocument: activePoint, horizontal: horizontal)
+    }
+
+    final class ScrollerView: NSView {
+        func step(pointInDocument: CGPoint?, horizontal: Bool) {
+            guard let pointInDocument, let scroll = enclosingScrollView, let document = scroll.documentView else { return }
+            let clip = scroll.contentView
+            let visible = clip.bounds
+            var origin = visible.origin
+            let edge: CGFloat = 26
+            let speed: CGFloat = 10
+
+            if horizontal {
+                let maxX = max(0, document.frame.width - visible.width)
+                if pointInDocument.x < visible.minX + edge {
+                    origin.x = max(0, origin.x - speed)
+                } else if pointInDocument.x > visible.maxX - edge {
+                    origin.x = min(maxX, origin.x + speed)
+                }
+            } else {
+                let maxY = max(0, document.frame.height - visible.height)
+                if pointInDocument.y < visible.minY + edge {
+                    origin.y = max(0, origin.y - speed)
+                } else if pointInDocument.y > visible.maxY - edge {
+                    origin.y = min(maxY, origin.y + speed)
+                }
+            }
+
+            if origin != visible.origin {
+                clip.setBoundsOrigin(origin)
+                scroll.reflectScrolledClipView(clip)
+            }
+        }
+    }
+}
+
+/// Shared tile with Finder-like selection, keyboard-focus ring, hover feedback, native full-name tooltip, and AppKit drag bridge.
 private struct FileTile<Menu: View>: View {
     @Environment(\.companionAccent) private var accent
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let url: URL?
     let name: String
-    var onRemove: (() -> Void)?
+    var pinned: Bool = false
     var selected = false
-    /// Command-click: toggles the tile in a selection instead of opening it.
-    var onCommandClick: (() -> Void)?
-    /// Starts an AppKit drag (several files, Command to remove); nil keeps the plain SwiftUI one file drag.
+    var selectionFocused = true
+    var focused = false
+    var onRemove: (() -> Void)?
+    var onSelect: (_ command: Bool, _ shift: Bool) -> Void
+    var onDoubleClick: () -> Void
+    var onRightClick: () -> Void
     var dragOut: (() -> Void)?
     @ViewBuilder let menu: Menu
+
     @State private var overTile = false
     @State private var overCross = false
     @State private var pressed = false
@@ -89,195 +175,105 @@ private struct FileTile<Menu: View>: View {
     private var hovering: Bool { overTile || overCross }
 
     var body: some View {
+        let borderColor: Color = {
+            if selected { return selectionFocused ? accent : .white.opacity(0.32) }
+            if focused { return .white.opacity(0.65) }
+            return .white.opacity(0.14)
+        }()
+        let borderWidth: CGFloat = selected ? (selectionFocused ? 2 : 1.5) : (focused ? 1.5 : 1)
+        let selectionFill: Color = {
+            if selected { return selectionFocused ? accent.opacity(0.16) : .white.opacity(0.07) }
+            return .white.opacity(hovering && url != nil ? 0.08 : 0)
+        }()
+
         let tile = VStack(spacing: 5) {
-            FileThumb(url: url, side: 52)
-                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(selected ? accent : .white.opacity(0.14), lineWidth: selected ? 2 : 1))
-            Text(name).font(.system(size: 10, weight: .medium)).foregroundStyle(.white.opacity(0.7))
-                .lineLimit(1).truncationMode(.middle).frame(width: 70)
+            FileThumb(url: url, side: 52, pinned: pinned)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .strokeBorder(borderColor, lineWidth: borderWidth)
+                )
+                .overlay {
+                    if focused && !selected {
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .stroke(accent.opacity(0.75), lineWidth: 1.5)
+                            .padding(-2)
+                    }
+                }
+            Text(name)
+                .font(.system(size: 10, weight: selected && selectionFocused ? .semibold : .medium))
+                .foregroundStyle(.white.opacity(selected ? (selectionFocused ? 0.95 : 0.72) : 0.72))
+                .lineLimit(1)
+                .truncationMode(.middle)
+                .frame(width: 70)
         }
         .frame(width: 74)
-        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(.white.opacity(hovering && url != nil ? 0.08 : 0)).padding(.horizontal, -2).padding(.vertical, -4))
-        .scaleEffect(reduceMotion ? 1 : (pressed ? 0.95 : (hovering && url != nil ? 1.05 : 1)))
-        .opacity(url == nil ? 0.4 : (pressed ? 0.80 : 1))
-        .animation(reduceMotion ? NotchMotion.micro(reduceMotion: true) : .spring(duration: 0.25), value: hovering)
+        .background(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(selectionFill)
+                .padding(.horizontal, -2)
+                .padding(.vertical, -4)
+        )
+        .scaleEffect(reduceMotion ? 1 : (pressed ? 0.95 : (hovering && url != nil ? 1.04 : 1)))
+        .opacity(url == nil ? 0.45 : (pressed ? 0.82 : 1))
+        .animation(reduceMotion ? NotchMotion.micro(reduceMotion: true) : .spring(duration: 0.22), value: hovering)
+        .animation(NotchMotion.micro(reduceMotion: reduceMotion), value: selected)
         .animation(NotchMotion.press, value: pressed)
         .contentShape(Rectangle())
         .onHover { overTile = $0 }
         .onDisappear { pressed = false; overTile = false; overCross = false }
-        .help(url == nil ? "\(name) can't be found" : "\(name)\nClick to open, drag out to use it elsewhere"
-              + (dragOut == nil ? "" : "\n⌘-click to select, ⌘-drag to take it off the Notch"))
+        .help(url == nil ? "\(name) (missing)" : name)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(url == nil ? "\(name), missing" : name)
+        .accessibilityAddTraits(selected ? [.isSelected] : [])
         .contextMenu { menu }
-        if let url {
-            if let dragOut {
-                tile
-                    .overlay {
-                        FileDragMouseView(
-                            onHover: { overTile = $0 },
-                            onPress: { pressed = $0 },
-                            onTap: { cmd in
-                                if let onCommandClick, cmd { onCommandClick() } else { NSWorkspace.shared.open(url) }
-                            },
-                            onDrag: { event in
-                                pressed = false
-                                FileDrag.shared.withEvent(event) { dragOut() }
-                            }
-                        )
-                    }
-                    .overlay(alignment: .topTrailing) {
-                        if let onRemove, hovering {
-                            Button(action: onRemove) {
-                                Image(systemName: "xmark").font(.system(size: 8, weight: .bold)).foregroundStyle(.white.opacity(overCross ? 1 : 0.85))
-                                    .frame(width: 17, height: 17).background(Circle().fill(Color(white: overCross ? 0.28 : 0.17)))
-                                    .overlay(Circle().strokeBorder(.white.opacity(0.14)))
-                                    .scaleEffect(!reduceMotion && overCross ? 1.15 : 1)
-                            }
-                            .buttonStyle(.tactile(.icon, destructive: true)).onHover { overCross = $0 }
-                            .animation(NotchMotion.micro(reduceMotion: reduceMotion), value: overCross).padding(.trailing, 5).offset(y: -6).accessibilityLabel("Remove \(name)")
-                            .transition(reduceMotion ? .opacity : .scale(scale: 0.5).combined(with: .opacity))
-                        }
-                    }
-                    .pointerCursor()
-            } else {
-                tile
-                    .onTapGesture {
-                        if let onCommandClick, NSEvent.modifierFlags.contains(.command) { onCommandClick() } else { NSWorkspace.shared.open(url) }
-                    }
-                    .pointerCursor()
-                    .onDrag { NSItemProvider(contentsOf: url) ?? NSItemProvider() } // the real file, so any app can take it
-            }
-        } else if let onCommandClick {
-            tile.onTapGesture {
-                if NSEvent.modifierFlags.contains(.command) { onCommandClick() }
-            }
-        } else {
-            tile
-        }
-    }
-}
 
-/// The shelf, after the Electron one: a dashed well you drop onto, or with Show All the whole page as a grid.
-/// Select with Command-click, Select All or a box dragged from empty space; selected ones drag out together,
-/// and Command-drag or Remove takes them (or all) off the shelf without touching files on disk.
-private struct ShelfWell: View {
-    @Environment(\.companionAccent) private var accent
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    let shelf: ShelfModel
-    let lit: Bool
-    @State private var selection: Set<String> = []
-    @State private var frames: [String: CGRect] = [:]
-    @State private var box: CGRect?
-
-    private var expanded: Bool { shelf.showAll }
-
-    private func remove(_ entries: [ShelfEntry]) {
-        withAnimation(NotchMotion.springList(reduceMotion: reduceMotion)) { shelf.remove(entries) }
-        selection.subtract(entries.map(\.id))
-    }
-
-    /// A selected tile takes the whole selection along; any other goes alone. Missing entries are skipped.
-    private func drag(from entry: ShelfEntry) {
-        let picked = selection.contains(entry.id) ? shelf.entries.filter { selection.contains($0.id) } : [entry]
-        let urls = picked.compactMap(\.url)
-        guard !urls.isEmpty else { return }
-        FileDrag.shared.start(urls) { remove(picked.filter { $0.url != nil }) }
-    }
-
-    private func tile(_ entry: ShelfEntry) -> some View {
-        FileTile(url: entry.url, name: entry.name, onRemove: { remove([entry]) },
-                 selected: selection.contains(entry.id),
-                 onCommandClick: { selection.formSymmetricDifference([entry.id]) },
-                 dragOut: { drag(from: entry) }) {
-            if let url = entry.url { Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([url]) } }
-            Button("Remove from Shelf") { remove([entry]) }
-        }
-        .id(entry.id)
-        .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("shelf")) } action: { frames[entry.id] = $0 }
-        .transition(reduceMotion ? .opacity : .scale(scale: 0.6).combined(with: .opacity))
-    }
-
-    var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
-        let entries = shelf.entries
-        let ids = entries.map(\.id)
-        VStack(alignment: .leading, spacing: 6) {
-            if expanded || !entries.isEmpty {
-                FilesCardHeader(
-                    showActions: !entries.isEmpty,
-                    showExpand: expanded || !entries.isEmpty,
-                    selectionCount: selection.count,
-                    expanded: expanded,
-                    onSelectAll: { selection = Set(ids) },
-                    onRemove: { remove(selection.isEmpty ? entries : entries.filter { selection.contains($0.id) }) },
-                    onToggleExpand: {
-                        withAnimation(NotchMotion.page(reduceMotion: reduceMotion)) { shelf.showAll.toggle() }
-                    }
+        tile
+            .overlay {
+                FileDragMouseView(
+                    onHover: { overTile = $0 },
+                    onPress: { pressed = $0 },
+                    onSelect: onSelect,
+                    onDoubleClick: onDoubleClick,
+                    onRightClick: onRightClick,
+                    onDrag: url != nil && dragOut != nil ? { event in
+                        pressed = false
+                        FileDrag.shared.withEvent(event) { dragOut?() }
+                    } : nil
                 )
             }
-            if entries.isEmpty {
-                VStack(spacing: 5) {
-                    Image(systemName: lit ? "arrow.down.circle.fill" : "arrow.down.to.line").font(.system(size: 18, weight: .medium))
-                        .foregroundStyle(lit ? accent : .white.opacity(0.35)).symbolEffect(.bounce, value: reduceMotion ? false : lit)
-                    Text(lit ? "Drop to keep it here" : "Drop files here").font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(.white.opacity(lit ? 1 : 0.4))
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .transition(.opacity)
-            } else if expanded {
-                ScrollView(.vertical) {
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 74, maximum: 74), spacing: 4)], alignment: .leading, spacing: 4) {
-                        ForEach(entries) { tile($0) }
+            .overlay(alignment: .topTrailing) {
+                if let onRemove, hovering {
+                    Button(action: onRemove) {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 8, weight: .bold))
+                            .foregroundStyle(.white.opacity(overCross ? 1 : 0.85))
+                            .frame(width: 17, height: 17)
+                            .background(Circle().fill(Color(white: overCross ? 0.28 : 0.17)))
+                            .overlay(Circle().strokeBorder(.white.opacity(0.14)))
+                            .scaleEffect(!reduceMotion && overCross ? 1.15 : 1)
                     }
-                    .padding(.horizontal, 6).padding(.vertical, 10) // room for the cross, which sits past the thumbnail's corner
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .selectableTiles(space: "shelf", items: ids, frames: frames, selection: $selection, box: $box, accent: accent)
+                    .buttonStyle(.tactile(.icon, destructive: true))
+                    .onHover { overCross = $0 }
+                    .animation(NotchMotion.micro(reduceMotion: reduceMotion), value: overCross)
+                    .padding(.trailing, 5)
+                    .offset(y: -6)
+                    .accessibilityLabel("Remove \(name)")
+                    .transition(reduceMotion ? .opacity : .scale(scale: 0.5).combined(with: .opacity))
                 }
-                .scrollIndicators(.never)
-                .transition(.opacity)
-            } else {
-                ScrollViewReader { proxy in
-                    ScrollView(.horizontal) {
-                        LazyHStack(spacing: 4) {
-                            ForEach(entries) { tile($0) }
-                        }
-                        .padding(.horizontal, 6).padding(.vertical, 10) // room for the cross, which sits past the thumbnail's corner
-                        .frame(minWidth: 360, alignment: .leading) // empty space past the last tile starts a box too
-                        .background(WheelScrollsSideways())
-                        .selectableTiles(space: "shelf", items: ids, frames: frames, selection: $selection, box: $box, accent: accent)
-                    }
-                    .scrollIndicators(.never)
-                    .onChange(of: entries.last?.id) { _, last in
-                        if let last { withAnimation(NotchMotion.list(reduceMotion: reduceMotion)) { proxy.scrollTo(last, anchor: .trailing) } }
-                    }
-                }
-                .mask(HStack(spacing: 0) { // fades at the edges once there is more than fits
-                    LinearGradient(colors: [.clear, .black], startPoint: .leading, endPoint: .trailing).frame(width: 10)
-                    Color.black
-                    LinearGradient(colors: [.black, .clear], startPoint: .leading, endPoint: .trailing).frame(width: 10)
-                })
-                .transition(.opacity)
             }
-        }
-        .padding(10)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(shape.fill(accent.opacity(lit ? 0.14 : 0)))
-        // Grey dashes at rest, the accent while a file is on its way in.
-        .overlay(shape.strokeBorder(lit ? accent.opacity(0.85) : .white.opacity(0.18), style: StrokeStyle(lineWidth: 1.5, dash: [5, 4])))
-        .animation(NotchMotion.springList(reduceMotion: reduceMotion), value: ids)
-        .animation(NotchMotion.swap(reduceMotion: reduceMotion), value: expanded)
-        .animation(NotchMotion.micro(reduceMotion: reduceMotion), value: lit)
-        .onChange(of: ids) { _, now in selection.formIntersection(now) }
-        .onDisappear { selection = [] }
+            .pointerCursor()
     }
 }
 
-/// Drags files out through AppKit: SwiftUI's drag carries one file and never says how the drop went.
-/// Several files go at once; with Command held they leave the Notch after an accepted drop. The drag only ever offers a copy, so the user's files are never moved.
-@MainActor final class FileDrag: NSObject, NSDraggingSource {
+/// Drags files out through AppKit with crisp Retina thumbnails (or native icons) and multi-item count badges.
+/// Also tracks active shelf reorder source ID and keeps the Notch expanded during the entire drag session.
+@MainActor
+final class FileDrag: NSObject, NSDraggingSource {
     static let shared = FileDrag()
     private var onCommandDrop: (() -> Void)?
     private(set) var isDragging = false
+    private(set) var activeShelfSourceId: String?
     private(set) var sourceDisplayID: UInt32?
-    /// Command was down at the last look during the drag: letting go of it just before the drop still counts.
     private var command = false
     private var lastMouseEvent: NSEvent?
 
@@ -289,63 +285,87 @@ private struct ShelfWell: View {
         }
     }
 
-    /// Runs `body` with an explicit AppKit mouse event so `beginDraggingSession` never depends on `NSApp.currentEvent`.
     func withEvent(_ event: NSEvent, _ body: () -> Void) {
         lastMouseEvent = event
         body()
     }
 
-    /// Ensures the local mouse-event monitor is active before the user starts dragging a tile.
     func warmUp() {}
 
-    /// From a SwiftUI drag gesture or AppKit `mouseDragged`: uses the live mouse event AppKit needs to start from.
-    func start(_ urls: [URL], onCommandDrop: @escaping () -> Void) {
+    func start(_ urls: [URL], shelfSourceId: String? = nil, onCommandDrop: @escaping () -> Void) {
         let current = NSApp.currentEvent
         let isMouse: (NSEvent?) -> Bool = {
             guard let t = $0?.type else { return false }
             return t == .leftMouseDown || t == .leftMouseDragged
         }
         guard !isDragging,
+              !urls.isEmpty,
               let event = isMouse(lastMouseEvent) ? lastMouseEvent : (isMouse(current) ? current : nil),
               let view = event.window?.contentView else { return }
+
         isDragging = true
+        activeShelfSourceId = shelfSourceId
         sourceDisplayID = view.window?.screen?.displayID
         command = event.modifierFlags.contains(.command)
         self.onCommandDrop = onCommandDrop
+
         let point = view.convert(event.locationInWindow, from: nil)
-        let items = urls.enumerated().map { index, url in
-            let item = NSDraggingItem(pasteboardWriter: url as NSURL) // the real file, so any app can take it
-            let offset = CGFloat(min(index, 4)) * 4 // a small fanned stack
-            item.setDraggingFrame(NSRect(x: point.x - 24 + offset, y: point.y - 24 - offset, width: 48, height: 48),
-                                  contents: NSWorkspace.shared.icon(forFile: url.path))
+        let total = urls.count
+        let visibleStackLimit = 4
+
+        let items: [NSDraggingItem] = urls.enumerated().map { index, url in
+            let item = NSDraggingItem(pasteboardWriter: url as NSURL)
+            let stackIndex = min(index, visibleStackLimit - 1)
+            let offset = CGFloat(stackIndex) * 4
+
+            if index < visibleStackLimit {
+                let badge = (index == 0 && total > 1) ? total : nil
+                let preview = FileThumbnailCache.shared.immediateDragPreview(for: url, maxSide: 58, badgeCount: badge)
+                let frame = NSRect(
+                    x: point.x - preview.size.width / 2 + offset,
+                    y: point.y - preview.size.height / 2 - offset,
+                    width: preview.size.width,
+                    height: preview.size.height
+                )
+                item.setDraggingFrame(frame, contents: preview.image)
+            } else {
+                let frame = NSRect(x: point.x - 28 + offset, y: point.y - 28 - offset, width: 56, height: 56)
+                item.setDraggingFrame(frame, contents: nil)
+            }
             return item
         }
-        view.beginDraggingSession(with: items, event: event, source: self)
+
+        let session = view.beginDraggingSession(with: items, event: event, source: self)
+        session.draggingFormation = total > 1 ? .stack : .none
     }
 
-    /// Command is a move key to AppKit, which makes copy-only apps (ChatGPT) refuse the drop: the mask is used as is.
     nonisolated func ignoreModifierKeys(for session: NSDraggingSession) -> Bool { true }
 
     func draggingSession(_ session: NSDraggingSession, sourceOperationMaskFor context: NSDraggingContext) -> NSDragOperation {
         command = command || NSEvent.modifierFlags.contains(.command)
-        return .copy // copy only: Cmd as a move modifier makes apps that only take copies (ChatGPT) reject the drop
+        return .copy
     }
 
     func draggingSession(_ session: NSDraggingSession, endedAt screenPoint: NSPoint, operation: NSDragOperation) {
         isDragging = false
+        activeShelfSourceId = nil
         sourceDisplayID = nil
-        if !operation.isEmpty && command { onCommandDrop?() }
+        if !operation.isEmpty && command {
+            onCommandDrop?()
+        }
         onCommandDrop = nil
     }
 }
 
-/// AppKit mouse-event overlay for `FileTile` so dragging a file out starts `NSDraggingSession` directly from
-/// `mouseDragged(with:)` without competing against SwiftUI's `ScrollView` or selection-box `DragGesture`.
+/// AppKit mouse-event overlay for `FileTile` supporting single-click select, double-click open,
+/// right-click selection preservation, and AppKit `NSDraggingSession` drag-out.
 private struct FileDragMouseView: NSViewRepresentable {
     let onHover: (Bool) -> Void
     let onPress: (Bool) -> Void
-    let onTap: (Bool) -> Void
-    let onDrag: (NSEvent) -> Void
+    let onSelect: (_ command: Bool, _ shift: Bool) -> Void
+    let onDoubleClick: () -> Void
+    let onRightClick: () -> Void
+    let onDrag: ((NSEvent) -> Void)?
 
     func makeNSView(context: Context) -> MouseView {
         let view = MouseView()
@@ -356,17 +376,22 @@ private struct FileDragMouseView: NSViewRepresentable {
     func updateNSView(_ view: MouseView, context: Context) {
         view.onHover = onHover
         view.onPress = onPress
-        view.onTap = onTap
+        view.onSelect = onSelect
+        view.onDoubleClick = onDoubleClick
+        view.onRightClick = onRightClick
         view.onDrag = onDrag
     }
 
     final class MouseView: NSView {
         var onHover: (Bool) -> Void = { _ in }
         var onPress: (Bool) -> Void = { _ in }
-        var onTap: (Bool) -> Void = { _ in }
-        var onDrag: (NSEvent) -> Void = { _ in }
+        var onSelect: (_ command: Bool, _ shift: Bool) -> Void = { _, _ in }
+        var onDoubleClick: () -> Void = {}
+        var onRightClick: () -> Void = {}
+        var onDrag: ((NSEvent) -> Void)?
         private var trackingArea: NSTrackingArea?
         private var downPoint: NSPoint?
+        private var downModifiers: NSEvent.ModifierFlags = []
         private var dragged = false
 
         override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
@@ -394,13 +419,21 @@ private struct FileDragMouseView: NSViewRepresentable {
         }
 
         override func mouseDown(with event: NSEvent) {
+            window?.makeKey()
             downPoint = event.locationInWindow
+            downModifiers = event.modifierFlags
             dragged = false
             onPress(true)
         }
 
+        override func rightMouseDown(with event: NSEvent) {
+            window?.makeKey()
+            onRightClick()
+            super.rightMouseDown(with: event)
+        }
+
         override func mouseDragged(with event: NSEvent) {
-            guard let downPoint, !dragged else { return }
+            guard let downPoint, !dragged, let onDrag else { return }
             let dx = event.locationInWindow.x - downPoint.x
             let dy = event.locationInWindow.y - downPoint.y
             if hypot(dx, dy) >= 3 {
@@ -413,16 +446,22 @@ private struct FileDragMouseView: NSViewRepresentable {
         override func mouseUp(with event: NSEvent) {
             onPress(false)
             let wasDragged = dragged
+            let cmd = downModifiers.contains(.command) || event.modifierFlags.contains(.command)
+            let shift = downModifiers.contains(.shift) || event.modifierFlags.contains(.shift)
             downPoint = nil
+            downModifiers = []
             dragged = false
-            if !wasDragged, bounds.contains(convert(event.locationInWindow, from: nil)) {
-                onTap(event.modifierFlags.contains(.command))
+            guard !wasDragged, bounds.contains(convert(event.locationInWindow, from: nil)) else { return }
+            if event.clickCount >= 2 && !cmd && !shift {
+                onDoubleClick()
+            } else {
+                onSelect(cmd, shift)
             }
         }
     }
 }
 
-/// A round icon button for the Screenshots card's header: the shelf's clear-all look, smaller.
+/// A round icon button for the card headers.
 private struct CardIcon: View {
     let symbol: String
     let help: String
@@ -431,20 +470,29 @@ private struct CardIcon: View {
 
     var body: some View {
         Button(action: action) {
-            Image(systemName: symbol).font(.system(size: 10, weight: .semibold)).foregroundStyle(.white.opacity(0.65))
-                .frame(width: 22, height: 22).background(Circle().fill(.white.opacity(0.08)))
+            Image(systemName: symbol)
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundStyle(.white.opacity(0.65))
+                .frame(width: 22, height: 22)
+                .background(Circle().fill(.white.opacity(0.08)))
         }
-        .buttonStyle(.tactile(.icon, destructive: destructive)).help(help).accessibilityLabel(help)
+        .buttonStyle(.tactile(.icon, destructive: destructive))
+        .help(help)
+        .accessibilityLabel(help)
     }
 }
 
-/// Shared top header for the Shelf and Screenshots card: title on the left, selection count and bulk/expand icons on the right.
+/// Shared top header for the Shelf and Screenshots card.
 private struct FilesCardHeader: View {
     var title: String? = nil
+    var statusMessage: String? = nil
     let showActions: Bool
     let showExpand: Bool
+    var showAdd: Bool = false
     let selectionCount: Int
+    var allSelected: Bool = false
     let expanded: Bool
+    var onAdd: (() -> Void)? = nil
     let onSelectAll: () -> Void
     let onRemove: () -> Void
     let onToggleExpand: () -> Void
@@ -452,17 +500,39 @@ private struct FilesCardHeader: View {
     var body: some View {
         HStack(spacing: 6) {
             if let title {
-                Text(title).font(.system(size: 10, weight: .semibold)).tracking(0.4).foregroundStyle(.white.opacity(0.5)).lineLimit(1)
+                Text(title)
+                    .font(.system(size: 10, weight: .semibold))
+                    .tracking(0.4)
+                    .foregroundStyle(.white.opacity(0.5))
+                    .lineLimit(1)
+            }
+            if let statusMessage {
+                Text(statusMessage)
+                    .font(.system(size: 9.5, weight: .semibold))
+                    .foregroundStyle(.white.opacity(0.85))
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2)
+                    .background(Capsule().fill(.white.opacity(0.14)))
+                    .transition(.opacity)
             }
             Spacer(minLength: 0)
+            if showActions && selectionCount > 0 {
+                Text(selectionCount > 1 ? "\(selectionCount) selected" : "1 selected")
+                    .font(.system(size: 10, weight: .semibold).monospacedDigit())
+                    .foregroundStyle(.white.opacity(0.55))
+            }
+            if showAdd, let onAdd {
+                CardIcon(symbol: "plus", help: "Add files to shelf…", action: onAdd)
+            }
             if showActions {
-                if selectionCount > 0 {
-                    Text("\(selectionCount)").font(.system(size: 10, weight: .semibold).monospacedDigit()).foregroundStyle(.white.opacity(0.45))
-                }
-                CardIcon(symbol: "checkmark.circle", help: "Select all", action: onSelectAll)
+                CardIcon(
+                    symbol: allSelected ? "checkmark.circle.fill" : "checkmark.circle",
+                    help: allSelected ? "Deselect all" : "Select all (⌘A)",
+                    action: onSelectAll
+                )
                 CardIcon(
                     symbol: "trash",
-                    help: selectionCount == 0 ? "Remove all from the Notch" : "Remove \(selectionCount) from the Notch",
+                    help: selectionCount == 0 ? "Clear unpinned items" : "Remove \(selectionCount) from Notch",
                     destructive: true,
                     action: onRemove
                 )
@@ -480,76 +550,585 @@ private struct FilesCardHeader: View {
 }
 
 private extension View {
-    /// The selection box over a row or grid of tiles: a drag from empty space draws it, a drag from a tile is the
-    /// tile's own (it drags the file out), a click on empty space clears the selection.
-    /// ponytail: the box selects what is in view, it does not scroll.
     func selectableTiles<ID: Hashable>(
         space: String,
         items: [ID],
         frames: [ID: CGRect],
         selection: Binding<Set<ID>>,
         box: Binding<CGRect?>,
-        accent: Color
+        dragPoint: Binding<CGPoint?>,
+        accent: Color,
+        onFocus: @escaping () -> Void,
+        onEmptyTap: @escaping () -> Void
     ) -> some View {
         contentShape(Rectangle())
             .coordinateSpace(name: space)
             .overlay(alignment: .topLeading) {
                 if let rect = box.wrappedValue {
-                    Rectangle().fill(accent.opacity(0.15)).overlay(Rectangle().strokeBorder(accent.opacity(0.7)))
-                        .frame(width: rect.width, height: rect.height).offset(x: rect.minX, y: rect.minY).allowsHitTesting(false)
+                    Rectangle()
+                        .fill(accent.opacity(0.15))
+                        .overlay(Rectangle().strokeBorder(accent.opacity(0.7)))
+                        .frame(width: rect.width, height: rect.height)
+                        .offset(x: rect.minX, y: rect.minY)
+                        .allowsHitTesting(false)
                         .transition(.opacity)
                 }
             }
-            .gesture(DragGesture(minimumDistance: 4, coordinateSpace: .named(space))
-                .onChanged { drag in
-                    let next = CGRect(x: min(drag.startLocation.x, drag.location.x), y: min(drag.startLocation.y, drag.location.y),
-                                      width: abs(drag.location.x - drag.startLocation.x), height: abs(drag.location.y - drag.startLocation.y))
-                    box.wrappedValue = next
-                    selection.wrappedValue = Screenshots.touched(by: next, frames: frames.filter { items.contains($0.key) })
-                }
-                .onEnded { _ in
-                    withAnimation(.easeOut(duration: 0.12)) { box.wrappedValue = nil }
-                })
-            .onTapGesture { selection.wrappedValue = [] }
+            .gesture(
+                DragGesture(minimumDistance: 4, coordinateSpace: .named(space))
+                    .onChanged { drag in
+                        if box.wrappedValue == nil { onFocus() }
+                        let next = CGRect(
+                            x: min(drag.startLocation.x, drag.location.x),
+                            y: min(drag.startLocation.y, drag.location.y),
+                            width: abs(drag.location.x - drag.startLocation.x),
+                            height: abs(drag.location.y - drag.startLocation.y)
+                        )
+                        box.wrappedValue = next
+                        dragPoint.wrappedValue = drag.location
+                        selection.wrappedValue = Screenshots.touched(by: next, frames: frames.filter { items.contains($0.key) })
+                    }
+                    .onEnded { _ in
+                        dragPoint.wrappedValue = nil
+                        withAnimation(.easeOut(duration: 0.12)) { box.wrappedValue = nil }
+                    }
+            )
+            .gesture(
+                SpatialTapGesture(coordinateSpace: .named(space))
+                    .onEnded { value in
+                        let hitTile = items.contains { frames[$0]?.contains(value.location) == true }
+                        if !hitTile {
+                            onEmptyTap()
+                        }
+                    }
+            )
     }
 }
 
-/// Every screenshot, on a quiet card beside the shelf, or with Show All the whole page as a grid. Select with
-/// Command-click, Select All or a box dragged from empty space; selected ones drag out together, and Remove takes
-/// them (or all) off the card, never off the disk.
+/// Shared native Finder-style context menu items for file URLs.
+@MainActor @ViewBuilder
+private func sharedFinderMenu(
+    urls: [URL],
+    isPinned: Bool,
+    onQuickLook: @escaping () -> Void,
+    onTogglePin: @escaping () -> Void,
+    onRemove: @escaping () -> Void,
+    onTrash: @escaping () -> Void
+) -> some View {
+    if !urls.isEmpty {
+        Button { FileActions.open(urls) } label: {
+            Label("Open", systemImage: "arrow.up.forward.app")
+        }
+
+        let apps = FileActions.openWithApps(for: urls)
+        if !apps.isEmpty {
+            Menu {
+                ForEach(apps, id: \.self) { appURL in
+                    let appName = appURL.deletingPathExtension().lastPathComponent
+                    Button(appName) { FileActions.open(urls, withApp: appURL) }
+                }
+            } label: {
+                Label("Open With", systemImage: "macwindow")
+            }
+        }
+
+        Button(action: onQuickLook) {
+            Label("Quick Look", systemImage: "eye")
+        }
+
+        Button { FileActions.revealInFinder(urls) } label: {
+            Label("Reveal in Finder", systemImage: "folder")
+        }
+
+        Divider()
+
+        Button { FileActions.copyFiles(urls) } label: {
+            Label("Copy", systemImage: "doc.on.doc")
+        }
+
+        Button { FileActions.copyFilePaths(urls) } label: {
+            Label(urls.count > 1 ? "Copy File Paths" : "Copy File Path", systemImage: "link")
+        }
+
+        Divider()
+
+        Button { FileActions.share(urls) } label: {
+            Label("Share…", systemImage: "square.and.arrow.up")
+        }
+
+        if FileActions.canAirDrop(urls) {
+            Button { FileActions.airDrop(urls) } label: {
+                Label("AirDrop", systemImage: "airplayaudio")
+            }
+        }
+
+        Divider()
+    }
+
+    Button(action: onTogglePin) {
+        Label(isPinned ? "Unpin" : "Pin", systemImage: isPinned ? "pin.slash" : "pin")
+    }
+
+    Button(action: onRemove) {
+        Label("Remove from Shelf", systemImage: "xmark.circle")
+    }
+
+    if !urls.isEmpty {
+        Button(role: .destructive, action: onTrash) {
+            Label("Move to Trash", systemImage: "trash")
+        }
+    }
+}
+
+/// The persistent file shelf well: supports drop-in, drag-out, manual reordering, pinning, and Finder actions.
+private struct ShelfWell: View {
+    @Environment(\.companionAccent) private var accent
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    let model: NotchModel
+    let shelf: ShelfModel
+    let lit: Bool
+    @State private var frames: [String: CGRect] = [:]
+    @State private var box: CGRect?
+    @State private var boxDragPoint: CGPoint?
+    @State private var reorderTargetId: String?
+
+    private var expanded: Bool { shelf.showAll }
+    private var isSectionFocused: Bool { model.activeFilesSection == .shelf }
+
+    private func focusShelf() {
+        model.activeFilesSection = .shelf
+        NSApp.keyWindow?.makeKey()
+    }
+
+    private func remove(_ entries: [ShelfEntry]) {
+        withAnimation(NotchMotion.springList(reduceMotion: reduceMotion)) {
+            shelf.remove(entries)
+        }
+    }
+
+    private func drag(from entry: ShelfEntry) {
+        let picked = shelf.selection.selected.contains(entry.id)
+            ? shelf.entries.filter { shelf.selection.selected.contains($0.id) }
+            : [entry]
+        let urls = picked.compactMap(\.url)
+        guard !urls.isEmpty else { return }
+        FileDrag.shared.start(urls, shelfSourceId: picked.count == 1 ? entry.id : nil) {
+            remove(picked.filter { $0.url != nil })
+        }
+    }
+
+    private func quickLook(startingAt entry: ShelfEntry) {
+        let selectedURLs = shelf.selectedURLs
+        let allURLs = shelf.entries.compactMap(\.url)
+        guard !allURLs.isEmpty else { return }
+        if selectedURLs.count > 1, shelf.selection.selected.contains(entry.id) {
+            QuickLookCoordinator.shared.toggle(urls: selectedURLs, initialIndex: 0, from: NSApp.keyWindow) {}
+        } else if let url = entry.url, let idx = allURLs.firstIndex(of: url) {
+            QuickLookCoordinator.shared.toggle(urls: allURLs, initialIndex: idx, from: NSApp.keyWindow) {}
+        }
+    }
+
+    private func tile(_ entry: ShelfEntry) -> some View {
+        let ids = shelf.entries.map(\.id)
+        let targetEntries: [ShelfEntry] = shelf.selection.selected.contains(entry.id)
+            ? shelf.selectedEntries
+            : [entry]
+        let targetURLs = targetEntries.compactMap(\.url)
+        let allPinned = targetEntries.allSatisfy(\.pinned)
+
+        return FileTile(
+            url: entry.url,
+            name: entry.name,
+            pinned: entry.pinned,
+            selected: shelf.selection.selected.contains(entry.id),
+            selectionFocused: isSectionFocused,
+            focused: isSectionFocused && shelf.selection.focused == entry.id,
+            onRemove: { remove([entry]) },
+            onSelect: { cmd, shift in
+                focusShelf()
+                shelf.selection.click(id: entry.id, command: cmd, shift: shift, orderedIDs: ids)
+            },
+            onDoubleClick: {
+                focusShelf()
+                if let url = entry.url { FileActions.open([url]) }
+            },
+            onRightClick: {
+                focusShelf()
+                shelf.selection.rightClick(id: entry.id)
+            },
+            dragOut: { drag(from: entry) }
+        ) {
+            if entry.url == nil {
+                Button { shelf.locateMissing(entry) } label: {
+                    Label("Locate File…", systemImage: "magnifyingglass")
+                }
+                Divider()
+            }
+            sharedFinderMenu(
+                urls: targetURLs,
+                isPinned: allPinned,
+                onQuickLook: { quickLook(startingAt: entry) },
+                onTogglePin: { shelf.setPinned(targetEntries, pinned: !allPinned) },
+                onRemove: { remove(targetEntries) },
+                onTrash: { shelf.trash(targetEntries) }
+            )
+        }
+        .overlay(alignment: .leading) {
+            if reorderTargetId == entry.id {
+                Capsule()
+                    .fill(accent)
+                    .frame(width: 2.5, height: 48)
+                    .offset(x: -3)
+                    .transition(.opacity)
+            }
+        }
+        .onDrop(of: [.fileURL], isTargeted: Binding(
+            get: { reorderTargetId == entry.id },
+            set: { targeted in
+                if targeted, FileDrag.shared.activeShelfSourceId != nil {
+                    reorderTargetId = entry.id
+                } else if !targeted && reorderTargetId == entry.id {
+                    reorderTargetId = nil
+                }
+            }
+        )) { providers in
+            if let sourceId = FileDrag.shared.activeShelfSourceId {
+                withAnimation(NotchMotion.springList(reduceMotion: reduceMotion)) {
+                    shelf.move(from: sourceId, to: entry.id)
+                }
+                reorderTargetId = nil
+                return true
+            }
+            return handleExternalDrop(providers)
+        }
+        .id(entry.id)
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("shelf")) } action: { frames[entry.id] = $0 }
+        .transition(reduceMotion ? .opacity : .scale(scale: 0.6).combined(with: .opacity))
+    }
+
+    private func handleExternalDrop(_ providers: [NSItemProvider]) -> Bool {
+        guard providers.contains(where: { $0.hasItemConformingToTypeIdentifier("public.file-url") }) else { return false }
+        for provider in providers {
+            _ = provider.loadObject(ofClass: URL.self) { [shelf] url, _ in
+                guard let url, url.isFileURL else { return }
+                Task { @MainActor in shelf.add([url]) }
+            }
+        }
+        return true
+    }
+
+    private var selectionBinding: Binding<Set<String>> {
+        Binding(
+            get: { shelf.selection.selected },
+            set: { shelf.selection.selected = $0 }
+        )
+    }
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
+        let entries = shelf.entries
+        let ids = entries.map(\.id)
+
+        let collapsedWidth = NotchLayout.filesContent.width - 216 - NotchLayout.gap
+        VStack(alignment: .leading, spacing: 6) {
+            if expanded || !entries.isEmpty {
+                FilesCardHeader(
+                    showActions: !entries.isEmpty,
+                    showExpand: expanded || !entries.isEmpty,
+                    showAdd: true,
+                    selectionCount: shelf.selection.selected.count,
+                    allSelected: shelf.selection.allSelected(ids),
+                    expanded: expanded,
+                    onAdd: { focusShelf(); shelf.pickFiles() },
+                    onSelectAll: { focusShelf(); shelf.selection.toggleSelectAll(ids) },
+                    onRemove: {
+                        focusShelf()
+                        if shelf.selection.selected.isEmpty {
+                            withAnimation(NotchMotion.springList(reduceMotion: reduceMotion)) { shelf.removeUnpinned() }
+                        } else {
+                            remove(shelf.selectedEntries)
+                        }
+                    },
+                    onToggleExpand: {
+                        withAnimation(NotchMotion.page(reduceMotion: reduceMotion)) { shelf.showAll.toggle() }
+                    }
+                )
+            }
+            if entries.isEmpty {
+                VStack(spacing: 5) {
+                    Image(systemName: lit ? "arrow.down.circle.fill" : "arrow.down.to.line")
+                        .font(.system(size: 18, weight: .medium))
+                        .foregroundStyle(lit ? accent : .white.opacity(0.35))
+                        .symbolEffect(.bounce, value: reduceMotion ? false : lit)
+                    Text(lit ? "Drop to keep it here" : "Drop files here")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(.white.opacity(lit ? 1 : 0.4))
+                    Button("Add Files…") {
+                        focusShelf()
+                        shelf.pickFiles()
+                    }
+                    .font(.system(size: 10.5, weight: .medium))
+                    .foregroundStyle(.white.opacity(0.6))
+                    .buttonStyle(.plain)
+                    .pointerCursor()
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .contentShape(Rectangle())
+                .onTapGesture { focusShelf() }
+                .transition(.opacity)
+            } else if expanded {
+                ScrollView(.vertical) {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 74, maximum: 74), spacing: 4)], alignment: .leading, spacing: 4) {
+                        ForEach(entries) { tile($0) }
+                    }
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 10)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(EdgeAutoScroller(activePoint: boxDragPoint, horizontal: false))
+                    .selectableTiles(
+                        space: "shelf",
+                        items: ids,
+                        frames: frames,
+                        selection: selectionBinding,
+                        box: $box,
+                        dragPoint: $boxDragPoint,
+                        accent: accent,
+                        onFocus: focusShelf,
+                        onEmptyTap: {
+                            focusShelf()
+                            shelf.selection.clear()
+                        }
+                    )
+                }
+                .scrollIndicators(.never)
+                .transition(.opacity)
+            } else {
+                ScrollViewReader { proxy in
+                    ScrollView(.horizontal) {
+                        LazyHStack(spacing: 4) {
+                            ForEach(entries) { tile($0) }
+                        }
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 10)
+                        .frame(minWidth: 360, alignment: .leading)
+                        .background(WheelScrollsSideways())
+                        .background(EdgeAutoScroller(activePoint: boxDragPoint, horizontal: true))
+                        .selectableTiles(
+                            space: "shelf",
+                            items: ids,
+                            frames: frames,
+                            selection: selectionBinding,
+                            box: $box,
+                            dragPoint: $boxDragPoint,
+                            accent: accent,
+                            onFocus: focusShelf,
+                            onEmptyTap: {
+                                focusShelf()
+                                shelf.selection.clear()
+                            }
+                        )
+                    }
+                    .scrollIndicators(.never)
+                    .onChange(of: entries.last?.id) { _, last in
+                        if let last { withAnimation(NotchMotion.list(reduceMotion: reduceMotion)) { proxy.scrollTo(last, anchor: .trailing) } }
+                    }
+                    .onChange(of: shelf.selection.focused) { _, focused in
+                        if let focused, isSectionFocused {
+                            withAnimation(NotchMotion.list(reduceMotion: reduceMotion)) { proxy.scrollTo(focused) }
+                        }
+                    }
+                }
+                .mask(HStack(spacing: 0) {
+                    LinearGradient(colors: [.clear, .black], startPoint: .leading, endPoint: .trailing).frame(width: 10)
+                    Color.black
+                    LinearGradient(colors: [.black, .clear], startPoint: .leading, endPoint: .trailing).frame(width: 10)
+                })
+                .transition(.opacity)
+            }
+        }
+        .padding(10)
+        .frame(width: expanded ? NotchLayout.filesContent.width : collapsedWidth, alignment: .topLeading)
+        .frame(maxHeight: .infinity)
+        .background(shape.fill(accent.opacity(lit ? 0.14 : 0)))
+        .overlay(shape.strokeBorder(lit ? accent.opacity(0.85) : (isSectionFocused ? accent.opacity(0.35) : .white.opacity(0.18)), style: StrokeStyle(lineWidth: 1.5, dash: [5, 4])))
+        .animation(NotchMotion.springList(reduceMotion: reduceMotion), value: ids)
+        .animation(NotchMotion.page(reduceMotion: reduceMotion), value: expanded)
+        .animation(NotchMotion.micro(reduceMotion: reduceMotion), value: lit)
+        .onDisappear {
+            if !QuickLookCoordinator.shared.isOpen {
+                shelf.selection.clear()
+            }
+        }
+    }
+}
+
+/// Recent screenshots & screen recordings card beside the shelf (or expanded to full grid).
 private struct ScreenshotsCard: View {
     @Environment(\.companionAccent) private var accent
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    let model: NotchModel
     let shelf: ShelfModel
     let screenshots: ScreenshotModel
-    @State private var selection: Set<URL> = []
     @State private var frames: [URL: CGRect] = [:]
     @State private var box: CGRect?
+    @State private var boxDragPoint: CGPoint?
 
     private var expanded: Bool { screenshots.showAll }
+    private var isSectionFocused: Bool { model.activeFilesSection == .screenshots }
 
-    private func remove(_ urls: [URL]) {
-        withAnimation(NotchMotion.springList(reduceMotion: reduceMotion)) { screenshots.remove(urls) }
-        selection.subtract(urls)
+    private func focusScreenshots() {
+        model.activeFilesSection = .screenshots
+        NSApp.keyWindow?.makeKey()
     }
 
-    /// A selected tile takes the whole selection along; any other goes alone.
+    private func remove(_ urls: [URL]) {
+        withAnimation(NotchMotion.springList(reduceMotion: reduceMotion)) {
+            screenshots.remove(urls)
+        }
+    }
+
     private func drag(from url: URL) {
-        let urls = selection.contains(url) ? screenshots.items.filter(selection.contains) : [url]
+        let urls = screenshots.selection.selected.contains(url)
+            ? screenshots.items.filter(screenshots.selection.selected.contains)
+            : [url]
         FileDrag.shared.start(urls) { remove(urls) }
     }
 
+    private func quickLook(startingAt url: URL) {
+        let selected = screenshots.selectedURLs
+        let items = screenshots.items
+        guard !items.isEmpty else { return }
+        if selected.count > 1, screenshots.selection.selected.contains(url) {
+            QuickLookCoordinator.shared.toggle(urls: selected, initialIndex: 0, from: NSApp.keyWindow) {}
+        } else if let idx = items.firstIndex(of: url) {
+            QuickLookCoordinator.shared.toggle(urls: items, initialIndex: idx, from: NSApp.keyWindow) {}
+        }
+    }
+
     private func tile(_ url: URL) -> some View {
-        FileTile(url: url, name: url.deletingPathExtension().lastPathComponent, onRemove: { remove([url]) },
-                 selected: selection.contains(url), onCommandClick: { selection.formSymmetricDifference([url]) },
-                 dragOut: { drag(from: url) }) {
-            Button("Keep on Shelf") { shelf.add([url]) }
-            Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
-            Button("Remove from List") { remove([url]) }
-            Button("Move to Trash", role: .destructive) { screenshots.trash(url) }
+        let items = screenshots.items
+        let targetURLs = screenshots.selection.selected.contains(url)
+            ? screenshots.selectedURLs
+            : [url]
+        let allPinned = targetURLs.allSatisfy { screenshots.isPinned($0) }
+        let singleImage = targetURLs.count == 1 && !Screenshots.isVideo(url)
+
+        return FileTile(
+            url: url,
+            name: url.deletingPathExtension().lastPathComponent,
+            pinned: screenshots.isPinned(url),
+            selected: screenshots.selection.selected.contains(url),
+            selectionFocused: isSectionFocused,
+            focused: isSectionFocused && screenshots.selection.focused == url,
+            onRemove: { remove([url]) },
+            onSelect: { cmd, shift in
+                focusScreenshots()
+                screenshots.selection.click(id: url, command: cmd, shift: shift, orderedIDs: items)
+            },
+            onDoubleClick: {
+                focusScreenshots()
+                FileActions.open([url])
+            },
+            onRightClick: {
+                focusScreenshots()
+                screenshots.selection.rightClick(id: url)
+            },
+            dragOut: { drag(from: url) }
+        ) {
+            Button { FileActions.open(targetURLs) } label: {
+                Label("Open", systemImage: "arrow.up.forward.app")
+            }
+
+            let apps = FileActions.openWithApps(for: targetURLs)
+            if !apps.isEmpty {
+                Menu {
+                    ForEach(apps, id: \.self) { appURL in
+                        let appName = appURL.deletingPathExtension().lastPathComponent
+                        Button(appName) { FileActions.open(targetURLs, withApp: appURL) }
+                    }
+                } label: {
+                    Label("Open With", systemImage: "macwindow")
+                }
+            }
+
+            if singleImage {
+                Button { screenshots.openInMarkup(url) } label: {
+                    Label("Open in Markup", systemImage: "pencil.tip.crop.circle")
+                }
+            }
+
+            Button { quickLook(startingAt: url) } label: {
+                Label("Quick Look", systemImage: "eye")
+            }
+
+            Button { FileActions.revealInFinder(targetURLs) } label: {
+                Label("Reveal in Finder", systemImage: "folder")
+            }
+
+            Divider()
+
+            Button { shelf.add(targetURLs) } label: {
+                Label("Add to Files", systemImage: "tray.and.arrow.down")
+            }
+
+            Button { FileActions.copyFiles(targetURLs) } label: {
+                Label("Copy", systemImage: "doc.on.doc")
+            }
+
+            if singleImage {
+                Button { screenshots.copyAsImage(url) } label: {
+                    Label("Copy as Image", systemImage: "photo")
+                }
+                Button { screenshots.extractTextOCR(url) } label: {
+                    Label("Extract Text (OCR)", systemImage: "text.viewfinder")
+                }
+            }
+
+            Button { FileActions.copyFilePaths(targetURLs) } label: {
+                Label(targetURLs.count > 1 ? "Copy File Paths" : "Copy File Path", systemImage: "link")
+            }
+
+            if targetURLs.count == 1, screenshots.isClipboardCapture(url) {
+                Button { screenshots.saveClipboardCapture(url) } label: {
+                    Label("Save as File…", systemImage: "square.and.arrow.down")
+                }
+            }
+
+            Divider()
+
+            Button { FileActions.share(targetURLs) } label: {
+                Label("Share…", systemImage: "square.and.arrow.up")
+            }
+
+            if FileActions.canAirDrop(targetURLs) {
+                Button { FileActions.airDrop(targetURLs) } label: {
+                    Label("AirDrop", systemImage: "airplayaudio")
+                }
+            }
+
+            Divider()
+
+            Button { screenshots.setPinned(targetURLs, pinned: !allPinned) } label: {
+                Label(allPinned ? "Unpin" : "Pin", systemImage: allPinned ? "pin.slash" : "pin")
+            }
+
+            Button { remove(targetURLs) } label: {
+                Label("Remove from History", systemImage: "xmark.circle")
+            }
+
+            Button(role: .destructive) { screenshots.trash(targetURLs) } label: {
+                Label("Move to Trash", systemImage: "trash")
+            }
         }
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("shots")) } action: { frames[url] = $0 }
         .transition(reduceMotion ? .opacity : .scale(scale: 0.6).combined(with: .opacity))
+    }
+
+    private var selectionBinding: Binding<Set<URL>> {
+        Binding(
+            get: { screenshots.selection.selected },
+            set: { screenshots.selection.selected = $0 }
+        )
     }
 
     var body: some View {
@@ -557,12 +1136,21 @@ private struct ScreenshotsCard: View {
         VStack(alignment: .leading, spacing: 6) {
             FilesCardHeader(
                 title: "SCREENSHOTS",
+                statusMessage: screenshots.statusMessage,
                 showActions: !screenshots.blocked && !items.isEmpty,
                 showExpand: expanded || (!screenshots.blocked && !items.isEmpty),
-                selectionCount: selection.count,
+                selectionCount: screenshots.selection.selected.count,
+                allSelected: screenshots.selection.allSelected(items),
                 expanded: expanded,
-                onSelectAll: { selection = Set(items) },
-                onRemove: { remove(selection.isEmpty ? items : items.filter(selection.contains)) },
+                onSelectAll: { focusScreenshots(); screenshots.selection.toggleSelectAll(items) },
+                onRemove: {
+                    focusScreenshots()
+                    if screenshots.selection.selected.isEmpty {
+                        withAnimation(NotchMotion.springList(reduceMotion: reduceMotion)) { screenshots.clearUnpinnedHistory() }
+                    } else {
+                        remove(screenshots.selectedURLs)
+                    }
+                },
                 onToggleExpand: {
                     withAnimation(NotchMotion.page(reduceMotion: reduceMotion)) { screenshots.showAll.toggle() }
                 }
@@ -570,38 +1158,85 @@ private struct ScreenshotsCard: View {
             if screenshots.blocked {
                 VStack(spacing: 8) {
                     Text("CatNotch can't open \(screenshots.folder?.lastPathComponent ?? "your screenshot folder")")
-                        .font(.system(size: 11)).foregroundStyle(.white.opacity(0.5)).multilineTextAlignment(.center)
+                        .font(.system(size: 11))
+                        .foregroundStyle(.white.opacity(0.5))
+                        .multilineTextAlignment(.center)
                     Button { screenshots.askForAccess() } label: {
-                        Text("Allow Access…").font(.system(size: 11, weight: .semibold)).foregroundStyle(.black)
-                            .padding(.horizontal, 12).padding(.vertical, 5).background(Capsule().fill(accent))
+                        Text("Allow Access…")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(.black)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 5)
+                            .background(Capsule().fill(accent))
                     }
                     .buttonStyle(.tactile(.pill))
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if items.isEmpty {
-                Text("No screenshots yet").font(.system(size: 12)).foregroundStyle(.white.opacity(0.4))
+                Text("No screenshots yet")
+                    .font(.system(size: 12))
+                    .foregroundStyle(.white.opacity(0.4))
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .contentShape(Rectangle())
+                    .onTapGesture { focusScreenshots() }
             } else if expanded {
                 ScrollView(.vertical) {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 74, maximum: 74), spacing: 4)], alignment: .leading, spacing: 4) {
                         ForEach(items, id: \.self) { tile($0) }
                     }
-                    .padding(.horizontal, 6).padding(.vertical, 10) // room for the cross, which sits past the thumbnail's corner
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 10)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .selectableTiles(space: "shots", items: items, frames: frames, selection: $selection, box: $box, accent: accent)
+                    .background(EdgeAutoScroller(activePoint: boxDragPoint, horizontal: false))
+                    .selectableTiles(
+                        space: "shots",
+                        items: items,
+                        frames: frames,
+                        selection: selectionBinding,
+                        box: $box,
+                        dragPoint: $boxDragPoint,
+                        accent: accent,
+                        onFocus: focusScreenshots,
+                        onEmptyTap: {
+                            focusScreenshots()
+                            screenshots.selection.clear()
+                        }
+                    )
                 }
                 .animation(NotchMotion.springList(reduceMotion: reduceMotion), value: items)
                 .scrollIndicators(.never)
                 .transition(.opacity)
             } else {
-                ScrollView(.horizontal) {
-                    LazyHStack(spacing: 4) { // lazy: a Desktop can hold hundreds, each with a thumbnail to make
-                        ForEach(items, id: \.self) { tile($0) }
+                ScrollViewReader { proxy in
+                    ScrollView(.horizontal) {
+                        LazyHStack(spacing: 4) {
+                            ForEach(items, id: \.self) { tile($0) }
+                        }
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 10)
+                        .frame(minWidth: 196, alignment: .leading)
+                        .background(WheelScrollsSideways())
+                        .background(EdgeAutoScroller(activePoint: boxDragPoint, horizontal: true))
+                        .selectableTiles(
+                            space: "shots",
+                            items: items,
+                            frames: frames,
+                            selection: selectionBinding,
+                            box: $box,
+                            dragPoint: $boxDragPoint,
+                            accent: accent,
+                            onFocus: focusScreenshots,
+                            onEmptyTap: {
+                                focusScreenshots()
+                                screenshots.selection.clear()
+                            }
+                        )
                     }
-                    .padding(.horizontal, 6).padding(.vertical, 10)
-                    .frame(minWidth: 196, alignment: .leading) // empty space past the last tile starts a box too
-                    .background(WheelScrollsSideways())
-                    .selectableTiles(space: "shots", items: items, frames: frames, selection: $selection, box: $box, accent: accent)
+                    .onChange(of: screenshots.selection.focused) { _, focused in
+                        if let focused, isSectionFocused {
+                            withAnimation(NotchMotion.list(reduceMotion: reduceMotion)) { proxy.scrollTo(focused) }
+                        }
+                    }
                 }
                 .animation(NotchMotion.springList(reduceMotion: reduceMotion), value: items)
                 .scrollIndicators(.never)
@@ -609,20 +1244,26 @@ private struct ScreenshotsCard: View {
             }
         }
         .padding(10)
-        .frame(width: expanded ? NotchLayout.filesContent.width : 216, alignment: .topLeading).frame(maxHeight: .infinity)
+        .frame(width: expanded ? NotchLayout.filesContent.width : 216, alignment: .topLeading)
+        .frame(maxHeight: .infinity)
         .background {
             let card = RoundedRectangle(cornerRadius: 18, style: .continuous)
-            card.fill(.white.opacity(0.06)).overlay(card.strokeBorder(.white.opacity(0.1)))
+            card.fill(.white.opacity(0.06))
+                .overlay(card.strokeBorder(isSectionFocused ? accent.opacity(0.4) : .white.opacity(0.1), lineWidth: isSectionFocused ? 1.5 : 1))
         }
-        .animation(NotchMotion.swap(reduceMotion: reduceMotion), value: expanded)
-        .onChange(of: screenshots.items) { _, now in selection.formIntersection(now) } // gone files leave the count
-        .onDisappear { selection = [] } // the Notch closed or another view opened
+        .animation(NotchMotion.page(reduceMotion: reduceMotion), value: expanded)
+        .onDisappear {
+            if !QuickLookCoordinator.shared.isOpen {
+                screenshots.selection.clear()
+            }
+        }
     }
 }
 
 /// The Files view: the shelf you drop onto, and the screenshots.
 struct FilesPage: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    let model: NotchModel
     let shelf: ShelfModel
     let screenshots: ScreenshotModel
     /// A file is over the Notch, or being dragged toward it.
@@ -632,12 +1273,28 @@ struct FilesPage: View {
         let expanded = screenshots.showAll || shelf.showAll
         let size = expanded ? NotchLayout.screenshotsContent : NotchLayout.filesContent
         HStack(spacing: NotchLayout.gap) {
-            if !screenshots.showAll { ShelfWell(shelf: shelf, lit: targeted).transition(.opacity) } // Show All gives Screenshots the whole page
-            if !shelf.showAll { ScreenshotsCard(shelf: shelf, screenshots: screenshots).transition(.opacity) } // Show All gives Shelf the whole page
+            if !screenshots.showAll {
+                ShelfWell(model: model, shelf: shelf, lit: targeted)
+                    .transition(.opacity)
+            }
+            if !shelf.showAll {
+                ScreenshotsCard(model: model, shelf: shelf, screenshots: screenshots)
+                    .transition(.opacity)
+            }
         }
         .animation(NotchMotion.page(reduceMotion: reduceMotion), value: expanded)
         .frame(width: size.width, height: size.height)
-        .onAppear { FileDrag.shared.warmUp(); shelf.refresh(); screenshots.refresh() }
-        .onDisappear { screenshots.showAll = false; shelf.showAll = false } // the Notch closed or another page opened: back to the shelf
+        .onAppear {
+            FileDrag.shared.warmUp()
+            shelf.refresh()
+            screenshots.refresh()
+        }
+        .onDisappear {
+            if !QuickLookCoordinator.shared.isOpen {
+                screenshots.showAll = false
+                shelf.showAll = false
+                model.activeFilesSection = nil
+            }
+        }
     }
 }
