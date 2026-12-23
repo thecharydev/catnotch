@@ -1,23 +1,83 @@
-name: Tests (native)
+name: Tests (macOS)
 
 on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
+    inputs:
+      suite:
+        description: "Test suite to run"
+        required: true
+        default: "all"
+        type: choice
+        options:
+          - all
+          - unit
+          - integration
+          - regression
+          - visual
+          - smoke
+          - performance
+          - quick
 
 permissions:
   contents: read
 
 concurrency:
-  group: tests-macos-${{ github.ref }}
+  group: tests-macos-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  test:
-    runs-on: macos-26 # arm64, default Xcode 26.6
-    timeout-minutes: 15
+  build-and-core:
+    name: Build & Core / Regression Tests
+    runs-on: macos-26
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - run: macos/scripts/release-native.check.sh
-      - run: macos/scripts/build-adapter.sh # so a cmake break shows here, not on the release tag
-      - run: xcodebuild test -project macos/CatNotch.xcodeproj -scheme CatNotch -destination 'platform=macOS,arch=arm64'
+
+      - name: Release script self-check
+        run: macos/scripts/release-native.check.sh
+
+      - name: Build MediaRemote adapter
+        run: macos/scripts/build-adapter.sh
+
+      - name: Run selected suite on push / dispatch
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            bash macos/scripts/run-tests.sh "${{ inputs.suite }}"
+          else
+            make test-unit
+            make test-regression
+          fi
+
+      - name: Run full PR test suite (Unit, Integration, Regression, Smoke, Visual)
+        if: github.event_name == 'pull_request'
+        run: |
+          make test-unit
+          make test-integration
+          make test-regression
+          make test-smoke
+          make test-visual
+
+      - name: Generate HTML dashboard & job summary
+        if: always()
+        run: |
+          make test-report
+          if [ -f macos/build/reports/summary.md ]; then
+            cat macos/build/reports/summary.md >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Upload test report & visual diff artifacts
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6a5812dc05001641ea0b4423b32 # v4
+        with:
+          name: catnotch-test-reports-${{ github.run_id }}
+          path: |
+            macos/build/reports/test-dashboard.html
+            macos/build/reports/summary.md
+            macos/build/reports/snapshot-artifacts/**
+            macos/build/reports/*.log
+          retention-days: 14
+          if-no-files-found: ignore

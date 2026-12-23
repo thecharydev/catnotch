@@ -19,8 +19,15 @@ jobs:
       - name: Tag must match the project version
         run: CHECK_ONLY=1 macos/scripts/release-native.sh "$GITHUB_REF_NAME"
       - run: macos/scripts/release-native.check.sh
-      - name: Test
-        run: xcodebuild test -project macos/CatNotch.xcodeproj -scheme CatNotch -destination 'platform=macOS,arch=arm64'
+      - name: Pre-release test suite
+        run: make test-release
+      - name: Generate release test report
+        if: always()
+        run: |
+          make test-report
+          if [ -f macos/build/reports/summary.md ]; then
+            cat macos/build/reports/summary.md >> "$GITHUB_STEP_SUMMARY"
+          fi
       # Stages
       # macos/build/release: the legacy -universal-mac.zip (arm64 content), latest-mac.yml
       # and CatNotch.dmg, so installed 1.0.x apps find the Bridge release.
