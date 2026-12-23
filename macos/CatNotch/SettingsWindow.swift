@@ -6,6 +6,8 @@ import CatNotchCore
 import os
 
 private let loginLogger = Logger(subsystem: "com.thecharydev.catnotch", category: "login")
+private let catNotchGitHubURL = URL(string: "https://github.com/thecharydev/catnotch")!
+private let settingsWindowSize = NSSize(width: 740, height: 540)
 
 extension Notification.Name {
     /// Posted by the Notch's dock gear; the app delegate shows the Settings window.
@@ -24,7 +26,7 @@ final class SettingsWindow {
         window = NSWindow(contentViewController: NSHostingController(rootView: rootView))
         window.title = "CatNotch Settings"
         window.styleMask = [.titled, .closable, .miniaturizable]
-        window.setContentSize(NSSize(width: 740, height: 540))
+        window.setContentSize(settingsWindowSize)
         window.isReleasedWhenClosed = false // closing hides it; the shortcut shows the same window again
         // The app is an accessory (no Dock icon, no menu bar); show both while this window is open.
         NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: window, queue: .main) { _ in
@@ -232,6 +234,7 @@ private struct SettingsView: View {
     @State private var showQuitConfirmation = false
     @State private var pendingFlavor: Flavor?
     @State private var draggingPage: NotchPage?
+    @State private var pageListDropTargeted = false
     @State private var diagnosticsExpanded = false
     @State private var previewSound: NSSound?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -301,7 +304,7 @@ private struct SettingsView: View {
 
                 Divider()
                 GitHubLinkButton {
-                    NSWorkspace.shared.open(URL(string: "https://github.com/thecharydev/catnotch")!)
+                    NSWorkspace.shared.open(catNotchGitHubURL)
                 }
             }
             .navigationSplitViewColumnWidth(min: 200, ideal: 215, max: 250)
@@ -321,7 +324,7 @@ private struct SettingsView: View {
             .formStyle(.grouped)
             .navigationTitle(activeSection.title)
         }
-        .frame(width: 740, height: 540)
+        .frame(width: settingsWindowSize.width, height: settingsWindowSize.height)
         .onChange(of: searchText) { _, newValue in
             let trimmed = newValue.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !trimmed.isEmpty else { return }
@@ -544,7 +547,7 @@ private struct SettingsView: View {
         }
     }
 
-    // MARK: - 3. Appearance (D2: opt-b — Static Form + Guardrails Only)
+    // MARK: - 3. Appearance
 
     private var flavorBinding: Binding<Flavor> {
         Binding(
@@ -665,7 +668,7 @@ private struct SettingsView: View {
         }
     }
 
-    // MARK: - 4. Companion (D3: opt-a)
+    // MARK: - 4. Companion
 
     @ViewBuilder private var companionSection: some View {
         Section("Visibility") {
@@ -751,7 +754,7 @@ private struct SettingsView: View {
         }
     }
 
-    // MARK: - 5. Pages & Features (D4: opt-a + Two-Way Reorderable Notch Pages)
+    // MARK: - 5. Pages & Features
 
     @ViewBuilder private var pagesAndFeaturesSection: some View {
         Section {
@@ -781,6 +784,20 @@ private struct SettingsView: View {
                         store.update { $0.pageOrder = updated }
                     }
                 ))
+            }
+            .onDrop(of: [.plainText], isTargeted: $pageListDropTargeted) { _ in
+                draggingPage = nil
+                return false
+            }
+            .onChange(of: pageListDropTargeted) { _, targeted in
+                guard !targeted, draggingPage != nil else { return }
+                Task { @MainActor in
+                    await Task.yield()
+                    if draggingPage != nil {
+                        pageOrder = store.data.pageOrder
+                        draggingPage = nil
+                    }
+                }
             }
         } header: {
             HStack {
@@ -854,7 +871,7 @@ private struct SettingsView: View {
         }
     }
 
-    // MARK: - 6. Calendar & Reminders (D5: opt-a)
+    // MARK: - 6. Calendar & Reminders
 
     @ViewBuilder private var calendarAndRemindersSection: some View {
         Section("Permissions") {
@@ -905,7 +922,7 @@ private struct SettingsView: View {
         }
     }
 
-    // MARK: - 7. AI & Agents (D6: opt-a)
+    // MARK: - 7. AI & Agents
 
     @ViewBuilder private var aiAndAgentsSection: some View {
         Section("AI Usage on Home") {
@@ -1104,7 +1121,7 @@ private struct SettingsView: View {
         Section("Links") {
             LabeledContent {
                 Button("Open GitHub") {
-                    NSWorkspace.shared.open(URL(string: "https://github.com/thecharydev/catnotch")!)
+                    NSWorkspace.shared.open(catNotchGitHubURL)
                 }
             } label: {
                 Text("CatNotch on GitHub")
@@ -1145,17 +1162,12 @@ private struct SettingsView: View {
     }
 
     private func levelBadge(_ level: UpdateLevel) -> some View {
-        let tint: Color = switch level {
-        case .critical: .red
-        case .bugFix: .orange
-        case .info: .blue
+        let tone: StatusPill.Tone = switch level {
+        case .critical: .error
+        case .bugFix: .warning
+        case .info: .info
         }
-        return Text(level.label)
-            .font(.caption.weight(.semibold))
-            .foregroundStyle(tint)
-            .padding(.horizontal, 8)
-            .padding(.vertical, 2)
-            .background(tint.opacity(0.14), in: Capsule())
+        return StatusPill(text: level.label, tone: tone)
     }
 
     @ViewBuilder private var updateProgressView: some View {
@@ -1377,11 +1389,12 @@ private struct SoundPickerRow: View {
 
 private struct StatusPill: View {
     enum Tone {
-        case success, warning, error, neutral
+        case success, info, warning, error, neutral
 
         var color: Color {
             switch self {
             case .success: .green
+            case .info: .blue
             case .warning: .orange
             case .error: .red
             case .neutral: .secondary
