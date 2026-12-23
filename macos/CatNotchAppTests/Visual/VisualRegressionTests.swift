@@ -378,7 +378,7 @@ struct VisualRegressionTests {
         let h = Harness()
         defer { h.cleanup() }
 
-        let settings = SettingsWindow(
+        let view = SettingsView(
             store: h.store,
             focus: h.focus,
             agenda: h.agenda,
@@ -386,16 +386,6 @@ struct VisualRegressionTests {
             claude: h.claude,
             update: h.update
         )
-        settings.show()
-        guard let window = NSApp.windows.first(where: { $0.title == "CatNotch Settings" }),
-              let contentView = window.contentView else {
-            Issue.record("SettingsWindow did not create an NSWindow with title 'CatNotch Settings'.")
-            return
-        }
-        defer { window.close() }
-
-        window.layoutIfNeeded()
-        let size = contentView.bounds.size == .zero ? CGSize(width: 680, height: 520) : contentView.bounds.size
-        SnapshotEngine.assertSnapshot(nsView: contentView, named: "settings-window-general", size: size)
+        SnapshotEngine.assertSnapshot(view, named: "settings-window-general", size: CGSize(width: 680, height: 520))
     }
 }

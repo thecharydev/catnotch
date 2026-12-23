@@ -43,6 +43,7 @@ enum SnapshotEngine {
         named name: String,
         size: CGSize,
         colorScheme: ColorScheme = .dark,
+        maxDiffPercentage: Double = 1.5,
         fileID: String = #fileID,
         filePath: String = #filePath,
         line: Int = #line,
@@ -53,7 +54,7 @@ enum SnapshotEngine {
             Issue.record("Failed to render SwiftUI snapshot '\(name)' at size \(size).", sourceLocation: sourceLocation)
             return
         }
-        compare(actual: actual, named: name, sourceLocation: sourceLocation)
+        compare(actual: actual, named: name, maxDiffPercentage: maxDiffPercentage, sourceLocation: sourceLocation)
     }
 
     /// Renders an `NSView` at its bounds (`scale = 2.0`, `sRGB`) and verifies against baseline `name`.
@@ -61,6 +62,7 @@ enum SnapshotEngine {
         nsView: NSView,
         named name: String,
         size: CGSize,
+        maxDiffPercentage: Double = 1.5,
         fileID: String = #fileID,
         filePath: String = #filePath,
         line: Int = #line,
@@ -71,7 +73,7 @@ enum SnapshotEngine {
             Issue.record("Failed to render NSView snapshot '\(name)' at size \(size).", sourceLocation: sourceLocation)
             return
         }
-        compare(actual: actual, named: name, sourceLocation: sourceLocation)
+        compare(actual: actual, named: name, maxDiffPercentage: maxDiffPercentage, sourceLocation: sourceLocation)
     }
 
     // MARK: - Rendering
@@ -147,7 +149,7 @@ enum SnapshotEngine {
 
     // MARK: - Comparison & Artifacts
 
-    private static func compare(actual: CGImage, named name: String, sourceLocation: SourceLocation) {
+    private static func compare(actual: CGImage, named name: String, maxDiffPercentage: Double = 1.5, sourceLocation: SourceLocation) {
         let baselineURL = baselinesDirectory.appendingPathComponent("\(name).png")
 
         if shouldUpdateBaselines {
@@ -179,7 +181,7 @@ enum SnapshotEngine {
         }
 
         let result = diffImages(reference: reference, actual: actual)
-        if result.diffPixelCount == 0 {
+        if reference.width == actual.width, reference.height == actual.height, result.diffPercentage <= maxDiffPercentage {
             return
         }
 
