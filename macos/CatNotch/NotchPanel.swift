@@ -79,6 +79,7 @@ final class NotchPanel {
     var isExternalResignAllowed: (() -> Bool)?
     var onFocusNeedsReconcile: ((UInt32?) -> Void)?
     var onHomeOrderChanged: (([HomeTile]) -> Void)?
+    var onPageOrderChanged: (([NotchPage]) -> Void)?
     var onLaunchDismiss: (() -> Void)?
     var onWelcomeComplete: (() -> Void)?
     var onChooseOnboardingPhoto: (() -> URL?)?
@@ -110,6 +111,7 @@ final class NotchPanel {
         model.resized = { [weak self] in self?.resized() }
         model.onLock = { [weak self] in self?.update() }
         model.onHomeOrderChanged = { [weak self] order in self?.onHomeOrderChanged?(order) }
+        model.onPageOrderChanged = { [weak self] order in self?.onPageOrderChanged?(order) }
         model.onLaunchDismiss = { [weak self] in self?.onLaunchDismiss?() }
         model.onChooseOnboardingPhoto = { [weak self] in self?.onChooseOnboardingPhoto?() }
         model.onOnboardingSkip = { [weak self] in self?.onOnboardingSkip?() }
@@ -254,6 +256,7 @@ final class NotchPanel {
         if model.showAvatar != data.showAvatar { model.showAvatar = data.showAvatar }
         if model.showMusic != data.showMusic { model.showMusic = data.showMusic }
         if model.homeOrder != data.homeOrder { model.homeOrder = data.homeOrder }
+        if model.pageOrder != data.pageOrder { model.pageOrder = data.pageOrder }
         if model.pagesOff != data.pagesOff {
             model.pagesOff = data.pagesOff
             if data.pagesOff.contains(model.page) { withAnimation(NotchMotion.page(reduceMotion: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)) { model.page = .home } } // the page it was on is gone
@@ -272,6 +275,7 @@ final class NotchPanel {
 
     private var hasInteractionHold: Bool {
         model.draggingHomeTile != nil ||
+        model.draggingNotchPage != nil ||
         (FileDrag.shared.isDragging && (FileDrag.shared.sourceDisplayID == nil || FileDrag.shared.sourceDisplayID == displayID))
     }
 
@@ -505,7 +509,7 @@ final class NotchPanel {
         case nil: return false
         case .close?: dismiss()
         case .section(let step)?:
-            let next = NotchKeys.page(from: model.page, step: step, among: NotchPage.shown(calendar: agenda.showCalendar, off: model.pagesOff))
+            let next = NotchKeys.page(from: model.page, step: step, among: NotchPage.shown(calendar: agenda.showCalendar, off: model.pagesOff, order: model.pageOrder))
             withAnimation(NotchMotion.page(reduceMotion: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)) { model.page = next }
         case .day(let key)?: model.calendarDay = NotchKeys.day(from: model.calendarDay, key: key, now: Date())
         }
