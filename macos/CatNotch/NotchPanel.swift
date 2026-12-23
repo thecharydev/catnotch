@@ -1,6 +1,10 @@
 import AppKit
+import os
+import Quartz
 import SwiftUI
 import CatNotchCore
+
+private let focusLogger = Logger(subsystem: "com.thecharydev.catnotch", category: "focus")
 
 // The open size: the Home row of tiles, and the focus tile and task list side by side (see NotchView). Grows as features fill the pages.
 private let openSize = CGSize(width: 700, height: 300)
@@ -41,6 +45,14 @@ private final class TrackedHostingView<Content: View>: NSHostingView<Content> {
 private final class TopPanel: NSPanel {
     override var canBecomeKey: Bool { true } // the quick-add field needs the keyboard; a nonactivating panel takes it without activating the app
     override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
+
+    override func acceptsPreviewPanelControl(_ panel: QLPreviewPanel!) -> Bool { true }
+    override func beginPreviewPanelControl(_ panel: QLPreviewPanel!) {
+        MainActor.assumeIsolated { QuickLookCoordinator.shared.beginControl(for: panel) }
+    }
+    override func endPreviewPanelControl(_ panel: QLPreviewPanel!) {
+        MainActor.assumeIsolated { QuickLookCoordinator.shared.endControl(for: panel) }
+    }
 }
 
 /// One transparent panel at the top centre of one display. It ignores the mouse (clicks fall through) except while open.
@@ -52,10 +64,20 @@ final class NotchPanel {
     private let panel: TopPanel
     private let claude: ClaudeModel
     private let agenda: AgendaModel
+    private let shelf: ShelfModel
+    private let screenshots: ScreenshotModel
+    nonisolated(unsafe) private var observers: [NSObjectProtocol] = []
+    private var externalBarLayout: ExternalBarLayout = .balancedGlance
+    private var externalBarWidth: CGFloat = NotchSize.defaultExternalWidth
+    private var lastSolid = false
+    private var lastFileDrag = false
     private var held = CGSize.zero // the open size the panel is framed for
     private var windowHeight: CGFloat = 0 // the window's height; see `place`
     private let headroom: CGFloat = 24 // how much taller than needed the window may stay before it shrinks back
     private var shrink: Task<Void, Never>?
+    private var focusState = NotchFocusState()
+    private var isTrackingMenu = false
+    private var isReleasingKeyboard = false
     private var peeking = false // a request opened the closed Notch
     private var pinned = false // the shortcut opened it: stays open with the pointer away (spec 0031)
     private var suppressed = false // Esc closed it: stays closed until the pointer has left
@@ -65,19 +87,15 @@ final class NotchPanel {
     private var leaveExpired = false // the pointer stopped past the reach for long enough
     private var lastOpenSize = CGSize.zero
     private var resizedAt = Date.distantPast
-    private var externalBarLayout: ExternalBarLayout = .balancedGlance
-    private var externalBarWidth: CGFloat = NotchSize.defaultExternalWidth
-    nonisolated(unsafe) private var observers: [NSObjectProtocol] = []
-    private var isReleasingKeyboard = false
-    /// Told when drag-escape hot key state may have changed.
-    var onKeysChanged: () -> Void = {}
     var shouldAutoPeek: ((UInt32) -> Bool)?
-    var canActivateAppForKeyboard: (() -> Bool)?
+    var canActivateAppForKeyboard: () -> Bool = { true }
     var onHandoffKey: ((NSPanel, Bool) -> Void)?
     var onRestorePreviousFrontApp: (() -> Void)?
     var onClearPreviousFrontApp: (() -> Void)?
-    var isExternalResignAllowed: (() -> Bool)?
+    var isExternalResignAllowed: () -> Bool = { true }
     var onFocusNeedsReconcile: ((UInt32?) -> Void)?
+    /// Told when drag-escape hot key state may have changed.
+    var onKeysChanged: () -> Void = {}
     var onHomeOrderChanged: (([HomeTile]) -> Void)?
     var onPageOrderChanged: (([NotchPage]) -> Void)?
     var onLaunchDismiss: (() -> Void)?
@@ -90,6 +108,8 @@ final class NotchPanel {
         self.displayID = displayID
         self.claude = claude
         self.agenda = agenda
+        self.shelf = shelf
+        self.screenshots = screenshots
         panel = TopPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         panel.level = .statusBar
         panel.isOpaque = false
@@ -105,9 +125,9 @@ final class NotchPanel {
         view.shouldTakeKeyOnClick = { [weak self] in self?.model.peek == false }
         view.onClickFocus = { [weak self] in
             guard let self else { return }
+            self.focusState.requestExplicitFocus()
             self.onFocusNeedsReconcile?(self.displayID)
         }
-        model.displayID = displayID
         model.resized = { [weak self] in self?.resized() }
         model.onLock = { [weak self] in self?.update() }
         model.onHomeOrderChanged = { [weak self] order in self?.onHomeOrderChanged?(order) }
@@ -137,13 +157,18 @@ final class NotchPanel {
         panel.contentView = view
         apply(data)
         reposition()
-        // Another app took the keyboard (a click elsewhere): a pinned Notch lets go.
+        // Another app took the keyboard (a click elsewhere): a pinned Notch lets go, and inactive Notch drops section focus.
         observers.append(NotificationCenter.default.addObserver(forName: NSWindow.didResignKeyNotification, object: panel, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self else { return }
-                if !self.isReleasingKeyboard && (self.isExternalResignAllowed?() ?? true) {
+                if !self.isReleasingKeyboard && !self.hasChildPresentation && self.isExternalResignAllowed() {
+                    self.focusState.externalResign()
                     self.onClearPreviousFrontApp?()
-                    if self.pinned { self.pinned = false; self.update() }
+                    if self.pinned { self.pinned = false }
+                    self.update()
+                }
+                if !QuickLookCoordinator.shared.isOpen {
+                    self.model.activeFilesSection = nil
                 }
                 self.onKeysChanged()
             }
@@ -151,21 +176,54 @@ final class NotchPanel {
         observers.append(NotificationCenter.default.addObserver(forName: NSWindow.didBecomeKeyNotification, object: panel, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.onKeysChanged() }
         })
+        observers.append(NotificationCenter.default.addObserver(forName: NSMenu.didBeginTrackingNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, self.model.isOpen, (self.panel.isKeyWindow || NSApp.keyWindow === self.panel) else { return }
+                self.isTrackingMenu = true
+                self.update()
+            }
+        })
+        observers.append(NotificationCenter.default.addObserver(forName: NSMenu.didEndTrackingNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, self.isTrackingMenu else { return }
+                self.isTrackingMenu = false
+                DispatchQueue.main.async { MainActor.assumeIsolated { self.update() } }
+            }
+        })
     }
 
     deinit {
-        observers.forEach { NotificationCenter.default.removeObserver($0) }
+        for observer in observers {
+            NotificationCenter.default.removeObserver(observer)
+        }
     }
 
+    /// Releases timers, observers, focus, and window resources when this display is removed.
     func tearDown() {
         shrink?.cancel()
+        shrink = nil
         leaveTimer?.cancel()
+        leaveTimer = nil
         settleTimer?.cancel()
+        settleTimer = nil
         setHidden(true)
-        observers.forEach { NotificationCenter.default.removeObserver($0) }
+        for observer in observers {
+            NotificationCenter.default.removeObserver(observer)
+        }
         observers.removeAll()
         panel.orderOut(nil)
         panel.close()
+    }
+
+    func ownsWindow(_ window: NSWindow) -> Bool {
+        window === panel
+    }
+
+    func clearStaleFileDrag() {
+        if model.fileDrag {
+            model.fileDrag = false
+            update()
+        }
     }
 
     private var screen: NSScreen? {
@@ -186,12 +244,12 @@ final class NotchPanel {
             screenWidth: screen.frame.width, safeTop: screen.safeAreaInsets.top,
             leftWidth: screen.auxiliaryTopLeftArea?.width, rightWidth: screen.auxiliaryTopRightArea?.width,
             externalLayout: externalBarLayout, externalWidth: externalBarWidth, menuBarHeight: menuBarHeight)
-        model.displayID = displayID
-        model.externalBarLayout = externalBarLayout
-        model.externalBarWidth = bar.size.width
-        model.menuBarHeight = menuBarHeight
         model.hover.closed = bar.size
         model.cutout = bar.cutout
+        model.externalBarLayout = externalBarLayout
+        model.externalBarWidth = externalBarWidth
+        model.menuBarHeight = menuBarHeight
+        model.displayID = displayID
         if bar.cutout > 0 { model.hover.closed.width = bar.cutout + 2 * model.wing } // as wide as what it shows
         model.hover.chrome = dockHeight
         model.hover.side = trayRoom
@@ -234,6 +292,7 @@ final class NotchPanel {
             guard !Task.isCancelled, let self else { return }
             held = model.hover.open
             place(held)
+            update()
         }
     }
 
@@ -264,13 +323,22 @@ final class NotchPanel {
         if !data.showCalendar && model.page == .calendar {
             withAnimation(NotchMotion.page(reduceMotion: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)) { model.page = .home }
         }
-        let nextLayout = data.externalBarLayout
-        let nextWidth = CGFloat(data.externalBarWidth)
-        if nextLayout != externalBarLayout || nextWidth != externalBarWidth {
-            externalBarLayout = nextLayout
-            externalBarWidth = nextWidth
+        let newWidth = CGFloat(data.externalBarWidth)
+        let layoutChanged = externalBarLayout != data.externalBarLayout || externalBarWidth != newWidth
+        externalBarLayout = data.externalBarLayout
+        externalBarWidth = newWidth
+        model.externalBarLayout = data.externalBarLayout
+        model.externalBarWidth = newWidth
+        if layoutChanged {
             reposition()
         }
+    }
+
+    private var hasChildPresentation: Bool {
+        isTrackingMenu
+            || QuickLookCoordinator.shared.isOpen
+            || panel.attachedSheet != nil
+            || (panel.childWindows?.contains(where: \.isVisible) ?? false)
     }
 
     private var hasInteractionHold: Bool {
@@ -280,26 +348,12 @@ final class NotchPanel {
     }
 
     func fastShouldHandlePointer(dragging: Bool, cursor: CGPoint) -> Bool {
-        if dragging || model.isOpen || pinned || peeking || model.launchMode != .idle || hasInteractionHold {
+        if dragging || model.isOpen || pinned || peeking || model.launchMode != .idle || hasChildPresentation || hasInteractionHold {
             return true
         }
         guard let screen else { return false }
         let triggerBand = screen.frame.maxY - max(model.hover.closed.height, 48) - NotchHover.dragReach
         return cursor.y >= triggerBand && cursor.x >= screen.frame.minX && cursor.x <= screen.frame.maxX
-    }
-
-    func clearStaleFileDrag() {
-        if model.fileDrag {
-            model.fileDrag = false
-            update()
-        }
-    }
-
-    func ownsWindow(_ window: NSWindow) -> Bool { window === panel }
-
-    func desiredFocus() -> Bool {
-        guard panel.alphaValue > 0 else { return false }
-        return (model.isOpen && !model.peek && !model.fileDrag && model.pointerInside) || pinned || model.launchMode != .idle || hasInteractionHold
     }
 
     /// `fileDrag`: a file is being dragged and the pointer is moving it. The Notch opens from further off, on Files,
@@ -312,8 +366,8 @@ final class NotchPanel {
         let near = inside
         if model.isOpen {
             model.hover.settle(cursor: cursor, in: screen.frame)
-            // Active launch experience or Home tile drag keeps the Notch open until finished or dismissed.
-            if model.draggingHomeTile != nil || model.launchMode != .idle {
+            // Active launch experience, Home tile drag, Quick Look, child menu/popover, or outgoing file drag keeps the Notch open until finished or dismissed.
+            if hasInteractionHold || hasChildPresentation || model.launchMode != .idle {
                 leaveTimer?.cancel()
                 inside = true
             } else {
@@ -359,17 +413,17 @@ final class NotchPanel {
         }
         leaveExpired = false
         let waiting = !claude.requests.isEmpty || claude.finished != nil
-        let allowAutoPeek = waiting && (shouldAutoPeek?(displayID) ?? true)
+        let canAutoPeek = shouldAutoPeek?(displayID) ?? true
         // The request that opened it alone was answered (or gone): fold, not open the page under the pointer that clicked it.
         if !waiting && peeking && !pinned { suppressed = true }
         if suppressed { if inside { inside = false } else { suppressed = false } } // Esc: not again until the pointer has left
         // A waiting request keeps the Notch open, to the request alone while the pointer is elsewhere.
         // The request alone stays alone for as long as it waits, even with the pointer on it (as the Electron strip does),
         // so hovering a question opens its card, not the whole page under it. It is alone only if it came to a closed Notch.
-        if !allowAutoPeek || pinned { peeking = false } else if !model.isOpen && !inside { peeking = true }
+        if !waiting || pinned || !canAutoPeek { peeking = false } else if !model.isOpen && !inside { peeking = true }
         model.peek = peeking
         model.pointerInside = inside && near // the pointer itself, not the beat the Notch waits before letting go
-        let open = inside || allowAutoPeek || pinned || model.locked || model.launchMode != .idle || hasInteractionHold
+        let open = inside || (waiting && canAutoPeek) || pinned || model.locked || model.launchMode != .idle || hasChildPresentation || hasInteractionHold
         model.fileDrag = fileDrag && inside && model.launchMode == .idle
         if inside && fileDrag && model.launchMode == .idle && model.page != .files { withAnimation(NotchMotion.page(reduceMotion: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)) { model.page = .files } }
         // Open, the panel takes the mouse only over the Notch: the margin that keeps it open must let clicks through.
@@ -380,16 +434,89 @@ final class NotchPanel {
         if panel.ignoresMouseEvents == solid { panel.ignoresMouseEvents = !solid }
         if open != model.isOpen {
             model.isOpen = open
-            if !open {
+            if open {
+                if !model.peek && model.launchMode == .idle,
+                   model.page == .files && model.activeFilesSection == nil {
+                    model.activeFilesSection = (!shelf.entries.isEmpty || screenshots.items.isEmpty) ? .shelf : .screenshots
+                }
+            } else {
                 shrink?.cancel()
+                shrink = nil
                 leaveTimer?.cancel()
+                leaveTimer = nil
                 settleTimer?.cancel()
+                settleTimer = nil
                 model.hover.shrunkFrom = nil
-                model.claudeOpen = false
-                model.claudeShut = false
+                model.activeFilesSection = nil
+                model.shelfSelection.removeAll()
+                model.screenshotsSelection.removeAll()
             }
         }
-        if reconcileFocus { onFocusNeedsReconcile?(nil) }
+        lastSolid = solid
+        lastFileDrag = fileDrag
+        if reconcileFocus {
+            if let onFocusNeedsReconcile {
+                onFocusNeedsReconcile(nil)
+            } else {
+                reconcileKeyboardFocus(open: open, solid: solid, fileDrag: fileDrag)
+            }
+        }
+    }
+
+    /// Evaluates whether this panel currently wants exclusive keyboard focus.
+    func desiredFocus() -> Bool {
+        guard panel.alphaValue > 0, model.isOpen else {
+            focusState.reset()
+            return false
+        }
+        if hasChildPresentation {
+            return focusState.hasFocus || panel.isKeyWindow
+        }
+        _ = focusState.evaluate(NotchFocusInput(
+            isVisible: true,
+            isOpen: true,
+            pointerHitsInteractiveArea: lastSolid,
+            isPinned: pinned,
+            isLaunchExperience: model.launchMode != .idle,
+            hasInteractionHold: hasInteractionHold,
+            hasChildPresentation: false,
+            isIncomingFileDrag: lastFileDrag,
+            isPanelKey: panel.isKeyWindow
+        ))
+        return focusState.hasFocus
+    }
+
+    private func reconcileKeyboardFocus(open: Bool, solid: Bool, fileDrag: Bool) {
+        let action = focusState.evaluate(NotchFocusInput(
+            isVisible: panel.alphaValue > 0,
+            isOpen: open,
+            pointerHitsInteractiveArea: solid,
+            isPinned: pinned,
+            isLaunchExperience: model.launchMode != .idle,
+            hasInteractionHold: hasInteractionHold,
+            hasChildPresentation: hasChildPresentation,
+            isIncomingFileDrag: fileDrag,
+            isPanelKey: panel.isKeyWindow
+        ))
+        switch action {
+        case .acquire:
+            acquireKeyboard(explicit: false)
+        case .release:
+            releaseKeyboard(handoffKey: true, restoreExternalApp: true)
+        case .none:
+            break
+        }
+    }
+
+    /// Called when another application becomes active so CatNotch never steals focus back.
+    func externalAppActivated(pid: pid_t) {
+        guard pid != ProcessInfo.processInfo.processIdentifier else { return }
+        onClearPreviousFrontApp?()
+        if focusState.hasFocus || panel.isKeyWindow || pinned {
+            focusState.externalResign()
+            pinned = false
+            update()
+        }
     }
 
     // MARK: keyboard (spec 0031)
@@ -407,6 +534,7 @@ final class NotchPanel {
         if model.isOpen && !model.peek { dismiss(); return } // a request peek is not the page: the shortcut opens that
         suppressed = false
         pinned = true
+        focusState.requestExplicitFocus()
         update(reconcileFocus: false)
         onFocusNeedsReconcile?(displayID)
     }
@@ -425,8 +553,9 @@ final class NotchPanel {
         if mode != .idle {
             suppressed = false
             pinned = true
-            update(reconcileFocus: false)
+            focusState.requestExplicitFocus()
             panel.orderFrontRegardless()
+            update(reconcileFocus: false)
             onFocusNeedsReconcile?(displayID)
         } else {
             pinned = false
@@ -444,24 +573,208 @@ final class NotchPanel {
     }
 
     func acquireKeyboard(explicit: Bool = false) {
-        guard explicit || (canActivateAppForKeyboard?() ?? true) else { return }
-        if !panel.isKeyWindow {
-            panel.makeKey()
+        focusLogger.info("acquireKeyboard display=\(self.displayID, privacy: .public) explicit=\(explicit, privacy: .public) appActive=\(NSApp.isActive, privacy: .public)")
+        if !NSApp.isActive, explicit || canActivateAppForKeyboard() {
+            NSApp.activate()
+        }
+        panel.makeKey()
+        if model.page == .files && model.activeFilesSection == nil && !model.peek && model.launchMode == .idle {
+            model.activeFilesSection = (!shelf.entries.isEmpty || screenshots.items.isEmpty) ? .shelf : .screenshots
         }
     }
 
-    func releaseKeyboard(handoffKey: Bool = true, restoreExternalApp: Bool = false) {
-        guard panel.isKeyWindow else {
-            if restoreExternalApp { onRestorePreviousFrontApp?() }
-            return
-        }
+    /// A closed or unhovered Notch must not keep the keyboard, or the app the user was in would stop hearing keys.
+    /// Hands key back via `NotchController`'s `keyHandoffPanel` when no sibling Notch panel is taking focus.
+    func releaseKeyboard(handoffKey: Bool = true, restoreExternalApp: Bool = true) {
         isReleasingKeyboard = true
         defer { isReleasingKeyboard = false }
-        panel.makeFirstResponder(nil)
-        if handoffKey, let onHandoffKey {
-            onHandoffKey(panel, restoreExternalApp)
+        focusLogger.info("releaseKeyboard display=\(self.displayID, privacy: .public) handoff=\(handoffKey, privacy: .public) restore=\(restoreExternalApp, privacy: .public) appActive=\(NSApp.isActive, privacy: .public) isKey=\(self.panel.isKeyWindow, privacy: .public)")
+        if panel.isKeyWindow {
+            panel.makeFirstResponder(nil) // a field left in focus would swallow the arrows next time
+            if handoffKey {
+                onHandoffKey?(panel, restoreExternalApp)
+            }
         } else if restoreExternalApp {
             onRestorePreviousFrontApp?()
+        }
+    }
+
+    /// Routes Files/Screenshots keyboard shortcuts when that page and section have intentional keyboard focus.
+    func handleFilesKey(code: Int, flags: NSEvent.ModifierFlags) -> Bool {
+        guard model.isOpen, model.launchMode == .idle, !model.peek, !typing, model.page == .files else { return false }
+
+        var mods: KeyModifiers = []
+        if flags.contains(.command) { mods.insert(.command) }
+        if flags.contains(.option) { mods.insert(.option) }
+        if flags.contains(.shift) { mods.insert(.shift) }
+        if flags.contains(.control) { mods.insert(.control) }
+
+        guard let command = FilesKeyCommand.match(keyCode: code, modifiers: mods) else { return false }
+
+        if command == .escape && QuickLookCoordinator.shared.isOpen {
+            QuickLookCoordinator.shared.close()
+            return true
+        }
+
+        let active: NotchModel.FilesSection
+        if let current = model.activeFilesSection {
+            active = current
+        } else {
+            switch command {
+            case .navigate, .escape:
+                return false
+            default:
+                active = (!shelf.entries.isEmpty || screenshots.items.isEmpty) ? .shelf : .screenshots
+                model.activeFilesSection = active
+            }
+        }
+
+        switch active {
+        case .shelf:
+            return handleShelfKey(command)
+        case .screenshots:
+            return handleScreenshotsKey(command)
+        }
+    }
+
+    private func handleShelfKey(_ command: FilesKeyCommand) -> Bool {
+        let ids = shelf.entries.map(\.id)
+        switch command {
+        case .selectAll:
+            shelf.selection.selectAll(ids)
+            return true
+        case .copy:
+            let urls = shelf.selectedURLs
+            guard !urls.isEmpty else { return false }
+            FileActions.copyFiles(urls)
+            return true
+        case .copyPath:
+            let urls = shelf.selectedURLs
+            guard !urls.isEmpty else { return false }
+            FileActions.copyFilePaths(urls)
+            return true
+        case .paste:
+            return shelf.pasteFromClipboard()
+        case .open:
+            let urls = shelf.selectedURLs
+            guard !urls.isEmpty else { return false }
+            FileActions.open(urls)
+            return true
+        case .revealInFinder:
+            let urls = shelf.selectedURLs
+            guard !urls.isEmpty else { return false }
+            FileActions.revealInFinder(urls)
+            return true
+        case .quickLook:
+            let selected = shelf.selectedURLs
+            let all = shelf.entries.compactMap(\.url)
+            guard !all.isEmpty else { return false }
+            if selected.count > 1 {
+                QuickLookCoordinator.shared.toggle(urls: selected, initialIndex: 0, from: panel) { [weak self] in
+                    self?.update()
+                }
+            } else {
+                let target = selected.first ?? all.first!
+                let idx = all.firstIndex(of: target) ?? 0
+                QuickLookCoordinator.shared.toggle(urls: all, initialIndex: idx, from: panel) { [weak self] in
+                    self?.update()
+                }
+            }
+            return true
+        case .removeFromShelf:
+            let selected = shelf.selectedEntries
+            guard !selected.isEmpty else { return false }
+            shelf.remove(selected)
+            return true
+        case .moveToTrash:
+            let selected = shelf.selectedEntries
+            guard !selected.isEmpty else { return false }
+            shelf.trash(selected)
+            return true
+        case .escape:
+            if !shelf.selection.selected.isEmpty {
+                shelf.selection.clear()
+                return true
+            }
+            return false
+        case .navigate(let dir, let extend):
+            return shelf.selection.navigate(
+                direction: dir,
+                extend: extend,
+                orderedIDs: ids,
+                columns: model.filesGridColumns,
+                isHorizontalRow: !shelf.showAll
+            )
+        }
+    }
+
+    private func handleScreenshotsKey(_ command: FilesKeyCommand) -> Bool {
+        let items = screenshots.items
+        switch command {
+        case .selectAll:
+            screenshots.selection.selectAll(items)
+            return true
+        case .copy:
+            let urls = screenshots.selectedURLs
+            guard !urls.isEmpty else { return false }
+            FileActions.copyFiles(urls)
+            return true
+        case .copyPath:
+            let urls = screenshots.selectedURLs
+            guard !urls.isEmpty else { return false }
+            FileActions.copyFilePaths(urls)
+            return true
+        case .paste:
+            return shelf.pasteFromClipboard()
+        case .open:
+            let urls = screenshots.selectedURLs
+            guard !urls.isEmpty else { return false }
+            FileActions.open(urls)
+            return true
+        case .revealInFinder:
+            let urls = screenshots.selectedURLs
+            guard !urls.isEmpty else { return false }
+            FileActions.revealInFinder(urls)
+            return true
+        case .quickLook:
+            let selected = screenshots.selectedURLs
+            guard !items.isEmpty else { return false }
+            if selected.count > 1 {
+                QuickLookCoordinator.shared.toggle(urls: selected, initialIndex: 0, from: panel) { [weak self] in
+                    self?.update()
+                }
+            } else {
+                let target = selected.first ?? items.first!
+                let idx = items.firstIndex(of: target) ?? 0
+                QuickLookCoordinator.shared.toggle(urls: items, initialIndex: idx, from: panel) { [weak self] in
+                    self?.update()
+                }
+            }
+            return true
+        case .removeFromShelf:
+            let selected = screenshots.selectedURLs
+            guard !selected.isEmpty else { return false }
+            screenshots.remove(selected)
+            return true
+        case .moveToTrash:
+            let selected = screenshots.selectedURLs
+            guard !selected.isEmpty else { return false }
+            screenshots.trash(selected)
+            return true
+        case .escape:
+            if !screenshots.selection.selected.isEmpty {
+                screenshots.selection.clear()
+                return true
+            }
+            return false
+        case .navigate(let dir, let extend):
+            return screenshots.selection.navigate(
+                direction: dir,
+                extend: extend,
+                orderedIDs: items,
+                columns: model.filesGridColumns,
+                isHorizontalRow: !screenshots.showAll
+            )
         }
     }
 
@@ -524,6 +837,7 @@ final class NotchPanel {
             model.isOpen = false
             panel.ignoresMouseEvents = true
             panel.alphaValue = 0
+            focusState.reset()
             releaseKeyboard(handoffKey: true, restoreExternalApp: false)
             onFocusNeedsReconcile?(nil)
         } else {

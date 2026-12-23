@@ -214,4 +214,60 @@ struct ShelfUnitTests {
     let left = try FileManager.default.contentsOfDirectory(atPath: disk.root.path)
     #expect(left == ["notes.txt"])
 }
+
+@Test func shelfPinningReorderingAndSafetyPreserveOriginalFiles() throws {
+    let disk = try Disk()
+    let a = try disk.file("a.txt")
+    let b = try disk.file("b.txt")
+    let c = try disk.file("c.txt")
+    var data = StoreData()
+    data.addToShelf([a, b, c])
+
+    data.setPinnedShelf(paths: [c.standardizedFileURL.path], pinned: true)
+    #expect(data.shelf.first?.path == c.standardizedFileURL.path)
+    #expect(data.shelf.first?.pinned == true)
+
+    data.moveShelfItem(from: b.standardizedFileURL.path, to: a.standardizedFileURL.path)
+    #expect(data.shelf.map(\.path) == [c.standardizedFileURL.path, b.standardizedFileURL.path, a.standardizedFileURL.path])
+
+    data.removeUnpinnedFromShelf()
+    #expect(data.shelf.map(\.path) == [c.standardizedFileURL.path])
+    // Original files must never be deleted when removed from shelf
+    #expect(FileManager.default.fileExists(atPath: a.path))
+    #expect(FileManager.default.fileExists(atPath: b.path))
+    #expect(FileManager.default.fileExists(atPath: c.path))
+}
+
+@Test func shelfAutoCleanupOnlyRemovesExpiredUnpinnedItems() throws {
+    let disk = try Disk()
+    let pinnedFile = try disk.file("pinned.txt")
+    let oldFile = try disk.file("old.txt")
+    let freshFile = try disk.file("fresh.txt")
+    let now = Date()
+
+    var data = StoreData()
+    data.addToShelf([pinnedFile, oldFile], now: now - 10 * 86_400)
+    data.addToShelf([freshFile], now: now - 1 * 86_400)
+    data.setPinnedShelf(paths: [pinnedFile.standardizedFileURL.path], pinned: true)
+
+    data.cleanupShelf(olderThan: 7 * 86_400, now: now)
+    #expect(data.shelf.map(\.path) == [pinnedFile.standardizedFileURL.path, freshFile.standardizedFileURL.path])
+    #expect(FileManager.default.fileExists(atPath: oldFile.path))
+}
+
+@Test func screenRecordingsAndPinnedHistoryLimitsWork() throws {
+    let disk = try Disk()
+    let now = Date()
+    let oldPinned = try disk.file("pinned.png", created: now - 500)
+    let rec = try disk.file("recording.mov", created: now - 200)
+    let newer = try disk.file("newer.png", created: now - 50)
+
+    let found = Screenshots.newest(in: disk.root) { _ in true }
+    #expect(found.map(\.lastPathComponent) == ["newer.png", "recording.mov", "pinned.png"])
+
+    let limited = Screenshots.applyHistoryLimit(found, limit: 2, pinned: [oldPinned.standardizedFileURL.path])
+    #expect(limited.map(\.lastPathComponent) == ["newer.png", "pinned.png"])
+    #expect(Screenshots.isVideo(rec))
+    #expect(!Screenshots.isVideo(newer))
+}
 }

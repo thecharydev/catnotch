@@ -2,6 +2,13 @@ import AppKit
 import Carbon.HIToolbox
 import CatNotchCore
 
+/// Invisible 1×1 panel owned by `NotchController` to steal key status away from a Notch panel
+/// without calling `orderOut` on it, avoiding close-animation interruptions or multi-Space hiccups.
+private final class KeyHandoffPanel: NSPanel {
+    override var canBecomeKey: Bool { true }
+    override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
+}
+
 /// One Notch panel per target display, hidden on a display a fullscreen app fills.
 /// Everything is event driven: pointer monitors, screen changes, app and Space switches. No polling timer.
 @MainActor
@@ -20,16 +27,15 @@ final class NotchController {
     private let claude: ClaudeModel
     private let update: UpdateModel
     private var panels: [UInt32: NotchPanel] = [:]
-    private var foreground: ForegroundState?
-    private var dragEscapeKey: GlobalShortcut?
-    private var launchMode: LaunchMode
     private var coordinator = MultiDisplayCoordinator()
     private var previousFrontApp: NSRunningApplication?
     private var isTransferringFocus = false
+    private var foreground: ForegroundState?
+    private var dragEscapeKey: GlobalShortcut?
+    private var launchMode: LaunchMode
 
-    /// Invisible 1×1 panel owned by the controller to hand off key status without calling `orderOut` on a Notch panel.
-    private lazy var keyHandoffPanel: NSPanel = {
-        let p = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 1, height: 1), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+    private lazy var keyHandoffPanel: KeyHandoffPanel = {
+        let p = KeyHandoffPanel(contentRect: NSRect(x: 0, y: 0, width: 1, height: 1), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         p.level = .statusBar
         p.isOpaque = false
         p.backgroundColor = .clear
@@ -102,14 +108,26 @@ final class NotchController {
         }
         // A fullscreen app lives in its own Space, so entering or leaving one switches the Space or the active app.
         let workspace = NSWorkspace.shared.notificationCenter
-        for name in [NSWorkspace.didActivateApplicationNotification, NSWorkspace.activeSpaceDidChangeNotification] {
-            workspace.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated {
-                    self?.refreshForeground()
-                    // The window list lags the Space switch animation; look again as it settles (a few one shots, not a poll).
-                    for delay in [0.3, 0.7, 1.4, 2.5] { // the fullscreen exit animation can outlast 1.4s (issue #49)
-                        DispatchQueue.main.asyncAfter(deadline: .now() + delay) { MainActor.assumeIsolated { self?.refreshForeground() } }
-                    }
+        workspace.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { [weak self] note in
+            let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+            let pid = app?.processIdentifier
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                if let pid {
+                    self.panels.values.forEach { $0.externalAppActivated(pid: pid) }
+                }
+                self.refreshForeground()
+                for delay in [0.3, 0.7, 1.4, 2.5] {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + delay) { MainActor.assumeIsolated { self.refreshForeground() } }
+                }
+            }
+        }
+        workspace.addObserver(forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.refreshForeground()
+                // The window list lags the Space switch animation; look again as it settles (a few one shots, not a poll).
+                for delay in [0.3, 0.7, 1.4, 2.5] { // the fullscreen exit animation can outlast 1.4s (issue #49)
+                    DispatchQueue.main.asyncAfter(deadline: .now() + delay) { MainActor.assumeIsolated { self?.refreshForeground() } }
                 }
             }
         }
@@ -206,12 +224,11 @@ final class NotchController {
         }
     }
 
-    private func shouldAutoPeek(displayID: UInt32) -> Bool {
+    func shouldAutoPeek(displayID: UInt32) -> Bool {
         let screens = NSScreen.screens
-        let primary = screens.first.flatMap(\.displayID)
-        let cursor = NSEvent.mouseLocation
-        let cursorDisplay = screens.first { $0.frame.contains(cursor) }?.displayID
-        let targets = selection.targets(available: screens.compactMap(\.displayID), primary: primary ?? displayID)
+        guard let primary = screens.first.flatMap(\.displayID) else { return false }
+        let targets = selection.targets(available: screens.compactMap(\.displayID), primary: primary)
+        let cursorDisplay = screens.first { $0.frame.contains(NSEvent.mouseLocation) }?.displayID
         return coordinator.shouldAutoPeek(
             displayID: displayID,
             mode: store.data.agentNotificationDisplay,
@@ -247,9 +264,10 @@ final class NotchController {
         target?.toggleFromKeyboard()
     }
 
-    /// Arrows and Esc for whichever Notch has the keyboard. Anything with Command or Control is not ours.
+    /// Arrows, Esc, and focused Files shortcuts for whichever Notch has the keyboard.
     private func keyDown(code: Int, flags: NSEvent.ModifierFlags) -> Bool {
         guard let panel = panels.values.first(where: \.isKey) else { return false }
+        if panel.handleFilesKey(code: code, flags: flags) { return true }
         let allowCommandEscape = code == kVK_Escape && panel.isDraggingHomeTile && !flags.contains(.control)
         guard flags.isDisjoint(with: [.command, .control]) || allowCommandEscape else { return false }
         let key: NotchKey
@@ -303,6 +321,7 @@ final class NotchController {
             }
         }
         applyForeground()
+        reconcileAllFocus()
         if launchMode != .idle, !panels.values.contains(where: { $0.launchMode == launchMode }) {
             if launchMode == .onboarding {
                 let draft = store.data.hasCompletedWelcome ? OnboardingDraft.fromStore(store.data) : OnboardingDraft.recommended(detectedProviders: AIProviderDetection.detectInstalled())

@@ -216,18 +216,20 @@ struct SettingsView: View {
     @State private var showDesk: Bool
     @State private var showReminders: Bool
     @State private var showFiles: Bool
+    @State private var clipboardScreenshotsEnabled: Bool
+    @State private var screenshotHistoryLimit: Int
+    @State private var shelfAutoCleanupDays: Int
     @State private var showClaude: Bool
     @State private var pageOrder: [NotchPage]
     @State private var homeOrder: [HomeTile]
     @State private var closedClock: Bool
     @State private var closedCompanion: Bool
-    @State private var hideFullscreen: Bool
     @State private var externalBarLayout: ExternalBarLayout
     @State private var externalBarWidth: Double
     @State private var agentNotificationDisplay: AgentNotificationDisplay
     @State private var independentDisplayInteraction: Bool
-
     // UI state
+    @State private var hideFullscreen: Bool
     @State private var opensAtLogin = SMAppService.mainApp.status == .enabled
     @State private var loginError: String?
     @State private var screens = NSScreen.screens
@@ -263,16 +265,19 @@ struct SettingsView: View {
         _showDesk = State(initialValue: store.data.showDesk)
         _showReminders = State(initialValue: store.data.showReminders)
         _showFiles = State(initialValue: store.data.showFiles)
+        _clipboardScreenshotsEnabled = State(initialValue: store.data.clipboardScreenshotsEnabled)
+        _screenshotHistoryLimit = State(initialValue: store.data.screenshotHistoryLimit)
+        _shelfAutoCleanupDays = State(initialValue: store.data.shelfAutoCleanupDays)
         _showClaude = State(initialValue: store.data.showClaude)
         _pageOrder = State(initialValue: store.data.pageOrder)
         _homeOrder = State(initialValue: store.data.homeOrder)
         _closedClock = State(initialValue: store.data.closedClock)
         _closedCompanion = State(initialValue: store.data.closedCompanion)
-        _hideFullscreen = State(initialValue: store.data.hideOnFullscreen)
         _externalBarLayout = State(initialValue: store.data.externalBarLayout)
         _externalBarWidth = State(initialValue: store.data.externalBarWidth)
         _agentNotificationDisplay = State(initialValue: store.data.agentNotificationDisplay)
         _independentDisplayInteraction = State(initialValue: store.data.independentDisplayInteraction)
+        _hideFullscreen = State(initialValue: store.data.hideOnFullscreen)
     }
 
     private var activeSection: SettingsSection {
@@ -377,16 +382,19 @@ struct SettingsView: View {
         showDesk = data.showDesk
         showReminders = data.showReminders
         showFiles = data.showFiles
+        clipboardScreenshotsEnabled = data.clipboardScreenshotsEnabled
+        screenshotHistoryLimit = data.screenshotHistoryLimit
+        shelfAutoCleanupDays = data.shelfAutoCleanupDays
         showClaude = data.showClaude
         pageOrder = data.pageOrder
         homeOrder = data.homeOrder
         closedClock = data.closedClock
         closedCompanion = data.closedCompanion
-        hideFullscreen = data.hideOnFullscreen
         externalBarLayout = data.externalBarLayout
         externalBarWidth = data.externalBarWidth
         agentNotificationDisplay = data.agentNotificationDisplay
         independentDisplayInteraction = data.independentDisplayInteraction
+        hideFullscreen = data.hideOnFullscreen
     }
 
     // MARK: - 1. General
@@ -851,6 +859,32 @@ struct SettingsView: View {
                     Button("Reset", action: focus.reset).disabled(focus.phase == .idle)
                 }
             }
+        }
+
+        Section("Files & Screenshots") {
+            Toggle("Monitor clipboard screenshots", isOn: Binding(
+                get: { clipboardScreenshotsEnabled },
+                set: { on in clipboardScreenshotsEnabled = on; store.update { $0.clipboardScreenshotsEnabled = on } }
+            ))
+            Picker("Screenshot history limit", selection: Binding(
+                get: { screenshotHistoryLimit },
+                set: { limit in screenshotHistoryLimit = limit; store.update { $0.screenshotHistoryLimit = limit } }
+            )) {
+                Text("Unlimited").tag(0)
+                Text("20 items").tag(20)
+                Text("50 items").tag(50)
+                Text("100 items").tag(100)
+            }
+            Picker("Shelf auto-cleanup", selection: Binding(
+                get: { shelfAutoCleanupDays },
+                set: { days in shelfAutoCleanupDays = days; store.update { $0.shelfAutoCleanupDays = days } }
+            )) {
+                Text("Off").tag(0)
+                Text("After 1 day").tag(1)
+                Text("After 7 days").tag(7)
+                Text("After 30 days").tag(30)
+            }
+            Text("Auto-cleanup only removes unpinned shelf items. Original files are never deleted.").font(.caption).foregroundStyle(.secondary)
         }
     }
 
