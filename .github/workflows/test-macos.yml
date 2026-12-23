@@ -29,8 +29,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  build-and-core:
-    name: Build & Core / Regression Tests
+  test:
     runs-on: macos-26
     timeout-minutes: 20
     steps:
