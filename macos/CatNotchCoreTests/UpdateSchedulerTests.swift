@@ -80,9 +80,13 @@ private func makeStore(frequency: UpdateFrequency = .hourly, lastCheck: Date? = 
     return (folders, store)
 }
 
+@Suite(.tags(.unit, .updatesInstall))
+struct UpdateSchedulerUnitTests {
+
 @MainActor
 @Test func freshInstallChecksPromptlyAndPersistsSuccessTimestamp() async throws {
-    let (_, store) = try makeStore(frequency: .hourly, lastCheck: nil)
+    let (folders, store) = try makeStore(frequency: .hourly, lastCheck: nil)
+    defer { try? FileManager.default.removeItem(at: folders.root) }
     let mockClock = MockClock()
     var fetchCount = 0
 
@@ -106,7 +110,8 @@ private func makeStore(frequency: UpdateFrequency = .hourly, lastCheck: Date? = 
 @Test func launchWithOverdueCheckTriggersPromptly() async throws {
     let mockClock = MockClock()
     let twoHoursAgo = mockClock.current.addingTimeInterval(-7200)
-    let (_, store) = try makeStore(frequency: .hourly, lastCheck: twoHoursAgo)
+    let (folders, store) = try makeStore(frequency: .hourly, lastCheck: twoHoursAgo)
+    defer { try? FileManager.default.removeItem(at: folders.root) }
     var fetchCount = 0
 
     let scheduler = UpdateScheduler(store: store, clock: mockClock.clock) {
@@ -124,7 +129,8 @@ private func makeStore(frequency: UpdateFrequency = .hourly, lastCheck: Date? = 
 @Test func launchBeforeNextScheduledCheckWaitsRemainingInterval() async throws {
     let mockClock = MockClock()
     let twentyMinutesAgo = mockClock.current.addingTimeInterval(-1200)
-    let (_, store) = try makeStore(frequency: .hourly, lastCheck: twentyMinutesAgo)
+    let (folders, store) = try makeStore(frequency: .hourly, lastCheck: twentyMinutesAgo)
+    defer { try? FileManager.default.removeItem(at: folders.root) }
     var fetchCount = 0
 
     let scheduler = UpdateScheduler(store: store, clock: mockClock.clock) {
@@ -157,7 +163,8 @@ private func makeStore(frequency: UpdateFrequency = .hourly, lastCheck: Date? = 
 
     for (frequency, interval) in cases {
         let mockClock = MockClock()
-        let (_, store) = try makeStore(frequency: frequency, lastCheck: mockClock.current)
+        let (folders, store) = try makeStore(frequency: frequency, lastCheck: mockClock.current)
+        defer { try? FileManager.default.removeItem(at: folders.root) }
         var fetchCount = 0
         let scheduler = UpdateScheduler(store: store, clock: mockClock.clock) {
             fetchCount += 1
@@ -175,7 +182,8 @@ private func makeStore(frequency: UpdateFrequency = .hourly, lastCheck: Date? = 
     }
 
     let mockClock = MockClock()
-    let (_, neverStore) = try makeStore(frequency: .never, lastCheck: nil)
+    let (neverFolders, neverStore) = try makeStore(frequency: .never, lastCheck: nil)
+    defer { try? FileManager.default.removeItem(at: neverFolders.root) }
     var neverCount = 0
     let neverScheduler = UpdateScheduler(store: neverStore, clock: mockClock.clock) {
         neverCount += 1
@@ -191,7 +199,8 @@ private func makeStore(frequency: UpdateFrequency = .hourly, lastCheck: Date? = 
 @Test func changingFrequencyWhileRunningAppliesImmediatelyAndCancelsOldTimer() async throws {
     let mockClock = MockClock()
     let twoHoursAgo = mockClock.current.addingTimeInterval(-7200)
-    let (_, store) = try makeStore(frequency: .daily, lastCheck: twoHoursAgo)
+    let (folders, store) = try makeStore(frequency: .daily, lastCheck: twoHoursAgo)
+    defer { try? FileManager.default.removeItem(at: folders.root) }
     var fetchCount = 0
 
     let scheduler = UpdateScheduler(store: store, clock: mockClock.clock) {
@@ -214,7 +223,8 @@ private func makeStore(frequency: UpdateFrequency = .hourly, lastCheck: Date? = 
 @MainActor
 @Test func disablingAndReEnablingCancelsAndResumesSchedule() async throws {
     let mockClock = MockClock()
-    let (_, store) = try makeStore(frequency: .hourly, lastCheck: mockClock.current)
+    let (folders, store) = try makeStore(frequency: .hourly, lastCheck: mockClock.current)
+    defer { try? FileManager.default.removeItem(at: folders.root) }
     var fetchCount = 0
 
     let scheduler = UpdateScheduler(store: store, clock: mockClock.clock) {
@@ -242,7 +252,8 @@ private func makeStore(frequency: UpdateFrequency = .hourly, lastCheck: Date? = 
 @MainActor
 @Test func systemSleepAcrossMultipleIntervalsChecksOncePromptlyOnWake() async throws {
     let mockClock = MockClock()
-    let (_, store) = try makeStore(frequency: .hourly, lastCheck: mockClock.current)
+    let (folders, store) = try makeStore(frequency: .hourly, lastCheck: mockClock.current)
+    defer { try? FileManager.default.removeItem(at: folders.root) }
     var fetchCount = 0
 
     let scheduler = UpdateScheduler(store: store, clock: mockClock.clock) {
@@ -265,7 +276,8 @@ private func makeStore(frequency: UpdateFrequency = .hourly, lastCheck: Date? = 
 @MainActor
 @Test func systemWakeBeforeDueDateDoesNotCheckEarly() async throws {
     let mockClock = MockClock()
-    let (_, store) = try makeStore(frequency: .hourly, lastCheck: mockClock.current)
+    let (folders, store) = try makeStore(frequency: .hourly, lastCheck: mockClock.current)
+    defer { try? FileManager.default.removeItem(at: folders.root) }
     var fetchCount = 0
 
     let scheduler = UpdateScheduler(store: store, clock: mockClock.clock) {
@@ -286,7 +298,8 @@ private func makeStore(frequency: UpdateFrequency = .hourly, lastCheck: Date? = 
 @MainActor
 @Test func networkDisconnectionAndReconnectionSkipsOfflineAndChecksOnReconnect() async throws {
     let mockClock = MockClock()
-    let (_, store) = try makeStore(frequency: .hourly, lastCheck: nil)
+    let (folders, store) = try makeStore(frequency: .hourly, lastCheck: nil)
+    defer { try? FileManager.default.removeItem(at: folders.root) }
     var fetchCount = 0
 
     let scheduler = UpdateScheduler(store: store, clock: mockClock.clock, isOnline: false) {
@@ -311,7 +324,8 @@ private func makeStore(frequency: UpdateFrequency = .hourly, lastCheck: Date? = 
 @MainActor
 @Test func failedRequestsUseBoundedRetryBackoffAndResetOnSuccess() async throws {
     let mockClock = MockClock()
-    let (_, store) = try makeStore(frequency: .hourly, lastCheck: nil)
+    let (folders, store) = try makeStore(frequency: .hourly, lastCheck: nil)
+    defer { try? FileManager.default.removeItem(at: folders.root) }
     var shouldFail = true
     var fetchCount = 0
 
@@ -348,7 +362,8 @@ private func makeStore(frequency: UpdateFrequency = .hourly, lastCheck: Date? = 
 @MainActor
 @Test func rateLimitingRespectsRetryAfterHeader() async throws {
     let mockClock = MockClock()
-    let (_, store) = try makeStore(frequency: .hourly, lastCheck: nil)
+    let (folders, store) = try makeStore(frequency: .hourly, lastCheck: nil)
+    defer { try? FileManager.default.removeItem(at: folders.root) }
     var fetchCount = 0
 
     let scheduler = UpdateScheduler(store: store, clock: mockClock.clock) {
@@ -370,7 +385,8 @@ private func makeStore(frequency: UpdateFrequency = .hourly, lastCheck: Date? = 
 @MainActor
 @Test func concurrentManualAndAutomaticChecksCoalesceToSingleRequest() async throws {
     let mockClock = MockClock()
-    let (_, store) = try makeStore(frequency: .hourly, lastCheck: nil)
+    let (folders, store) = try makeStore(frequency: .hourly, lastCheck: nil)
+    defer { try? FileManager.default.removeItem(at: folders.root) }
     var fetchCount = 0
     var gate: CheckedContinuation<UpdateCheckResult, Never>?
 
@@ -400,6 +416,7 @@ private func makeStore(frequency: UpdateFrequency = .hourly, lastCheck: Date? = 
 @MainActor
 @Test func restartPreservesScheduleWithoutResetting() async throws {
     let folders = try Folders()
+    defer { try? FileManager.default.removeItem(at: folders.root) }
     let t0 = Date(timeIntervalSince1970: 1_700_000_000)
     let firstLaunch = folders.launch()
     firstLaunch.update {
@@ -430,7 +447,8 @@ private func makeStore(frequency: UpdateFrequency = .hourly, lastCheck: Date? = 
 @MainActor
 @Test func availableReleaseAndInvalidResponseUpdateStateCorrectly() async throws {
     let mockClock = MockClock()
-    let (_, store) = try makeStore(frequency: .hourly, lastCheck: nil)
+    let (folders, store) = try makeStore(frequency: .hourly, lastCheck: nil)
+    defer { try? FileManager.default.removeItem(at: folders.root) }
     let zip = ReleaseFile(url: "CatNotch-2.0.12-arm64-mac.zip", sha512: "abc", size: 123)
     var nextResult: UpdateCheckResult = .failed(.invalidResponse)
 
@@ -453,7 +471,8 @@ private func makeStore(frequency: UpdateFrequency = .hourly, lastCheck: Date? = 
 @MainActor
 @Test func duplicateStartAutomaticCallsDoNotCreateDuplicateTimers() async throws {
     let mockClock = MockClock()
-    let (_, store) = try makeStore(frequency: .hourly, lastCheck: mockClock.current)
+    let (folders, store) = try makeStore(frequency: .hourly, lastCheck: mockClock.current)
+    defer { try? FileManager.default.removeItem(at: folders.root) }
     var fetchCount = 0
 
     let scheduler = UpdateScheduler(store: store, clock: mockClock.clock) {
@@ -472,7 +491,8 @@ private func makeStore(frequency: UpdateFrequency = .hourly, lastCheck: Date? = 
 @MainActor
 @Test func systemClockChangesTriggerOverdueCheckImmediately() async throws {
     let mockClock = MockClock()
-    let (_, store) = try makeStore(frequency: .hourly, lastCheck: mockClock.current)
+    let (folders, store) = try makeStore(frequency: .hourly, lastCheck: mockClock.current)
+    defer { try? FileManager.default.removeItem(at: folders.root) }
     var fetchCount = 0
 
     let scheduler = UpdateScheduler(store: store, clock: mockClock.clock) {
@@ -513,7 +533,8 @@ private func makeStore(frequency: UpdateFrequency = .hourly, lastCheck: Date? = 
 @MainActor
 @Test func backoffCapsAtHourlyAndRateLimitCapsAtOneDay() async throws {
     let mockClock = MockClock()
-    let (_, store) = try makeStore(frequency: .daily, lastCheck: nil)
+    let (folders, store) = try makeStore(frequency: .daily, lastCheck: nil)
+    defer { try? FileManager.default.removeItem(at: folders.root) }
     var nextResult: UpdateCheckResult = .failed(.network)
 
     let scheduler = UpdateScheduler(store: store, clock: mockClock.clock) {
@@ -539,7 +560,8 @@ private func makeStore(frequency: UpdateFrequency = .hourly, lastCheck: Date? = 
 @MainActor
 @Test func stopAutomaticCancelsPendingTimersAndSkipsWhileInstalled() async throws {
     let mockClock = MockClock()
-    let (_, store) = try makeStore(frequency: .hourly, lastCheck: mockClock.current)
+    let (folders, store) = try makeStore(frequency: .hourly, lastCheck: mockClock.current)
+    defer { try? FileManager.default.removeItem(at: folders.root) }
     var fetchCount = 0
 
     let scheduler = UpdateScheduler(store: store, clock: mockClock.clock) {
@@ -565,7 +587,8 @@ private func makeStore(frequency: UpdateFrequency = .hourly, lastCheck: Date? = 
 @MainActor
 @Test func backwardClockJumpWithActiveRetryClearsRetryAndChecksImmediately() async throws {
     let mockClock = MockClock()
-    let (_, store) = try makeStore(frequency: .hourly, lastCheck: nil)
+    let (folders, store) = try makeStore(frequency: .hourly, lastCheck: nil)
+    defer { try? FileManager.default.removeItem(at: folders.root) }
     var shouldFail = true
     var fetchCount = 0
 
@@ -586,4 +609,34 @@ private func makeStore(frequency: UpdateFrequency = .hourly, lastCheck: Date? = 
     #expect(fetchCount == 2)
     #expect(scheduler.state == .upToDate)
     #expect(!scheduler.hasPendingRetry)
+}
+
+@MainActor
+@Test func checkNowWhileAlreadyCheckingCoalescesToExistingInFlightCheck() async throws {
+    let mockClock = MockClock()
+    let (folders, store) = try makeStore(frequency: .hourly, lastCheck: nil)
+    defer { try? FileManager.default.removeItem(at: folders.root) }
+    var fetchCount = 0
+    var gate: CheckedContinuation<UpdateCheckResult, Never>?
+
+    let scheduler = UpdateScheduler(store: store, clock: mockClock.clock) {
+        fetchCount += 1
+        return await withCheckedContinuation { gate = $0 }
+    }
+
+    let first = Task { await scheduler.checkNow(manual: true, trigger: .manual) }
+    for _ in 0..<5 { await Task.yield() }
+    #expect(scheduler.isChecking)
+    #expect(fetchCount == 1)
+
+    let second = Task { await scheduler.checkNow(manual: true, trigger: .manual) }
+    for _ in 0..<5 { await Task.yield() }
+    #expect(fetchCount == 1)
+
+    gate?.resume(returning: .upToDate(version: "2.0.11"))
+    await first.value
+    await second.value
+    #expect(fetchCount == 1)
+    #expect(scheduler.state == .upToDate)
+}
 }

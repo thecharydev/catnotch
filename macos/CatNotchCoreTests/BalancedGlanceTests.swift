@@ -4,6 +4,9 @@ import Testing
 
 // MARK: - Priority ordering
 
+@Suite(.tags(.unit, .multiDisplay))
+struct BalancedGlanceUnitTests {
+
 @Test func pendingRequestHasHighestPriority() {
     let input = BalancedGlanceInput(
         pendingRequestsCount: 2,
@@ -338,4 +341,22 @@ import Testing
     #expect(layout.center == .pendingRequest(title: "Claude · Allow Bash?", count: 1))
     #expect(layout.secondary == .musicArt)
     #expect(layout.showRightClock)
+}
+
+@Test func negativeCountsEmptyStringsAndIdleFocusResolveToIdle() {
+    let layout = BalancedGlanceResolver.resolve(BalancedGlanceInput(
+        pendingRequestsCount: -2,
+        pendingRequestTitle: "",
+        headphonesName: "   ",
+        workingAgentLabel: "",
+        focusPhase: .idle,
+        nowPlayingTitle: "",
+        upcomingEventLabel: "  ",
+        isDraggingFiles: false,
+        shelfCount: -5
+    ))
+    #expect(layout.center == .idle)
+    #expect(layout.secondary == .none)
+    #expect(!layout.showCompanionAlertDot)
+}
 }

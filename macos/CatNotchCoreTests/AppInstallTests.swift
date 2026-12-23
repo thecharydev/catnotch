@@ -2,6 +2,9 @@ import Foundation
 import Testing
 @testable import CatNotchCore
 
+@Suite(.tags(.unit, .updatesInstall))
+struct AppInstallUnitTests {
+
 @Test func detectsApplicationsAndHomebrewPaths() {
     let sysApps = URL(fileURLWithPath: "/Applications", isDirectory: true)
     let usrApps = URL(fileURLWithPath: "/Users/alice/Applications", isDirectory: true)
@@ -93,4 +96,46 @@ import Testing
     #expect(script.hasSuffix("\" with administrator privileges"))
     #expect(script.contains(#"Bob'\\''s \"DMG\""#))
     #expect(script.contains("/Applications/CatNotch.app"))
+}
+
+@Test func installFailsWhenSourceBundleIsMissing() throws {
+    let fm = FileManager.default
+    let root = fm.temporaryDirectory.appendingPathComponent("catnotch-missing-src-\(UUID().uuidString)", isDirectory: true)
+    defer { try? fm.removeItem(at: root) }
+    let apps = root.appendingPathComponent("Applications", isDirectory: true)
+    try fm.createDirectory(at: apps, withIntermediateDirectories: true)
+    let missingSource = root.appendingPathComponent("Missing.app", isDirectory: true)
+
+    #expect(throws: AppInstallError.self) {
+        _ = try AppInstall.install(from: missingSource, to: apps)
+    }
+}
+
+@Test func installFailsWithPermissionDeniedWhenDestinationIsUnwritable() throws {
+    let fm = FileManager.default
+    let root = fm.temporaryDirectory.appendingPathComponent("catnotch-unwritable-dest-\(UUID().uuidString)", isDirectory: true)
+    defer {
+        try? fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: root.appendingPathComponent("ReadOnlyApps").path)
+        try? fm.removeItem(at: root)
+    }
+    let source = root.appendingPathComponent("CatNotch.app", isDirectory: true)
+    try fm.createDirectory(at: source.appendingPathComponent("Contents"), withIntermediateDirectories: true)
+
+    let roApps = root.appendingPathComponent("ReadOnlyApps", isDirectory: true)
+    try fm.createDirectory(at: roApps, withIntermediateDirectories: true)
+    try fm.setAttributes([.posixPermissions: 0o555], ofItemAtPath: roApps.path)
+
+    #expect(throws: AppInstallError.permissionDenied) {
+        _ = try AppInstall.install(from: source, to: roApps)
+    }
+}
+
+@Test func relaunchCommandPreservesSpacesInInstalledAppPath() {
+    let app = URL(fileURLWithPath: "/Applications/My Apps/CatNotch Beta.app")
+    let cmd = AppInstall.relaunchCommand(installedApp: app, pid: 5678)
+    #expect(cmd.executable == "/bin/sh")
+    #expect(cmd.arguments[2] == "/Applications/My Apps/CatNotch Beta.app")
+    #expect(cmd.arguments[3] == "5678")
+    #expect(cmd.arguments[1].contains("\"$0\""))
+}
 }

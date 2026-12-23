@@ -2,6 +2,9 @@ import Foundation
 import Testing
 @testable import CatNotchCore
 
+@Suite(.tags(.unit, .focusTasks))
+struct TasksUnitTests {
+
 @Test func addTrimsAndKeepsOrder() {
     var data = StoreData()
     data.addTask("  Write spec ", id: "a")
@@ -84,4 +87,16 @@ import Testing
     let nov12 = StoreTask(id: "5", label: "e", done: false, due: "2026-11-12").dueLabel(now: now, calendar: cal)
     #expect(nov12?.contains("Nov") == true)
     #expect(nov12?.contains("12") == true)
+}
+
+@Test func removeMissingTaskIsNoOpAndMalformedDueReturnsNil() {
+    var data = StoreData()
+    data.addTask("Keep", id: "a")
+    data.removeTask("missing")
+    #expect(data.tasks.map(\.id) == ["a"])
+
+    let now = Date()
+    #expect(StoreTask(id: "x", label: "bad", done: false, due: "not-a-date").dueLabel(now: now) == nil)
+    #expect(StoreTask(id: "y", label: "bad", done: false, due: "2026-99-99").dueLabel(now: now) == nil)
+}
 }

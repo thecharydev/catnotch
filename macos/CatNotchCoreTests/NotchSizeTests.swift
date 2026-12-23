@@ -2,6 +2,9 @@ import Testing
 import CoreGraphics
 @testable import CatNotchCore
 
+@Suite(.tags(.unit, .notchLifecycle))
+struct NotchSizeUnitTests {
+
 @Test func notchedMacUsesHardwareSize() {
     // 1512pt wide screen, 32pt safe area, 660pt either side of the notch.
     let size = NotchSize.closed(screenWidth: 1512, safeTop: 32, leftWidth: 660, rightWidth: 660)
@@ -99,4 +102,13 @@ import CoreGraphics
     )
     #expect(external.cutout == 0)
     #expect(external.size == CGSize(width: 260, height: 25))
+}
+
+@Test func externalBarSizeClampsZeroAndNegativeInputs() {
+    let zero = NotchSize.externalBarSize(screenWidth: 0, menuBarHeight: 0, layout: .balancedGlance, configuredWidth: 0)
+    #expect(zero == CGSize(width: 200, height: 24))
+
+    let negative = NotchSize.externalBarSize(screenWidth: -800, menuBarHeight: -10, layout: .balancedGlance, configuredWidth: -50)
+    #expect(negative == CGSize(width: 200, height: 24))
+}
 }

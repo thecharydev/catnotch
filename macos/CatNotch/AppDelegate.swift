@@ -7,8 +7,23 @@ import CatNotchCore
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var notch: NotchController?
+    private static let isHostedTest = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
+    private static let isUITesting = CommandLine.arguments.contains("--uitesting") || ProcessInfo.processInfo.environment["CATNOTCH_UI_TESTING"] == "1"
+
     /// Creating it imports the old DeskNotch store on first launch.
-    private let store = CatNotchStore.standard()
+    private let store: CatNotchStore = {
+        let env = ProcessInfo.processInfo.environment
+        if let dir = env["CATNOTCH_STORE_DIR"], !dir.isEmpty {
+            let url = URL(fileURLWithPath: dir, isDirectory: true)
+            return CatNotchStore(directory: url, legacyDirectory: url.appendingPathComponent("legacy-unused"))
+        }
+        if isHostedTest || isUITesting {
+            let url = FileManager.default.temporaryDirectory
+                .appendingPathComponent("catnotch-test-store-\(ProcessInfo.processInfo.processIdentifier)", isDirectory: true)
+            return CatNotchStore(directory: url, legacyDirectory: url.appendingPathComponent("legacy-unused"))
+        }
+        return CatNotchStore.standard()
+    }()
     private lazy var focus = FocusModel(store: store)
     private lazy var tasks = TaskModel(store: store)
     private lazy var nowPlaying = NowPlayingModel(store: store)
@@ -31,30 +46,37 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         SettingsWindow.installMainMenu()
+        if Self.isHostedTest {
+            return
+        }
         #if DEBUG
         let isDebugBuild = true
         #else
         let isDebugBuild = false
         #endif
-        let shouldPromptMove = AppInstall.shouldPromptMove(bundleURL: Bundle.main.bundleURL, isDebugBuild: isDebugBuild)
+        let shouldPromptMove = Self.isUITesting ? false : AppInstall.shouldPromptMove(bundleURL: Bundle.main.bundleURL, isDebugBuild: isDebugBuild)
         let resolvedLaunch = LaunchExperience.resolve(data: store.data, shouldPromptMove: shouldPromptMove)
         if resolvedLaunch.markExistingUserCompleted {
             store.update { $0.hasCompletedWelcome = true }
         }
-        notch = NotchController(store: store, focus: focus, tasks: tasks, nowPlaying: nowPlaying, agenda: agenda, shelf: shelf, screenshots: screenshots, system: system, usage: usage, claude: claude, update: update, initialLaunchMode: resolvedLaunch.mode)
+        notch = NotchController(store: store, focus: focus, tasks: tasks, nowPlaying: nowPlaying, agenda: agenda, shelf: shelf, screenshots: screenshots, system: system, usage: usage, claude: claude, update: update, initialLaunchMode: Self.isUITesting ? .idle : resolvedLaunch.mode)
         claude.onUsageTurnEnd = { [weak usage] provider, transcript in usage?.handleTurnEnd(provider, transcriptPath: transcript) }
-        claude.start()
+        if !Self.isUITesting {
+            claude.start()
+        }
         let settings = SettingsWindow(store: store, focus: focus, agenda: agenda, usage: usage, claude: claude, update: update)
         settings.notchBottom = { [weak self] in self?.notch?.openBottom() }
         self.settings = settings
-        update.startAutomatic()
-        if resolvedLaunch.mode != .moveToApplications {
-            Task { if await update.showWhatsNewIfUpdated() { settings.show() } }
+        if !Self.isUITesting {
+            update.startAutomatic()
+            if resolvedLaunch.mode != .moveToApplications {
+                Task { if await update.showWhatsNewIfUpdated() { settings.show() } }
+            }
+            shortcuts = [
+                GlobalShortcut(id: 1, key: kVK_ANSI_Comma, name: "Cmd+Option+,") { settings.show() },
+                GlobalShortcut(id: 2, key: kVK_ANSI_Period, name: "Cmd+Option+.") { [weak self] in self?.notch?.toggleFromKeyboard() },
+            ]
         }
-        shortcuts = [
-            GlobalShortcut(id: 1, key: kVK_ANSI_Comma, name: "Cmd+Option+,") { settings.show() },
-            GlobalShortcut(id: 2, key: kVK_ANSI_Period, name: "Cmd+Option+.") { [weak self] in self?.notch?.toggleFromKeyboard() },
-        ]
         NotificationCenter.default.addObserver(forName: .openSettings, object: nil, queue: .main) { _ in MainActor.assumeIsolated { settings.show() } }
     }
 }

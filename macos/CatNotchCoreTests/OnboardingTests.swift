@@ -2,6 +2,9 @@ import Foundation
 import Testing
 @testable import CatNotchCore
 
+@Suite(.tags(.unit, .onboarding))
+struct OnboardingUnitTests {
+
 @Test func onboardingDefaultFeaturesMatchSpec() {
     let defaults = OnboardingFeature.defaultSelection
     #expect(defaults.contains(.aiAgents))
@@ -144,4 +147,11 @@ import Testing
     #expect(AIApp.claude.limitsProvider == .claude)
     #expect(AIApp.antigravity.limitsProvider == .antigravity)
     #expect(AIApp.codex.limitsProvider == .codex)
+}
+
+@Test func stepNavigationReturnsNilAtBoundaries() {
+    let draft = OnboardingDraft()
+    #expect(draft.previousStep(before: .features) == nil)
+    #expect(draft.nextStep(after: .complete) == nil)
+}
 }

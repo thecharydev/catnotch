@@ -186,7 +186,7 @@ final class UpdateModel {
         pathMonitor = monitor
     }
 
-    private func fetchFeed() async -> UpdateCheckResult {
+    func fetchFeed() async -> UpdateCheckResult {
         guard let url = URL(string: "\(Self.releases)/latest/download/latest-mac.yml") else {
             return .failed(.invalidResponse)
         }

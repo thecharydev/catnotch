@@ -71,7 +71,7 @@ private final class Clock: @unchecked Sendable {
     var activity: String? { sessions.list.first?.activity }
 }
 
-@MainActor @Suite struct ClaudeSessionStates {
+@MainActor @Suite(.tags(.unit, .aiAgents)) struct ClaudeSessionStates {
     @Test func theHooksSayWhatASessionIsDoing() throws {
         let w = try World(); defer { w.finish() }
         #expect(!w.event("UserPromptSubmit") && w.state == .working)
@@ -130,7 +130,7 @@ private final class Clock: @unchecked Sendable {
     }
 }
 
-@MainActor @Suite struct ClaudeInterrupts {
+@MainActor @Suite(.tags(.unit, .aiAgents)) struct ClaudeInterrupts {
     @Test(arguments: ["[Request interrupted by user]", "[Request interrupted by user for tool use]"])
     func goesIdleOnTheMarkerEvenWithOtherEntriesAfterIt(text: String) throws {
         let w = try World(); defer { w.finish() }
@@ -172,9 +172,16 @@ private final class Clock: @unchecked Sendable {
         w.sessions.scan()
         #expect(w.state == .working)
     }
+
+    @Test func malformedJSONLTranscriptLinesAreIgnored() throws {
+        let w = try World(); defer { w.finish() }
+        try w.write("{not valid json\n" + w.entry("user", "still readable"))
+        w.sessions.scan()
+        #expect(w.last == "still readable")
+    }
 }
 
-@MainActor @Suite struct ClaudeLastMessage {
+@MainActor @Suite(.tags(.unit, .aiAgents)) struct ClaudeLastMessage {
     @Test func isYourLastMessageOnOneLineCutTo120AndNeverTheMarkerOrACommandEcho() throws {
         let w = try World(); defer { w.finish() }
         w.sessions.scan()
@@ -188,7 +195,7 @@ private final class Clock: @unchecked Sendable {
     }
 }
 
-@MainActor @Suite struct ClaudeArchiveAndFocus {
+@MainActor @Suite(.tags(.unit, .aiAgents)) struct ClaudeArchiveAndFocus {
     private func session(_ id: String, at: Double) -> ClaudeSession {
         ClaudeSession(id: id, project: id, source: .cli, state: .idle, at: Date(timeIntervalSince1970: at), last: "")
     }
@@ -230,7 +237,7 @@ private final class Clock: @unchecked Sendable {
 }
 
 // Spec 0042: a session is named by its title and shows the tool it is running.
-@MainActor @Suite struct ClaudeTitleAndActivity {
+@MainActor @Suite(.tags(.unit, .aiAgents)) struct ClaudeTitleAndActivity {
     @Test func theTitleIsTheNewestAiTitleElseTheFirstMessageCutTo50ElseTheFolder() throws {
         let w = try World(); defer { w.finish() }
         w.sessions.scan()
@@ -272,7 +279,7 @@ private final class Clock: @unchecked Sendable {
     }
 }
 
-@Suite struct ClaudeActivityText {
+@Suite(.tags(.unit, .aiAgents)) struct ClaudeActivityText {
     @Test(arguments: [
         ("Bash", ["command": "swift   test\n  -v"], "Bash: swift test -v"),
         ("Edit", ["file_path": "/a/b/ClaudeViews.swift"], "Edit: ClaudeViews.swift"),
@@ -289,6 +296,9 @@ private final class Clock: @unchecked Sendable {
         #expect(ClaudeActivity.describe(tool: "Bash", input: ["command": String(repeating: "x", count: 500)]).count == 100)
     }
 }
+
+@Suite(.tags(.unit, .aiAgents))
+struct ClaudeProviderSessionsUnitTests {
 
 @Test func antigravityListsRunningAndRecentTopLevelConversations() throws {
     let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
@@ -457,4 +467,20 @@ private final class Clock: @unchecked Sendable {
 
     // Missing metadata returns nil.
     #expect(CodexSessions.metadata(for: "missing", db: db, home: dir) == nil)
+}
+
+@Test func corruptSQLiteDatabasesReturnEmptySafely() throws {
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: dir) }
+
+    let agyDB = dir.appendingPathComponent("conversation_summaries.db")
+    let codexDB = dir.appendingPathComponent("state_5.sqlite")
+    try Data("not a sqlite database".utf8).write(to: agyDB)
+    try Data("corrupt sqlite bytes".utf8).write(to: codexDB)
+
+    let now = Date()
+    #expect(AntigravitySessions.read(agyDB, now: now).isEmpty)
+    #expect(CodexSessions.read(codexDB, now: now, keep: []).isEmpty)
+}
 }

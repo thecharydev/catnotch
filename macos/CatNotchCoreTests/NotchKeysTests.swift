@@ -6,6 +6,9 @@ private let pages: [NotchPage] = [.home, .desk, .calendar, .files]
 private var cal: Calendar { var c = Calendar(identifier: .gregorian); c.timeZone = TimeZone(identifier: "UTC")!; return c }
 private func day(_ d: Int, month: Int = 11) -> Date { cal.date(from: DateComponents(year: 2026, month: month, day: d))! }
 
+@Suite(.tags(.unit, .keyboardFocus))
+struct NotchKeysUnitTests {
+
 @Test func escapeAlwaysCloses() {
     for page in NotchPage.allCases {
         #expect(NotchKeys.action(for: .escape, option: false, page: page) == .close)
@@ -72,4 +75,12 @@ private func day(_ d: Int, month: Int = 11) -> Date { cal.date(from: DateCompone
     #expect(NotchKeys.escapeAction(draggingTile: false, typing: true, peeking: true) == .blurTextField)
     #expect(NotchKeys.escapeAction(draggingTile: false, typing: false, peeking: true) == .dismissPeek)
     #expect(NotchKeys.escapeAction(draggingTile: false, typing: false, peeking: false) == .closeNotch)
+}
+
+@Test func pageHandlesEmptyListAndZeroStep() {
+    #expect(NotchKeys.page(from: .calendar, step: 1, among: []) == .calendar)
+    #expect(NotchKeys.page(from: .calendar, step: -1, among: []) == .calendar)
+    #expect(NotchKeys.page(from: .desk, step: 0, among: pages) == .desk)
+    #expect(NotchKeys.page(from: .claude, step: 0, among: pages) == .home)
+}
 }

@@ -5,6 +5,9 @@ import Testing
 
 // MARK: State
 
+@Suite(.tags(.unit, .companionAppearance))
+struct CompanionUnitTests {
+
 @Test func companionSleepsThroughTheNightAndBurstsBeatSleep() {
     #expect(CompanionState.current(hour: 12, bursting: false) == .idle)
     #expect(CompanionState.current(hour: 23, bursting: false) == .sleeping)
@@ -361,4 +364,22 @@ private func straying(looksAround: Bool, pointer: Bool = true) -> Double {
     #expect(data.accentCharacter == .clover)
     data.avatar = .blob
     #expect(data.accentCharacter == .blob)
+}
+
+@Test func simHandlesZeroNegativeAndLargeDtSafely() {
+    var zero = CompanionSim(seed: 0.42)
+    let initial = zero.pose
+    zero.update(0)
+    #expect(zero.pose.y == initial.y && zero.pose.yaw.isFinite)
+
+    var large = CompanionSim(seed: 0.42)
+    var clamped = CompanionSim(seed: 0.42)
+    large.update(10.0)
+    clamped.update(0.05)
+    #expect(large.pose == clamped.pose)
+
+    var negative = CompanionSim(seed: 0.42)
+    negative.update(-0.02)
+    #expect(negative.pose.x.isFinite && negative.pose.y.isFinite && negative.pose.yaw.isFinite)
+}
 }

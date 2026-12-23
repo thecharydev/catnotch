@@ -103,6 +103,19 @@
 		B00000000000000000000081 /* ClaudeHooksTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000081 /* ClaudeHooksTests.swift */; };
 		B00000000000000000000262 /* AgentCompletionCoordinatorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000262 /* AgentCompletionCoordinatorTests.swift */; };
 		B00000000000000000000231 /* ClaudeSessionsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000231 /* ClaudeSessionsTests.swift */; };
+		B00000000000000000000201 /* TestTags.swift in Sources */ = {isa = PBXBuildFile; fileRef = D00000000000000000000201 /* TestTags.swift */; };
+		B00000000000000000000202 /* CoreIntegrationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D00000000000000000000202 /* CoreIntegrationTests.swift */; };
+		B00000000000000000000203 /* CoreRegressionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D00000000000000000000203 /* CoreRegressionTests.swift */; };
+		B00000000000000000000204 /* CoreSmokeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D00000000000000000000204 /* CoreSmokeTests.swift */; };
+		B00000000000000000000301 /* TestTags.swift in Sources */ = {isa = PBXBuildFile; fileRef = D00000000000000000000301 /* TestTags.swift */; };
+		B00000000000000000000302 /* AppIntegrationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D00000000000000000000302 /* AppIntegrationTests.swift */; };
+		B00000000000000000000303 /* AppRegressionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D00000000000000000000303 /* AppRegressionTests.swift */; };
+		B00000000000000000000304 /* AppSmokeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D00000000000000000000304 /* AppSmokeTests.swift */; };
+		B00000000000000000000305 /* SnapshotEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = D00000000000000000000305 /* SnapshotEngine.swift */; };
+		B00000000000000000000306 /* VisualRegressionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D00000000000000000000306 /* VisualRegressionTests.swift */; };
+		B00000000000000000000307 /* PerformanceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D00000000000000000000307 /* PerformanceTests.swift */; };
+		B00000000000000000000308 /* libCatNotchCore.a in Frameworks */ = {isa = PBXBuildFile; fileRef = A00000000000000000000005 /* libCatNotchCore.a */; };
+		B00000000000000000000401 /* CatNotchUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D00000000000000000000401 /* CatNotchUITests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -119,6 +132,27 @@
 			proxyType = 1;
 			remoteGlobalIDString = A00000000000000000000020;
 			remoteInfo = CatNotchCore;
+		};
+		C00000000000000000000003 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = D00000000000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = A00000000000000000000010;
+			remoteInfo = CatNotch;
+		};
+		C00000000000000000000004 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = D00000000000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = A00000000000000000000020;
+			remoteInfo = CatNotchCore;
+		};
+		C00000000000000000000005 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = D00000000000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = A00000000000000000000010;
+			remoteInfo = CatNotch;
 		};
 /* End PBXContainerItemProxy section */
 
@@ -220,6 +254,20 @@
 		A00000000000000000000081 /* ClaudeHooksTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClaudeHooksTests.swift; sourceTree = "<group>"; };
 		A00000000000000000000262 /* AgentCompletionCoordinatorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentCompletionCoordinatorTests.swift; sourceTree = "<group>"; };
 		A00000000000000000000231 /* ClaudeSessionsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClaudeSessionsTests.swift; sourceTree = "<group>"; };
+		E10000000000000000000007 /* CatNotchAppTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = CatNotchAppTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		E10000000000000000000008 /* CatNotchUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = CatNotchUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		D00000000000000000000201 /* TestTags.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TestTags.swift; sourceTree = "<group>"; };
+		D00000000000000000000202 /* CoreIntegrationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Integration/CoreIntegrationTests.swift; sourceTree = "<group>"; };
+		D00000000000000000000203 /* CoreRegressionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Regression/CoreRegressionTests.swift; sourceTree = "<group>"; };
+		D00000000000000000000204 /* CoreSmokeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Smoke/CoreSmokeTests.swift; sourceTree = "<group>"; };
+		D00000000000000000000301 /* TestTags.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TestTags.swift; sourceTree = "<group>"; };
+		D00000000000000000000302 /* AppIntegrationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppIntegrationTests.swift; sourceTree = "<group>"; };
+		D00000000000000000000303 /* AppRegressionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppRegressionTests.swift; sourceTree = "<group>"; };
+		D00000000000000000000304 /* AppSmokeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Smoke/AppSmokeTests.swift; sourceTree = "<group>"; };
+		D00000000000000000000305 /* SnapshotEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Visual/SnapshotEngine.swift; sourceTree = "<group>"; };
+		D00000000000000000000306 /* VisualRegressionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Visual/VisualRegressionTests.swift; sourceTree = "<group>"; };
+		D00000000000000000000307 /* PerformanceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Performance/PerformanceTests.swift; sourceTree = "<group>"; };
+		D00000000000000000000401 /* CatNotchUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CatNotchUITests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -246,6 +294,21 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		E00000000000000000000004 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				B00000000000000000000308 /* libCatNotchCore.a in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		E00000000000000000000005 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -255,6 +318,8 @@
 				F00000000000000000000002 /* CatNotch */,
 				F00000000000000000000003 /* CatNotchCore */,
 				F00000000000000000000004 /* CatNotchCoreTests */,
+				F00000000000000000000006 /* CatNotchAppTests */,
+				F00000000000000000000007 /* CatNotchUITests */,
 				F00000000000000000000005 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -368,6 +433,10 @@
 				A00000000000000000000322 /* MultiDisplayCoordinatorTests.swift */,
 				A00000000000000000000323 /* BalancedGlanceTests.swift */,
 				A00000000000000000000003 /* CatNotchCoreTests.swift */,
+				D00000000000000000000201 /* TestTags.swift */,
+				D00000000000000000000202 /* CoreIntegrationTests.swift */,
+				D00000000000000000000203 /* CoreRegressionTests.swift */,
+				D00000000000000000000204 /* CoreSmokeTests.swift */,
 				A00000000000000000000009 /* NotchHoverTests.swift */,
 				A00000000000000000000141 /* NotchKeysTests.swift */,
 			);
@@ -380,8 +449,32 @@
 				A00000000000000000000004 /* CatNotch.app */,
 				A00000000000000000000005 /* libCatNotchCore.a */,
 				A00000000000000000000006 /* CatNotchCoreTests.xctest */,
+				E10000000000000000000007 /* CatNotchAppTests.xctest */,
+				E10000000000000000000008 /* CatNotchUITests.xctest */,
 			);
 			name = Products;
+			sourceTree = "<group>";
+		};
+		F00000000000000000000006 /* CatNotchAppTests */ = {
+			isa = PBXGroup;
+			children = (
+				D00000000000000000000301 /* TestTags.swift */,
+				D00000000000000000000302 /* AppIntegrationTests.swift */,
+				D00000000000000000000303 /* AppRegressionTests.swift */,
+				D00000000000000000000304 /* AppSmokeTests.swift */,
+				D00000000000000000000305 /* SnapshotEngine.swift */,
+				D00000000000000000000306 /* VisualRegressionTests.swift */,
+				D00000000000000000000307 /* PerformanceTests.swift */,
+			);
+			path = CatNotchAppTests;
+			sourceTree = "<group>";
+		};
+		F00000000000000000000007 /* CatNotchUITests */ = {
+			isa = PBXGroup;
+			children = (
+				D00000000000000000000401 /* CatNotchUITests.swift */,
+			);
+			path = CatNotchUITests;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -439,6 +532,41 @@
 			productReference = A00000000000000000000006 /* CatNotchCoreTests.xctest */;
 			productType = "com.apple.product-type.bundle.unit-test";
 		};
+		E10000000000000000000040 /* CatNotchAppTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = G00000000000000000000005 /* Build configuration list for PBXNativeTarget "CatNotchAppTests" */;
+			buildPhases = (
+				H00000000000000000000004 /* Sources */,
+				E00000000000000000000004 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				I00000000000000000000003 /* PBXTargetDependency */,
+				I00000000000000000000004 /* PBXTargetDependency */,
+			);
+			name = CatNotchAppTests;
+			productName = CatNotchAppTests;
+			productReference = E10000000000000000000007 /* CatNotchAppTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+		E10000000000000000000050 /* CatNotchUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = G00000000000000000000006 /* Build configuration list for PBXNativeTarget "CatNotchUITests" */;
+			buildPhases = (
+				H00000000000000000000005 /* Sources */,
+				E00000000000000000000005 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				I00000000000000000000005 /* PBXTargetDependency */,
+			);
+			name = CatNotchUITests;
+			productName = CatNotchUITests;
+			productReference = E10000000000000000000008 /* CatNotchUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -465,6 +593,8 @@
 				A00000000000000000000010 /* CatNotch */,
 				A00000000000000000000020 /* CatNotchCore */,
 				A00000000000000000000030 /* CatNotchCoreTests */,
+				E10000000000000000000040 /* CatNotchAppTests */,
+				E10000000000000000000050 /* CatNotchUITests */,
 			);
 		};
 /* End PBXProject section */
@@ -612,8 +742,34 @@
 				B00000000000000000000322 /* MultiDisplayCoordinatorTests.swift in Sources */,
 				B00000000000000000000323 /* BalancedGlanceTests.swift in Sources */,
 				B00000000000000000000003 /* CatNotchCoreTests.swift in Sources */,
+				B00000000000000000000201 /* TestTags.swift in Sources */,
+				B00000000000000000000202 /* CoreIntegrationTests.swift in Sources */,
+				B00000000000000000000203 /* CoreRegressionTests.swift in Sources */,
+				B00000000000000000000204 /* CoreSmokeTests.swift in Sources */,
 				B00000000000000000000008 /* NotchHoverTests.swift in Sources */,
 				B00000000000000000000141 /* NotchKeysTests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		H00000000000000000000004 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				B00000000000000000000301 /* TestTags.swift in Sources */,
+				B00000000000000000000302 /* AppIntegrationTests.swift in Sources */,
+				B00000000000000000000303 /* AppRegressionTests.swift in Sources */,
+				B00000000000000000000304 /* AppSmokeTests.swift in Sources */,
+				B00000000000000000000305 /* SnapshotEngine.swift in Sources */,
+				B00000000000000000000306 /* VisualRegressionTests.swift in Sources */,
+				B00000000000000000000307 /* PerformanceTests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		H00000000000000000000005 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				B00000000000000000000401 /* CatNotchUITests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -629,6 +785,21 @@
 			isa = PBXTargetDependency;
 			target = A00000000000000000000020 /* CatNotchCore */;
 			targetProxy = C00000000000000000000002 /* PBXContainerItemProxy */;
+		};
+		I00000000000000000000003 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = A00000000000000000000010 /* CatNotch */;
+			targetProxy = C00000000000000000000003 /* PBXContainerItemProxy */;
+		};
+		I00000000000000000000004 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = A00000000000000000000020 /* CatNotchCore */;
+			targetProxy = C00000000000000000000004 /* PBXContainerItemProxy */;
+		};
+		I00000000000000000000005 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = A00000000000000000000010 /* CatNotch */;
+			targetProxy = C00000000000000000000005 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -754,6 +925,48 @@
 			};
 			name = Release;
 		};
+		J00000000000000000000009 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = com.thecharydev.catnotch.apptests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/CatNotch.app/Contents/MacOS/CatNotch";
+			};
+			name = Debug;
+		};
+		J00000000000000000000010 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = com.thecharydev.catnotch.apptests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/CatNotch.app/Contents/MacOS/CatNotch";
+			};
+			name = Release;
+		};
+		J00000000000000000000011 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = com.thecharydev.catnotch.uitests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TEST_TARGET_NAME = CatNotch;
+			};
+			name = Debug;
+		};
+		J00000000000000000000012 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = com.thecharydev.catnotch.uitests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TEST_TARGET_NAME = CatNotch;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -789,6 +1002,24 @@
 			buildConfigurations = (
 				J00000000000000000000007 /* Debug */,
 				J00000000000000000000008 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		G00000000000000000000005 /* Build configuration list for PBXNativeTarget "CatNotchAppTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				J00000000000000000000009 /* Debug */,
+				J00000000000000000000010 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		G00000000000000000000006 /* Build configuration list for PBXNativeTarget "CatNotchUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				J00000000000000000000011 /* Debug */,
+				J00000000000000000000012 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

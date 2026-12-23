@@ -10,6 +10,9 @@ private func frames(_ motion: ReloadMotion, from start: Double, until end: Doubl
     stride(from: start, through: end, by: step).map { motion.frame(at: $0) }
 }
 
+@Suite(.tags(.unit, .animations))
+struct ReloadMotionUnitTests {
+
 @Test func beforeItStartsItIsTheRefreshIcon() {
     let frame = ReloadMotion(start: 10).frame(at: 9)
     #expect(frame.rotation == 0 && frame.sweep == ReloadMotion.iconSweep && frame.head == 1)
@@ -59,4 +62,16 @@ func itAlwaysLandsOnTheExactIconWithoutJumpingOrTurningBackwards(finishAt: Doubl
     motion.finish(at: 0.02) // an immediate answer
     #expect(motion.settledAt! >= ReloadMotion.morph + ReloadMotion.slowDown)
     #expect(motion.frame(at: ReloadMotion.morph).head == 0)
+}
+
+@Test func negativeTimeReturnsRestAndDuplicateFinishIsIgnored() {
+    var motion = ReloadMotion(start: 0)
+    let before = motion.frame(at: -5)
+    #expect(before.rotation == 0 && before.sweep == ReloadMotion.iconSweep && before.head == 1)
+
+    motion.finish(at: 1.0)
+    let firstSettled = motion.settledAt
+    motion.finish(at: 5.0)
+    #expect(motion.settledAt == firstSettled)
+}
 }

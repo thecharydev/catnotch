@@ -5,6 +5,9 @@ import Testing
 private let t0 = Date(timeIntervalSince1970: 1_762_000_000)
 private func after(_ s: TimeInterval) -> Date { t0.addingTimeInterval(s) }
 
+@Suite(.tags(.unit, .focusTasks))
+struct FocusTimerUnitTests {
+
 @Test func startRunsDownAndFinishesOnce() {
     var timer = FocusTimer()
     #expect(timer.phase == .idle)
@@ -78,6 +81,7 @@ private func after(_ s: TimeInterval) -> Date { t0.addingTimeInterval(s) }
 
 @Test func loggedSessionsSurviveARelaunchAndOldOnesAreDropped() {
     let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
     func open() -> CatNotchStore {
         CatNotchStore(directory: root.appendingPathComponent("CatNotch"), legacyDirectory: root.appendingPathComponent("DeskNotch"))
     }
@@ -135,6 +139,7 @@ private func after(_ s: TimeInterval) -> Date { t0.addingTimeInterval(s) }
 
 @Test func sessionExactlyAtTheCutoffIsDropped() {
     let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
     let store = CatNotchStore(directory: root.appendingPathComponent("CatNotch"), legacyDirectory: root.appendingPathComponent("DeskNotch"))
     let now = Date(timeIntervalSince1970: 1_762_000_000)
     let edge = FocusSession(at: now.timeIntervalSince1970 * 1000 - 90 * 86_400_000, minutes: 5)
@@ -143,4 +148,19 @@ private func after(_ s: TimeInterval) -> Date { t0.addingTimeInterval(s) }
     store.logFocus(FocusSession(at: now.timeIntervalSince1970 * 1000, minutes: 25), now: now)
     #expect(store.data.focusLog.map(\.at).contains(edge.at) == false)
     #expect(store.data.focusLog.map(\.at).contains(inside.at))
+}
+
+@Test func tickBeforeStartTimeDoesNotFinishAndCapsRemainingAtDuration() {
+    var timer = FocusTimer()
+    timer.start(minutes: 1, at: t0)
+    #expect(timer.tick(at: after(-10)) == nil)
+    #expect(timer.phase == .running)
+    #expect(timer.remaining(at: after(-10)) == 70)
+}
+
+@Test func nanFocusMinutesFallsBackTo25() {
+    var data = StoreData()
+    data.settings["focusMinutes"] = .number(.nan)
+    #expect(data.focusMinutes == 25)
+}
 }
