@@ -56,6 +56,7 @@ add_unit_suites() {
     "CatNotchCoreTests/NotchKeysUnitTests"
     "CatNotchCoreTests/NotchLayoutUnitTests"
     "CatNotchCoreTests/NotchLookUnitTests"
+    "CatNotchCoreTests/NotchPagesUnitTests"
     "CatNotchCoreTests/NotchSizeUnitTests"
     "CatNotchCoreTests/NowPlayingUnitTests"
     "CatNotchCoreTests/OnboardingUnitTests"

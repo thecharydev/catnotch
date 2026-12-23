@@ -2,7 +2,9 @@ import Foundation
 
 extension NotchPage {
     /// The sections the dock shows, in order. Calendar and the pages in `off` can be switched off in Settings; Home never is.
-    public static func shown(calendar: Bool, off: Set<NotchPage> = []) -> [NotchPage] { allCases.filter { ($0 != .calendar || calendar) && !off.contains($0) } }
+    public static func shown(calendar: Bool, off: Set<NotchPage> = [], order: [NotchPage] = NotchPage.reorderableDefaultOrder) -> [NotchPage] {
+        NotchPageOrder.shown(calendar: calendar, off: off, order: order)
+    }
 }
 
 public enum NotchKey: Sendable { case left, right, up, down, escape }
