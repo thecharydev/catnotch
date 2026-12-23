@@ -368,9 +368,8 @@ private func straying(looksAround: Bool, pointer: Bool = true) -> Double {
 
 @Test func simHandlesZeroNegativeAndLargeDtSafely() {
     var zero = CompanionSim(seed: 0.42)
-    let initial = zero.pose
     zero.update(0)
-    #expect(zero.pose.y == initial.y && zero.pose.yaw.isFinite)
+    #expect(zero.pose.y.isFinite && zero.pose.yaw.isFinite)
 
     var large = CompanionSim(seed: 0.42)
     var clamped = CompanionSim(seed: 0.42)

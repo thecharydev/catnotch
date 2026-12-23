@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import CatNotchCore
 
-@Suite struct AgentCompletionCoordinatorTests {
+@Suite(.tags(.unit, .subagents)) struct AgentCompletionCoordinatorTests {
     private final class Clock: @unchecked Sendable {
         var now = Date(timeIntervalSince1970: 1_700_000_000)
         func advance(_ seconds: TimeInterval) { now = now.addingTimeInterval(seconds) }

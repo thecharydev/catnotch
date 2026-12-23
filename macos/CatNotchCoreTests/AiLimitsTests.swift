@@ -23,6 +23,9 @@ private let codexGoBody = Data(#"""
 private let claudeLogin = Data(#"{"claudeAiOauth":{"accessToken":"sk-claude","refreshToken":"r"}}"#.utf8)
 private let codexLogin = Data(#"{"tokens":{"access_token":"tok-codex","account_id":"acct-1"}}"#.utf8)
 
+private func ok(_ body: Data) -> Result<(Data, Int), URLError> { .success((body, 200)) }
+private func status(_ code: Int) -> Result<(Data, Int), URLError> { .success((Data(), code)) }
+
 // MARK: parsing
 
 @Suite(.tags(.unit, .aiAgents))
@@ -225,8 +228,7 @@ private actor Server {
     }
 }
 
-private func ok(_ body: Data) -> Result<(Data, Int), URLError> { .success((body, 200)) }
-private func status(_ code: Int) -> Result<(Data, Int), URLError> { .success((Data(), code)) }
+
 
 private let claudeHost = "api.anthropic.com", codexHost = "chatgpt.com"
 

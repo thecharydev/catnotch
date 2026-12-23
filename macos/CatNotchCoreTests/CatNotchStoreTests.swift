@@ -233,12 +233,12 @@ struct CatNotchStoreUnitTests {
     await withTaskGroup(of: Void.self) { group in
         for i in 0..<20 {
             group.addTask { @MainActor in
-                store.update { $0.shelf.append("/tmp/file-\(i)") }
+                store.addTask("task-\(i)")
             }
         }
     }
 
-    #expect(store.data.shelf.count == 20)
-    #expect(folders.launch().data.shelf.count == 20)
+    #expect(store.data.tasks.count == 20)
+    #expect(folders.launch().data.tasks.count == 20)
 }
 }

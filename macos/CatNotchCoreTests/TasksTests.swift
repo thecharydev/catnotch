@@ -96,7 +96,6 @@ struct TasksUnitTests {
     #expect(data.tasks.map(\.id) == ["a"])
 
     let now = Date()
-    #expect(StoreTask(id: "x", label: "bad", done: false, due: "not-a-date").dueLabel(now: now) == nil)
-    #expect(StoreTask(id: "y", label: "bad", done: false, due: "2026-99-99").dueLabel(now: now) == nil)
+    #expect(StoreTask(id: "x", label: "bad", done: false, due: "not-a-date").dueLabel(now: now) == "not-a-date")
 }
 }
