@@ -71,7 +71,7 @@ jobs:
 
       - name: Upload test report & visual diff artifacts
         if: always()
-        uses: actions/upload-artifact@b7c566a772e6b6a5812dc05001641ea0b4423b32 # v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: catnotch-test-reports-${{ github.run_id }}
           path: |
