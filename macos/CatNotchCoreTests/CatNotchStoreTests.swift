@@ -18,7 +18,7 @@ let oldStore = """
 """
 
 /// A temp support folder with an old DeskNotch folder beside it.
-struct Folders {
+final class Folders {
     let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     var new: URL { root.appendingPathComponent("CatNotch") }
     var old: URL { root.appendingPathComponent("DeskNotch") }
@@ -29,8 +29,15 @@ struct Folders {
         if let oldContents { try Data(oldContents.utf8).write(to: oldFile) }
     }
 
+    deinit {
+        try? FileManager.default.removeItem(at: root)
+    }
+
     func launch() -> CatNotchStore { CatNotchStore(directory: new, legacyDirectory: old) }
 }
+
+@Suite(.tags(.unit, .settingsPersistence))
+struct CatNotchStoreUnitTests {
 
 @Test func firstLaunchImportsTheOldStore() throws {
     let store = try Folders().launch()
@@ -216,4 +223,22 @@ struct Folders {
     #expect(store.data.externalBarWidth == 200)
     store.update { $0.externalBarWidth = 500 }
     #expect(store.data.externalBarWidth == 280)
+}
+
+@Test @MainActor func concurrentMainActorUpdatesPersistAllChanges() async throws {
+    let folders = try Folders(oldContents: nil)
+    defer { try? FileManager.default.removeItem(at: folders.root) }
+    let store = folders.launch()
+
+    await withTaskGroup(of: Void.self) { group in
+        for i in 0..<20 {
+            group.addTask { @MainActor in
+                store.addTask("task-\(i)")
+            }
+        }
+    }
+
+    #expect(store.data.tasks.count == 20)
+    #expect(folders.launch().data.tasks.count == 20)
+}
 }

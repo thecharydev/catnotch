@@ -3,9 +3,12 @@ import Testing
 @testable import CatNotchCore
 
 private let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-private func launch() -> CatNotchStore {
-    CatNotchStore(directory: root.appendingPathComponent("CatNotch"), legacyDirectory: root.appendingPathComponent("DeskNotch"))
+private func launch(in dir: URL = root) -> CatNotchStore {
+    CatNotchStore(directory: dir.appendingPathComponent("CatNotch"), legacyDirectory: dir.appendingPathComponent("DeskNotch"))
 }
+
+@Suite(.tags(.unit, .companionAppearance))
+struct NotchLookUnitTests {
 
 @Test func styleReadsOldNamesAndDefaultsToBlack() {
     #expect(NotchStyle(setting: "glass") == .glass)
@@ -24,11 +27,13 @@ private func launch() -> CatNotchStore {
 }
 
 @Test func styleAndFlavorPersistUnderTheElectronKeys() {
-    let s = launch()
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let s = launch(in: dir)
     s.update { $0.notchStyle = .glass; $0.notchFlavor = .frappe }
     #expect(s.data.settings["notchStyle"] == .string("glass"))
     #expect(s.data.settings["notchFlavor"] == .string("frappe"))
-    let reloaded = launch()
+    let reloaded = launch(in: dir)
     #expect(reloaded.data.notchStyle == .glass)
     #expect(reloaded.data.notchFlavor == .frappe)
 }
@@ -49,13 +54,15 @@ private func launch() -> CatNotchStore {
 }
 
 @Test func colourChoicesPersistUnderTheElectronKeys() {
-    let s = launch()
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let s = launch(in: dir)
     #expect(s.data.notchTint == NotchTint()) // nothing saved: the flavour's own look
     s.update { $0.notchColor = 0x112233; $0.notchAccent = 0xa6e3a1; $0.notchOpacity = 0.5; $0.catAccent = "Peach" }
     #expect(s.data.settings["notchColor"] == .string("#112233"))
     #expect(s.data.settings["notchAccent"] == .string("#a6e3a1"))
     #expect(s.data.settings["notchOpacity"] == .number(0.5))
-    let reloaded = launch()
+    let reloaded = launch(in: dir)
     #expect(reloaded.data.notchTint == NotchTint(fill: 0x112233, rim: 0xa6e3a1, opacity: 0.5))
     #expect(reloaded.data.catAccent == "Peach")
     s.update { $0.notchColor = nil }
@@ -67,4 +74,5 @@ private func launch() -> CatNotchStore {
     #expect(Flavor.mocha.accent(named: "nonsense") == Flavor.mocha.mauve)
     let look = CompanionLook(character: .catppuccin, flavor: .mocha, coat: Flavor.mocha.accent(named: "Red"))
     #expect(look.ink == Flavor.mocha.red && look.bow == Flavor.mocha.pink) // the bow steps aside for a red coat
+}
 }

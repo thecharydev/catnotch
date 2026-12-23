@@ -17,8 +17,12 @@ private struct Disk {
     }
 }
 
+@Suite(.tags(.unit, .filesScreenshots))
+struct ShelfUnitTests {
+
 @Test func shelfItemSurvivesAMove() throws {
     let disk = try Disk()
+    defer { try? FileManager.default.removeItem(at: disk.root) }
     let a = try disk.file("a.txt")
     let item = FileRef(url: a)
     let moved = disk.root.appendingPathComponent("b.txt")
@@ -29,12 +33,14 @@ private struct Disk {
 
 @Test func shelfItemFallsBackToItsPathWithoutABookmark() throws {
     let disk = try Disk()
+    defer { try? FileManager.default.removeItem(at: disk.root) }
     let a = try disk.file("a.txt")
     #expect(FileRef(path: a.path, bookmark: nil).resolve()?.url.path == a.path)
 }
 
 @Test func goneFileResolvesToNothing() throws {
     let disk = try Disk()
+    defer { try? FileManager.default.removeItem(at: disk.root) }
     let a = try disk.file("a.txt")
     let item = FileRef(url: a)
     try FileManager.default.removeItem(at: a)
@@ -44,6 +50,7 @@ private struct Disk {
 
 @Test func addToShelfKeepsOrderAndSkipsDuplicates() throws {
     let disk = try Disk()
+    defer { try? FileManager.default.removeItem(at: disk.root) }
     let a = try disk.file("a.txt"), b = try disk.file("b.txt")
     var data = StoreData()
     data.addToShelf([a, b])
@@ -54,6 +61,7 @@ private struct Disk {
 
 @Test func removeFromShelfTakesOnlyThatItem() throws {
     let disk = try Disk()
+    defer { try? FileManager.default.removeItem(at: disk.root) }
     let a = try disk.file("a.txt"), b = try disk.file("b.txt")
     var data = StoreData()
     data.addToShelf([a, b])
@@ -63,6 +71,7 @@ private struct Disk {
 
 @Test func removeFromShelfPathsTakesAllMatchingItems() throws {
     let disk = try Disk()
+    defer { try? FileManager.default.removeItem(at: disk.root) }
     let a = try disk.file("a.txt"), b = try disk.file("b.txt"), c = try disk.file("c.txt")
     var data = StoreData()
     data.addToShelf([a, b, c])
@@ -72,6 +81,7 @@ private struct Disk {
 
 @Test func refreshFollowsAMovedFileAndBookmarksOldPaths() throws {
     let disk = try Disk()
+    defer { try? FileManager.default.removeItem(at: disk.root) }
     let a = try disk.file("a.txt"), c = try disk.file("c.txt")
     var data = StoreData()
     data.addToShelf([a])
@@ -101,6 +111,7 @@ private struct Disk {
 
 @Test func photoSurvivesASaveAndReload() throws {
     let disk = try Disk()
+    defer { try? FileManager.default.removeItem(at: disk.root) }
     let picked = try disk.file("me.png")
     var data = StoreData()
     data.photo = FileRef(url: picked)
@@ -118,6 +129,7 @@ private struct Disk {
 
 @Test func newestScreenshotsAreCapturesOnlyNewestFirst() throws {
     let disk = try Disk()
+    defer { try? FileManager.default.removeItem(at: disk.root) }
     let now = Date()
     try disk.file("old.png", created: now - 300)
     try disk.file("mid.jpg", created: now - 200)
@@ -134,6 +146,7 @@ private struct Disk {
 
 @Test func aFolderWeMayNotReadIsBlockedAMissingOneIsNot() throws {
     let disk = try Disk()
+    defer { try? FileManager.default.removeItem(at: disk.root) }
     let locked = disk.root.appendingPathComponent("locked")
     try FileManager.default.createDirectory(at: locked, withIntermediateDirectories: false)
     try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: locked.path)
@@ -163,6 +176,7 @@ private struct Disk {
 
 @Test func everyScreenshotIsListedNotOnlyTheNewest40() throws {
     let disk = try Disk()
+    defer { try? FileManager.default.removeItem(at: disk.root) }
     let now = Date()
     for i in 0..<45 { try disk.file("shot \(i).png", created: now - Double(i)) }
     let found = Screenshots.newest(in: disk.root) { _ in true }
@@ -172,6 +186,7 @@ private struct Disk {
 
 @Test func onlyTheNewestClipboardCapturesAreKept() throws {
     let disk = try Disk()
+    defer { try? FileManager.default.removeItem(at: disk.root) }
     let now = Date()
     for i in 0..<5 { try disk.file("Clipboard \(i).png", created: now - Double(i)) }
     let kept = Screenshots.keepNewest(in: disk.root, count: 3)
@@ -186,4 +201,17 @@ private struct Disk {
                   "c": CGRect(x: 120, y: 0, width: 50, height: 50)]
     #expect(Screenshots.touched(by: CGRect(x: 40, y: 20, width: 30, height: 5), frames: frames) == ["a", "b"])
     #expect(Screenshots.touched(by: CGRect(x: 52, y: 0, width: 6, height: 60), frames: frames).isEmpty) // in a gap
+}
+
+@Test func keepNewestZeroDeletesImagesAndPreservesNonClipboardFiles() throws {
+    let disk = try Disk()
+    defer { try? FileManager.default.removeItem(at: disk.root) }
+    let now = Date()
+    try disk.file("Clipboard 1.png", created: now)
+    try disk.file("notes.txt", created: now)
+    let kept = Screenshots.keepNewest(in: disk.root, count: 0)
+    #expect(kept.isEmpty)
+    let left = try FileManager.default.contentsOfDirectory(atPath: disk.root.path)
+    #expect(left == ["notes.txt"])
+}
 }

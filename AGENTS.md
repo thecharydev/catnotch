@@ -58,8 +58,15 @@ Needs full Xcode. If `xcodebuild` complains about Command Line Tools, set `DEVEL
 
 ## Testing rules
 
-- Framework is Swift Testing. Tests sit in `macos/CatNotchCoreTests/`, one test file per feature (named after the feature, not always after the Core file).
-- Test the logic in `macos/CatNotchCore`; keep views and AppKit glue thin.
+- Framework is Swift Testing (plus `XCTest` for `PerformanceTests` and `CatNotchUITests`). Tests live in `macos/CatNotchCoreTests/`, `macos/CatNotchAppTests/`, and `macos/CatNotchUITests/`.
+- Test the logic in `macos/CatNotchCore` and app/UI/regression/visual behavior in `macos/CatNotchAppTests`.
+- Developer commands (`make test-unit`, `make test-integration`, `make test-regression`, `make test-visual`, `make test-performance`, `make test-smoke`, `make test-feature FEATURE=...`, `make test-quick`, `make test-all`, `make test-release`, `make test-report`) are documented in `docs/testing.md`.
+- Permanent engineering rules:
+  - New features require appropriate tests; confirmed bug fixes require a reproducible regression test; shared component changes require cross-feature regression validation.
+  - Never weaken assertions, delete tests, or silently skip failing tests to obtain passing CI.
+  - Never automatically accept visual baseline changes (`TEST_RUNNER_UPDATE_SNAPSHOTS=1` must be explicit and reviewed).
+  - Never modify real user configurations, credentials, agent settings (`~/.claude`, `~/.codex`, `~/.gemini`), or `~/Library/Application Support/CatNotch` in tests; always use temporary directories and isolated stores.
+  - Clearly distinguish passed, failed, skipped, and unverified/physical-hardware tests.
 
 ## Specs
 

@@ -8,7 +8,7 @@ import Testing
 
 private let token = "test-token"
 /// One parent for every suite here: each binds loopback ports, and suites run in parallel unless nested under a serialized one.
-@MainActor @Suite(.serialized) enum ClaudeHookServer {}
+@MainActor @Suite(.serialized, .tags(.unit, .aiAgents)) enum ClaudeHookServer {}
 
 private let reportingEvents = ["SessionEnd", "UserPromptSubmit", "Stop", "PreCompact", "PostCompact", "PostToolUse"]
 
@@ -610,6 +610,61 @@ extension ClaudeHookServer {
         #expect(await call(rig, "/desknotch/permission", body: ["pad": String(repeating: "x", count: 1_100_000)]).status == 413)
         #expect(await call(rig, "/desknotch/permission", body: "not an object").status == 200) // Claude then shows its own prompt
         #expect(rig.hooks.requests.isEmpty)
+    }
+
+    @Test func invalidUTF8BodyAndTruncatedBodyDoNotQueueOrBreakTheServer() async throws {
+        let rig = try Rig(); defer { rig.finish() }
+        await rig.launch()
+        let port = rig.port
+
+        // 1. Invalid UTF-8 bytes in JSON body -> 200 {} and nothing queued.
+        let invalidReply: Reply = await withCheckedContinuation { done in DispatchQueue.global().async {
+            let fd = socket(AF_INET, SOCK_STREAM, 0)
+            defer { close(fd) }
+            var addr = sockaddr_in()
+            addr.sin_family = sa_family_t(AF_INET)
+            addr.sin_port = in_port_t(port).bigEndian
+            addr.sin_addr.s_addr = inet_addr("127.0.0.1")
+            let ok = withUnsafePointer(to: &addr) { $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { connect(fd, $0, socklen_t(MemoryLayout<sockaddr_in>.size)) } }
+            guard ok == 0 else { return done.resume(returning: Reply(status: 0, json: nil)) }
+            let payload = Data([0xFF, 0xFE, 0xFD, 0x80])
+            let head = "POST /desknotch/permission HTTP/1.1\r\nHost: 127.0.0.1:\(port)\r\nContent-Type: application/json\r\nContent-Length: \(payload.count)\r\nAuthorization: Bearer \(token)\r\n\r\n"
+            let req = Data(head.utf8) + payload
+            _ = req.withUnsafeBytes { send(fd, $0.baseAddress, req.count, 0) }
+            var received = Data()
+            var chunk = [UInt8](repeating: 0, count: 4096)
+            while true {
+                let n = recv(fd, &chunk, chunk.count, 0)
+                if n <= 0 { break }
+                received.append(chunk, count: n)
+            }
+            let text = String(decoding: received, as: UTF8.self)
+            guard let line = text.split(separator: "\r\n").first, let status = Int(line.split(separator: " ")[1]) else {
+                return done.resume(returning: Reply(status: 0, json: nil))
+            }
+            let bodyText = text.components(separatedBy: "\r\n\r\n").dropFirst().joined(separator: "\r\n\r\n")
+            done.resume(returning: Reply(status: status, json: bodyText.isEmpty ? nil : try? JSONSerialization.jsonObject(with: Data(bodyText.utf8))))
+        } }
+        #expect(invalidReply.status == 200)
+        #expect(isEmpty(invalidReply.json))
+        #expect(rig.hooks.requests.isEmpty)
+
+        // 2. Truncated HTTP body (Content-Length: 100, only 5 bytes sent, then EOF) -> nothing queued, server stays healthy.
+        await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in DispatchQueue.global().async {
+            let fd = socket(AF_INET, SOCK_STREAM, 0)
+            defer { close(fd); done.resume() }
+            var addr = sockaddr_in()
+            addr.sin_family = sa_family_t(AF_INET)
+            addr.sin_port = in_port_t(port).bigEndian
+            addr.sin_addr.s_addr = inet_addr("127.0.0.1")
+            let ok = withUnsafePointer(to: &addr) { $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { connect(fd, $0, socklen_t(MemoryLayout<sockaddr_in>.size)) } }
+            guard ok == 0 else { return }
+            let req = Data("POST /desknotch/permission HTTP/1.1\r\nHost: 127.0.0.1:\(port)\r\nContent-Type: application/json\r\nContent-Length: 100\r\nAuthorization: Bearer \(token)\r\n\r\n{\"a\":".utf8)
+            _ = req.withUnsafeBytes { send(fd, $0.baseAddress, req.count, 0) }
+            shutdown(fd, SHUT_WR)
+        } }
+        #expect(rig.hooks.requests.isEmpty)
+        #expect(await call(rig, "/desknotch/event").status == 200)
     }
 
     @Test func aTwentyFirstWaitingRequestGoesStraightBack() async throws {

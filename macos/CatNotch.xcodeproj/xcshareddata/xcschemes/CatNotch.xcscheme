@@ -14,6 +14,14 @@
             <BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="A00000000000000000000030" BuildableName="CatNotchCoreTests.xctest" BlueprintName="CatNotchCoreTests" ReferencedContainer="container:CatNotch.xcodeproj">
             </BuildableReference>
          </TestableReference>
+         <TestableReference skipped="NO">
+            <BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="E10000000000000000000040" BuildableName="CatNotchAppTests.xctest" BlueprintName="CatNotchAppTests" ReferencedContainer="container:CatNotch.xcodeproj">
+            </BuildableReference>
+         </TestableReference>
+         <TestableReference skipped="NO">
+            <BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="E10000000000000000000050" BuildableName="CatNotchUITests.xctest" BlueprintName="CatNotchUITests" ReferencedContainer="container:CatNotch.xcodeproj">
+            </BuildableReference>
+         </TestableReference>
       </Testables>
    </TestAction>
    <LaunchAction buildConfiguration="Debug" selectedDebuggerIdentifier="Xcode.DebuggerFoundation.Debugger.LLDB" selectedLauncherIdentifier="Xcode.DebuggerFoundation.Launcher.LLDB" launchStyle="0" useCustomWorkingDirectory="NO" ignoresPersistentStateOnLaunch="NO" debugDocumentVersioning="YES" debugServiceExtension="internal" allowLocationSimulation="YES">

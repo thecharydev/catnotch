@@ -20,7 +20,7 @@ private func hex(_ color: CGColor?) -> UInt32 {
 }
 
 /// Declined and cancelled events never show. An event with no attendees is never declined.
-private func shown(_ event: EKEvent) -> Bool {
+func shown(_ event: EKEvent) -> Bool {
     event.status != .canceled && event.attendees?.first(where: \.isCurrentUser)?.participantStatus != .declined
 }
 

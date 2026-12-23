@@ -3,6 +3,9 @@ import Foundation
 import Testing
 @testable import CatNotchCore
 
+@Suite(.tags(.unit, .companionAppearance))
+struct HomeTilesUnitTests {
+
 @Test func homeOrderDefaultsAndRoundTrips() throws {
     var data = StoreData()
     #expect(data.homeOrder == [.companion, .tasks, .music, .usage])
@@ -67,4 +70,17 @@ import Testing
     #expect(HomeTileOrder.visibleSet(showAvatar: true, deskEnabled: true, hasTasks: true, showMusic: true, hasTrack: true, usageAvailable: true) == [.companion, .tasks, .music, .usage])
     #expect(HomeTileOrder.visibleSet(showAvatar: true, deskEnabled: false, hasTasks: true, showMusic: false, hasTrack: true, usageAvailable: false) == [.companion])
     #expect(HomeTileOrder.visibleSet(showAvatar: false, deskEnabled: true, hasTasks: false, showMusic: false, hasTrack: true, usageAvailable: false).isEmpty)
+}
+
+@Test func dragStepWithEmptyTilesAndMoveWithOutOfBoundsIndex() {
+    let step = HomeTileDrag.step(tiles: [], dragging: .companion, startMinX: 0, translation: 120, gap: 10)
+    #expect(step == HomeTileDrag.Step(targetIndex: 0, offset: 0))
+
+    let visible: Set<HomeTile> = [.companion, .music, .usage]
+    let clampedHigh = HomeTileOrder.move([.companion, .tasks, .music, .usage], tile: .companion, toVisibleIndex: 99, visible: visible)
+    #expect(clampedHigh == [.music, .tasks, .usage, .companion])
+
+    let clampedLow = HomeTileOrder.move([.companion, .tasks, .music, .usage], tile: .usage, toVisibleIndex: -5, visible: visible)
+    #expect(clampedLow == [.usage, .tasks, .companion, .music])
+}
 }

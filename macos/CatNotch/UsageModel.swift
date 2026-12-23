@@ -109,7 +109,7 @@ final class UsageModel {
         }
     }
 
-    private func merge(_ updated: ProviderLimits) {
+    func merge(_ updated: ProviderLimits) {
         var next = readings ?? []
         if let i = next.firstIndex(where: { $0.name == updated.name }) { next[i] = updated }
         else { next.append(updated) }

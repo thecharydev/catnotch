@@ -4,6 +4,9 @@ import Testing
 
 // MARK: headphones (from useHeadphones.ts)
 
+@Suite(.tags(.unit, .systemIntegrations))
+struct GlanceUnitTests {
+
 @Test(arguments: [("Headphones (WH-1000XM4)", "WH-1000XM4"), ("AirPods Pro", "AirPods Pro"), ("Sam's Buds Hands-Free", "Sam's Buds Hands-Free")])
 func headphoneNameIsTidied(label: String, name: String) {
     #expect(Headphones.name(of: label) == name)
@@ -51,4 +54,10 @@ func headphoneNameIsTidied(label: String, name: String) {
 
 @Test func mdlsCountsSurviveAPathListedTwice() {
     #expect(TopApps.counts(paths: ["/a", "/a"], mdls: "4\u{0}2") == ["/a": 4])
+}
+
+@Test func topAppsZeroLimitAndEmptyHeadphoneName() {
+    #expect(TopApps.rank(["/A/Safari.app": 10], excluding: nil, limit: 0).isEmpty)
+    #expect(Headphones.name(of: "") == "")
+}
 }

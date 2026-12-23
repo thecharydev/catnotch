@@ -2,6 +2,9 @@ import CoreGraphics
 import Testing
 @testable import CatNotchCore
 
+@Suite(.tags(.unit, .notchLifecycle))
+struct NotchLayoutUnitTests {
+
 @Test func homeIsAsWideAsItsTilesAndNeverUnder320() {
     let wide = NotchLayout.homeContent(tiles: [236, 328, 192])
     #expect(wide.width == 236 + 328 + 192 + 2 * NotchLayout.gap)
@@ -38,8 +41,9 @@ import Testing
     let small = NotchLayout.claudeCard([question("Pick one?", options: 2)])
     #expect(small < 220)
     #expect(NotchLayout.claudeCard([question("Pick one?", options: 2), question("Which?", options: 4, description: String(repeating: "x", count: 300))]) > small)
-    #expect(NotchLayout.claudeCard([question(String(repeating: "word ", count: 200), options: 12, description: String(repeating: "x", count: 300))]) > 280)
-    #expect(NotchLayout.claudeCard([question("Pick one?", options: 2)]) <= NotchLayout.claudeCardMax)
+    let long = NotchLayout.claudeCard([question(String(repeating: "word ", count: 200), options: 12, description: String(repeating: "x", count: 300))])
+    #expect(long > 280)
+    #expect(long <= NotchLayout.claudeCardMax)
 }
 
 @Test func homeGrowsByTheNextEventLine() {
@@ -86,4 +90,9 @@ import Testing
     #expect(empty.height == NotchLayout.claudeHeading + NotchLayout.claudeRow)
     #expect(five.height == NotchLayout.claudeHeading + 5 * NotchLayout.claudeRow)
     #expect(many == five)
+}
+
+@Test func emptyClaudeCardReturnsChromeHeight() {
+    #expect(NotchLayout.claudeCard([]) == 118)
+}
 }

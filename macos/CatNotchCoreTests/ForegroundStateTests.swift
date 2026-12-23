@@ -9,6 +9,9 @@ private func state(_ windows: [WindowInfo], pid: Int32 = 10, bundle: String = "c
     ForegroundState.detect(pid: pid, bundle: bundle, windows: windows, displays: [main, side], mainDisplay: 1)
 }
 
+@Suite(.tags(.unit, .keyboardFocus))
+struct ForegroundStateUnitTests {
+
 @Test func windowCoveringDisplayIsFullscreen() {
     let s = state([WindowInfo(pid: 10, layer: 0, bounds: main.bounds)])
     #expect(s.fullscreen && s.display == 1)
@@ -91,4 +94,22 @@ func nonTerminals(bundle: String) {
     let s = state([WindowInfo(pid: 10, layer: 0, bounds: CGRect(x: 0, y: 0, width: 1920, height: 40)),
                    WindowInfo(pid: 10, layer: 0, bounds: CGRect(x: 0, y: 40, width: 1920, height: 1040))])
     #expect(s.fullscreen && s.display == 1)
+}
+
+@Test func antigravitySourceFollowsTerminalBundleRule() {
+    #expect(ForegroundState.isTerminalInFront(bundle: "com.apple.Terminal", for: .antigravity))
+    #expect(!ForegroundState.isTerminalInFront(bundle: "com.google.Chrome", for: .antigravity))
+}
+
+@Test func emptyDisplaysArrayFallsBackToMainDisplayAndNotFullscreen() {
+    let s = ForegroundState.detect(
+        pid: 10,
+        bundle: "com.example.app",
+        windows: [WindowInfo(pid: 10, layer: 0, bounds: main.bounds)],
+        displays: [],
+        mainDisplay: 42
+    )
+    #expect(!s.fullscreen)
+    #expect(s.display == 42)
+}
 }

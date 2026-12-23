@@ -187,7 +187,7 @@ private enum SettingsSection: String, CaseIterable, Identifiable {
 
 // MARK: - Main Settings View
 
-private struct SettingsView: View {
+struct SettingsView: View {
     let store: CatNotchStore
     let focus: FocusModel
     let agenda: AgendaModel

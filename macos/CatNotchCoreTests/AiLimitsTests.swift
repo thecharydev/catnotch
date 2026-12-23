@@ -23,7 +23,13 @@ private let codexGoBody = Data(#"""
 private let claudeLogin = Data(#"{"claudeAiOauth":{"accessToken":"sk-claude","refreshToken":"r"}}"#.utf8)
 private let codexLogin = Data(#"{"tokens":{"access_token":"tok-codex","account_id":"acct-1"}}"#.utf8)
 
+private func ok(_ body: Data) -> Result<(Data, Int), URLError> { .success((body, 200)) }
+private func status(_ code: Int) -> Result<(Data, Int), URLError> { .success((Data(), code)) }
+
 // MARK: parsing
+
+@Suite(.tags(.unit, .aiAgents))
+struct AiLimitsUnitTests {
 
 @Test func claudeReadsSessionAndWeek() throws {
     let limits = try #require(LimitsProvider.claude.parse(claudeBody))
@@ -222,8 +228,7 @@ private actor Server {
     }
 }
 
-private func ok(_ body: Data) -> Result<(Data, Int), URLError> { .success((body, 200)) }
-private func status(_ code: Int) -> Result<(Data, Int), URLError> { .success((Data(), code)) }
+
 
 private let claudeHost = "api.anthropic.com", codexHost = "chatgpt.com"
 
@@ -515,5 +520,31 @@ func cancelledFetchDoesNotBackOffAndKeepsPreviousReading(isUrlCancelled: Bool) a
     clock.advance(1)
     _ = await reader.read([.claude])
     #expect(await server.calls[claudeHost] == 2) // 1st real call + 2nd real call (not blocked)
+}
+
+@Test func corruptCacheFileRecoversCleanlyOnRead() async throws {
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent("catnotch-corrupt-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: dir) }
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    let cache = dir.appendingPathComponent("limits-cache.json")
+    try Data("{corrupt json!!!".utf8).write(to: cache)
+
+    let server = Server(), clock = Clock()
+    await server.say(claudeHost, ok(claudeBody))
+    let reader = makeReader(server, clock, cache: cache, signedIn: [.claude])
+    let readings = await reader.read([.claude])
+    #expect(readings.count == 1)
+    if case .limits(let limits) = readings[0].reading {
+        #expect(limits.map(\.used) == [42.5, 100])
+    } else {
+        Issue.record("expected limits after recovering from corrupt cache")
+    }
+}
+
+@Test func negativeAndNonNumericUtilizationAreClampedToZero() throws {
+    let body = Data(#"{"five_hour":{"utilization":-25,"resets_at":"2025-11-05T12:00:00Z"},"seven_day":{"utilization":"NaN"}}"#.utf8)
+    let limits = try #require(LimitsProvider.claude.parse(body))
+    #expect(limits.map(\.used) == [0, 0])
+}
 }
 

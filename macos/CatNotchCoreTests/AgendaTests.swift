@@ -18,6 +18,9 @@ private func event(_ title: String, _ start: Date, _ end: Date, allDay: Bool = f
 
 // MARK: kinds and join links
 
+@Suite(.tags(.unit, .calendarReminders))
+struct AgendaUnitTests {
+
 @Test func kindComesFromTheCalendarTypeAndAllDay() {
     #expect(event("b", at(5), at(6), allDay: true, type: .birthday).kind == .birthday)
     #expect(event("h", at(5), at(6), allDay: true, type: .readonly).kind == .holiday)
@@ -178,4 +181,36 @@ private func event(_ title: String, _ start: Date, _ end: Date, allDay: Bool = f
     #expect(groups.map(\.group) == [.overdue, .today, .later])
     #expect(groups.map { $0.items.map(\.id) } == [["yesterday"], ["passed today", "tonight"], ["soon", "later"]])
     #expect(Reminders.grouped([], now: now, calendar: cal).isEmpty)
+}
+
+@Test func dayKeyAndOverlapsRespectDSTAndTimezoneBoundaries() {
+    // 2026-03-29 in Europe/London: clocks spring forward at 01:00 UTC (23h local day).
+    var london = Calendar(identifier: .gregorian)
+    london.timeZone = TimeZone(identifier: "Europe/London")!
+    var tokyo = Calendar(identifier: .gregorian)
+    tokyo.timeZone = TimeZone(identifier: "Asia/Tokyo")!
+
+    let beforeMidnightUTC = london.date(from: DateComponents(year: 2026, month: 3, day: 28, hour: 23, minute: 30))!
+    #expect(Agenda.dayKey(beforeMidnightUTC, calendar: london) == "2026-03-28")
+    #expect(Agenda.dayKey(beforeMidnightUTC, calendar: tokyo) == "2026-03-29")
+
+    let dstStart = london.date(from: DateComponents(year: 2026, month: 3, day: 29, hour: 0, minute: 0))!
+    let dstEnd = london.date(from: DateComponents(year: 2026, month: 3, day: 30, hour: 0, minute: 0))!
+    let allDayOnDST = event("dst", dstStart, dstEnd, allDay: true)
+    #expect(Agenda.overlaps(allDayOnDST, day: dstStart.addingTimeInterval(3600), calendar: london))
+    #expect(!Agenda.overlaps(allDayOnDST, day: dstEnd.addingTimeInterval(60), calendar: london))
+}
+
+@Test func invalidDueDateStringsAreIgnoredByDayTasksAndHasOpenTask() {
+    var data = StoreData()
+    data.tasks = [
+        StoreTask(id: "bad1", label: "bad", done: false, due: "not-a-date"),
+        StoreTask(id: "bad2", label: "empty", done: false, due: ""),
+        StoreTask(id: "good", label: "valid", done: false, due: "2026-11-05"),
+    ]
+    let now = at(5, 12)
+    #expect(data.dayTasks(on: at(5), now: now, calendar: cal).map(\.id) == ["good"])
+    #expect(data.hasOpenTask(on: at(5), calendar: cal))
+    #expect(!data.hasOpenTask(on: at(6), calendar: cal))
+}
 }

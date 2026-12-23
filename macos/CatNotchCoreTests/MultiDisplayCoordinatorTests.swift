@@ -1,6 +1,9 @@
 import Testing
 @testable import CatNotchCore
 
+@Suite(.tags(.unit, .multiDisplay))
+struct MultiDisplayCoordinatorUnitTests {
+
 @Test func initialFocusAcquisitionCapturesExternalApp() {
     var coordinator = MultiDisplayCoordinator()
     let plan = coordinator.reconcileFocus(wantedByDisplay: [1: true, 2: false], independentMode: true)
@@ -282,4 +285,25 @@ import Testing
     let primaryPeek = coordinator.resolvePeekingDisplay(mode: .primaryDisplay, targets: [1, 2], primary: 1, cursorDisplay: 2)
     #expect(primaryPeek == 1)
     #expect(coordinator.peekingDisplayID == 1)
+}
+
+@Test func syncWithEmptyTargetDisplaysClearsAllDisplaysAndReportsDrop() {
+    var coordinator = MultiDisplayCoordinator(activeDisplayID: 1, peekingDisplayID: 2, hasCapturedExternalApp: true)
+    let result = coordinator.sync(targetDisplays: [], primaryDisplay: nil)
+    #expect(result.droppedActiveExternalSession)
+    #expect(coordinator.activeDisplayID == nil)
+    #expect(coordinator.peekingDisplayID == nil)
+    #expect(!coordinator.hasCapturedExternalApp)
+}
+
+@Test func reconcileFocusIgnoresDisconnectedExplicitDisplayID() {
+    var coordinator = MultiDisplayCoordinator(activeDisplayID: 1, hasCapturedExternalApp: true)
+    let plan = coordinator.reconcileFocus(
+        wantedByDisplay: [1: true, 2: false],
+        independentMode: false,
+        explicitDisplayID: 99
+    )
+    #expect(plan == FocusTransferPlan())
+    #expect(coordinator.activeDisplayID == 1)
+}
 }

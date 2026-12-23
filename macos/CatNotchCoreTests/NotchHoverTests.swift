@@ -5,6 +5,9 @@ import CoreGraphics
 private let screen = CGRect(x: 0, y: 0, width: 1000, height: 600)
 private let hover = NotchHover(closed: CGSize(width: 200, height: 32), open: CGSize(width: 520, height: 200))
 
+@Suite(.tags(.unit, .notchLifecycle))
+struct NotchHoverUnitTests {
+
 @Test func panelIsTopCentreAtOpenSize() {
     #expect(hover.panelFrame(in: screen) == CGRect(x: 240, y: 400, width: 520, height: 200))
 }
@@ -135,4 +138,21 @@ private let hover = NotchHover(closed: CGSize(width: 200, height: 32), open: CGS
     #expect(intent.step(distance: 120, settling: true) == .stay)
     #expect(intent.step(distance: 130, settling: true) == .stay)
     #expect(intent.step(distance: 130, settling: false) == .wait)
+}
+
+@Test func zeroAndNegativeScreenSizesStayFiniteAndSafe() {
+    let zeroFrame = hover.panelFrame(in: .zero)
+    #expect(zeroFrame == CGRect(x: -260, y: -200, width: 520, height: 200))
+    #expect(!hover.distance(from: .zero, in: .zero).isNaN)
+    #expect(hover.hits(cursor: .zero, in: .zero))
+    #expect(hover.isOpen(cursor: .zero, in: .zero, wasOpen: false))
+
+    let negativeScreen = CGRect(x: 100, y: 100, width: -400, height: -200)
+    let negFrame = hover.panelFrame(in: negativeScreen)
+    #expect(negFrame.width == 520 && negFrame.height == 200)
+    #expect(negFrame.origin.x.isFinite && negFrame.origin.y.isFinite)
+    let dist = hover.distance(from: CGPoint(x: 500, y: 500), in: negativeScreen)
+    #expect(dist.isFinite && dist > 0)
+    #expect(!hover.isOpen(cursor: CGPoint(x: 500, y: 500), in: negativeScreen, wasOpen: true))
+}
 }

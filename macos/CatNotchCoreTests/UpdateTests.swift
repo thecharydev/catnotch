@@ -16,6 +16,9 @@ sha512: dW5p
 releaseDate: '2026-11-08T00:00:00.000Z'
 """
 
+@Suite(.tags(.unit, .updatesInstall))
+struct UpdateUnitTests {
+
 @Test func feedPicksTheArm64ZipOverTheBridgeName() throws {
     let release = try UpdateFeed.parse(feed)
     #expect(release.version == "2.0.1")
@@ -71,8 +74,10 @@ private func pack(_ app: URL, in dir: URL) throws -> (URL, String) {
 
 @Test func installReplacesTheAppAndLeavesNothingBehind() throws {
     let dir = try temp()
+    defer { try? FileManager.default.removeItem(at: dir) }
     let installed = try makeApp(dir, "CatNotch.app", marker: "old")
     let fresh = try temp()
+    defer { try? FileManager.default.removeItem(at: fresh) }
     let (zip, digest) = try pack(try makeApp(fresh, "CatNotch.app", marker: "new"), in: fresh)
 
     try UpdateInstall.install(zip: zip, sha512: digest, installed: installed)
@@ -83,6 +88,7 @@ private func pack(_ app: URL, in dir: URL) throws -> (URL, String) {
 
 @Test func swapClearsTheQuarantineFlag() throws {
     let dir = try temp()
+    defer { try? FileManager.default.removeItem(at: dir) }
     let installed = try makeApp(dir, "CatNotch.app", marker: "old")
     let next = try makeApp(dir, "CatNotch-new.app", marker: "new")
     _ = try Process.output("/usr/bin/xattr", ["-w", "com.apple.quarantine", "0081;0;x;", next.path])
@@ -95,8 +101,10 @@ private func pack(_ app: URL, in dir: URL) throws -> (URL, String) {
 
 @Test func aZipThatFailsItsChecksumIsRejectedAndTheOldAppStays() throws {
     let dir = try temp()
+    defer { try? FileManager.default.removeItem(at: dir) }
     let installed = try makeApp(dir, "CatNotch.app", marker: "old")
     let fresh = try temp()
+    defer { try? FileManager.default.removeItem(at: fresh) }
     let (zip, _) = try pack(try makeApp(fresh, "CatNotch.app", marker: "new"), in: fresh)
 
     #expect(throws: UpdateError.checksum) { try UpdateInstall.install(zip: zip, sha512: "wrong", installed: installed) }
@@ -106,8 +114,10 @@ private func pack(_ app: URL, in dir: URL) throws -> (URL, String) {
 
 @Test func aZipWithoutTheAppFailsAndTheOldAppStays() throws {
     let dir = try temp()
+    defer { try? FileManager.default.removeItem(at: dir) }
     let installed = try makeApp(dir, "CatNotch.app", marker: "old")
     let fresh = try temp()
+    defer { try? FileManager.default.removeItem(at: fresh) }
     let (zip, digest) = try pack(try makeApp(fresh, "Other.app", marker: "new"), in: fresh)
 
     #expect(throws: UpdateError.failed) { try UpdateInstall.install(zip: zip, sha512: digest, installed: installed) }
@@ -116,6 +126,7 @@ private func pack(_ app: URL, in dir: URL) throws -> (URL, String) {
 
 @Test func swapPutsTheOldAppBackWhenTheMoveFails() throws {
     let dir = try temp()
+    defer { try? FileManager.default.removeItem(at: dir) }
     let installed = try makeApp(dir, "CatNotch.app", marker: "old")
     // The new app sits inside the old one, so it is gone once the old one is set aside and the move fails.
     let next = try makeApp(installed.appendingPathComponent("Contents"), "new.app", marker: "new")
@@ -127,6 +138,7 @@ private func pack(_ app: URL, in dir: URL) throws -> (URL, String) {
 
 @Test func aReadOnlyFolderReportsUnwritableAndTouchesNothing() throws {
     let dir = try temp()
+    defer { try? FileManager.default.removeItem(at: dir) }
     let locked = dir.appendingPathComponent("locked")
     try FileManager.default.createDirectory(at: locked, withIntermediateDirectories: true)
     let installed = try makeApp(locked, "CatNotch.app", marker: "old")
@@ -140,22 +152,9 @@ private func pack(_ app: URL, in dir: URL) throws -> (URL, String) {
     #expect(FileManager.default.fileExists(atPath: next.path))
 }
 
-private extension Process {
-    static func output(_ path: String, _ arguments: [String]) throws -> String {
-        let process = Process()
-        let pipe = Pipe()
-        process.executableURL = URL(fileURLWithPath: path)
-        process.arguments = arguments
-        process.standardOutput = pipe
-        try process.run()
-        let data = pipe.fileHandleForReading.readDataToEndOfFile()
-        process.waitUntilExit()
-        return String(decoding: data, as: UTF8.self)
-    }
-}
-
 @Test func installInAReadOnlyFolderReportsUnwritableBeforeLookingAtTheZip() throws {
     let dir = try temp()
+    defer { try? FileManager.default.removeItem(at: dir) }
     let locked = dir.appendingPathComponent("locked")
     try FileManager.default.createDirectory(at: locked, withIntermediateDirectories: true)
     let installed = try makeApp(locked, "CatNotch.app", marker: "old")
@@ -271,6 +270,7 @@ private let generatedBody = """
 
 @Test func lastCheckAndAttemptAndSeenVersionSurviveARelaunchAndDefaultToNothing() throws {
     let folders = try Folders()
+    defer { try? FileManager.default.removeItem(at: folders.root) }
     let first = folders.launch()
     #expect(first.data.lastUpdateCheck == nil)
     #expect(first.data.lastUpdateAttempt == nil)
@@ -314,4 +314,39 @@ private let generatedBody = """
     let text = UpdateSchedule.lastCheckedText(date, locale: Locale(identifier: "en_US_POSIX"), calendar: Calendar(identifier: .gregorian))
     #expect(text.hasPrefix("Last checked: "))
     #expect(text != "Last checked: Never")
+}
+
+@Test func corruptNonZipFileFailsInstallAndKeepsOldApp() throws {
+    let dir = try temp()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let installed = try makeApp(dir, "CatNotch.app", marker: "old")
+    let corruptZip = dir.appendingPathComponent("corrupt.zip")
+    try Data("not a zip archive at all".utf8).write(to: corruptZip)
+    let digest = try UpdateInstall.sha512(of: corruptZip)
+
+    #expect(throws: UpdateError.failed) {
+        try UpdateInstall.install(zip: corruptZip, sha512: digest, installed: installed)
+    }
+    #expect(try marker(installed) == "old")
+}
+
+@Test func isNewerHandlesPreReleaseTagsDeterministically() {
+    #expect(UpdateFeed.isNewer("2.0.1-beta.1", than: "2.0.0"))
+    #expect(!UpdateFeed.isNewer("2.0.1-beta.1", than: "2.0.1"))
+    #expect(UpdateFeed.isNewer("2.1.0-rc.2", than: "2.0.9"))
+}
+}
+
+private extension Process {
+    static func output(_ path: String, _ arguments: [String]) throws -> String {
+        let process = Process()
+        let pipe = Pipe()
+        process.executableURL = URL(fileURLWithPath: path)
+        process.arguments = arguments
+        process.standardOutput = pipe
+        try process.run()
+        let data = pipe.fileHandleForReading.readDataToEndOfFile()
+        process.waitUntilExit()
+        return String(decoding: data, as: UTF8.self)
+    }
 }

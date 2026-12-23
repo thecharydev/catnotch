@@ -2,6 +2,9 @@ import Foundation
 import Testing
 @testable import CatNotchCore
 
+@Suite(.tags(.unit, .onboarding))
+struct LaunchExperienceUnitTests {
+
 @Test func launchExperiencePrioritizesMoveToApplicationsOverWelcome() {
     let fresh = StoreData()
     let resolved = LaunchExperience.resolve(data: fresh, shouldPromptMove: true)
@@ -55,4 +58,15 @@ import Testing
 
     let waving = WelcomeCatPose.evaluate(at: 2.0)
     #expect(waving.waveLift > 0.9)
+}
+
+@Test func welcomeCatPoseClampsNegativeAndPastDurationElapsedTimes() {
+    #expect(WelcomeCatPose.evaluate(at: -1.5) == WelcomeCatPose.evaluate(at: 0))
+    let pastEnd = WelcomeCatPose.evaluate(at: WelcomeCatPose.totalDuration + 5.0)
+    #expect(pastEnd == WelcomeCatPose.evaluate(at: WelcomeCatPose.totalDuration))
+    #expect(pastEnd.notchStretch == 1)
+    #expect(pastEnd.eyeOpen == 1)
+    #expect(pastEnd.peekProgress == 1)
+    #expect(pastEnd.waveLift == 0)
+}
 }

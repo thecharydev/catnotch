@@ -1,0 +1,71 @@
+name: Nightly Quality & Performance
+
+on:
+  schedule:
+    - cron: '0 4 * * *'
+  workflow_dispatch:
+    inputs:
+      suite:
+        description: "Nightly suite"
+        required: true
+        default: "all"
+        type: choice
+        options:
+          - all
+          - performance
+          - visual
+          - regression
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nightly-macos-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  nightly:
+    name: Nightly Suite, Perf & Flakiness
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Build MediaRemote adapter
+        run: macos/scripts/build-adapter.sh
+
+      - name: Run nightly test suite
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.suite }}" != "all" ]; then
+            bash macos/scripts/run-tests.sh "${{ inputs.suite }}"
+          else
+            make test-all
+          fi
+
+      - name: Flakiness check (repeat smoke & regression)
+        if: github.event_name != 'workflow_dispatch' || inputs.suite == 'all'
+        run: |
+          make test-smoke
+          make test-regression
+
+      - name: Generate HTML test dashboard
+        if: always()
+        run: |
+          make test-report
+          if [ -f macos/build/reports/summary.md ]; then
+            cat macos/build/reports/summary.md >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Upload nightly report artifacts
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: catnotch-nightly-reports-${{ github.run_id }}
+          path: |
+            macos/build/reports/test-dashboard.html
+            macos/build/reports/summary.md
+            macos/build/reports/history.json
+            macos/build/reports/snapshot-artifacts/**
+            macos/build/reports/*.log
+          retention-days: 14
+          if-no-files-found: ignore

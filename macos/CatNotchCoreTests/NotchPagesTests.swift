@@ -3,6 +3,9 @@ import Foundation
 import Testing
 @testable import CatNotchCore
 
+@Suite(.tags(.unit, .companionAppearance))
+struct NotchPagesUnitTests {
+
 @Test func pageOrderDefaultsAndRoundTrips() throws {
     var data = StoreData()
     #expect(data.pageOrder == [.desk, .calendar, .reminders, .files, .claude])
@@ -56,4 +59,5 @@ import Testing
     let right = NotchPageDrag.step(count: 3, startIndex: 0, translation: 200, tabWidth: 24, gap: 3)
     #expect(right.targetIndex == 2)
     #expect(right.offset == 0)
+}
 }

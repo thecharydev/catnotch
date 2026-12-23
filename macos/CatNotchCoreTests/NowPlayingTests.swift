@@ -8,6 +8,9 @@ private func line(_ payload: String, diff: Bool = false) -> String {
 
 private let track = #"{"bundleIdentifier":"com.spotify.client","title":"Song","artist":"Band","album":"LP","playing":true,"elapsedTimeMicros":10000000,"durationMicros":200000000,"timestampEpochMicros":1762000000000000}"#
 
+@Suite(.tags(.unit, .media))
+struct NowPlayingUnitTests {
+
 @Test func streamReadsATrack() {
     var s = NowPlayingStream()
     let data = s.feed(line(track))
@@ -220,4 +223,16 @@ private let track = #"{"bundleIdentifier":"com.spotify.client","title":"Song","a
     #expect(secondFailure)
     let thirdFailure = policy.shouldRestart(after: .seconds(59) + .milliseconds(999))
     #expect(!thirdFailure)
+}
+
+@Test func invalidArtworkDataAndNegativeTimingsAreHandledSafely() {
+    var s = NowPlayingStream()
+    s.feed(line(#"{"bundleIdentifier":"a","title":"t","artworkData":"%%%not-base64%%%","elapsedTimeMicros":-5000000,"durationMicros":-1000000}"#))
+    #expect(s.current?.artwork == nil)
+    #expect(s.current?.elapsed == -5)
+    #expect(s.current?.duration == -1)
+    let at = Date(timeIntervalSince1970: 1_762_000_000)
+    #expect(s.current?.fraction(at: at) == 0)
+    #expect(TrackTime.text(s.current?.elapsed ?? 0) == "00:00")
+}
 }
