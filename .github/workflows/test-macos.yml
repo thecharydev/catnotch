@@ -29,50 +29,182 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  test:
-    runs-on: macos-26
-    timeout-minutes: 20
+  changes:
+    name: Detect macOS Changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      macos: ${{ steps.filter.outputs.macos }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Release script self-check
-        run: macos/scripts/release-native.check.sh
-
-      - name: Build MediaRemote adapter
-        run: macos/scripts/build-adapter.sh
-
-      - name: Run selected suite on push / dispatch
-        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+        with:
+          fetch-depth: 0
+      - id: filter
         run: |
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            bash macos/scripts/run-tests.sh "${{ inputs.suite }}"
+            echo "macos=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            BASE_SHA="${{ github.event.pull_request.base.sha }}"
           else
-            make test-unit
-            make test-regression
+            BASE_SHA="${{ github.event.before }}"
+          fi
+          if [ -z "$BASE_SHA" ] || [ "$BASE_SHA" = "0000000000000000000000000000000000000000" ]; then
+            echo "macos=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          CHANGED=$(git diff --name-only "$BASE_SHA" "${{ github.sha }}" || true)
+          if [ -z "$CHANGED" ]; then
+            echo "macos=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if echo "$CHANGED" | grep -qvE '^(website/|docs/|[^/]+\.md$)'; then
+            echo "macos=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "macos=false" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Run full PR test suite (Unit, Integration, Regression, Smoke, Visual)
-        if: github.event_name == 'pull_request'
-        run: |
-          make test-unit
-          make test-integration
-          make test-regression
-          make test-smoke
-          make test-visual
-
-      - name: Generate HTML dashboard & job summary
+  unit:
+    name: Unit Tests
+    needs: [changes]
+    if: needs.changes.outputs.macos == 'true' && (github.event_name != 'workflow_dispatch' || inputs.suite == 'all' || inputs.suite == 'unit')
+    runs-on: macos-26
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Release script self-check
+        run: macos/scripts/release-native.check.sh
+      - name: Build MediaRemote adapter
+        run: macos/scripts/build-adapter.sh
+      - name: Run unit tests
+        run: make test-unit
+      - name: Generate report
         if: always()
         run: |
           make test-report
-          if [ -f macos/build/reports/summary.md ]; then
-            cat macos/build/reports/summary.md >> "$GITHUB_STEP_SUMMARY"
-          fi
-
-      - name: Upload test report & visual diff artifacts
+          [ -f macos/build/reports/summary.md ] && cat macos/build/reports/summary.md >> "$GITHUB_STEP_SUMMARY" || true
+      - name: Upload report artifacts
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: catnotch-test-reports-${{ github.run_id }}
+          name: catnotch-report-unit-${{ github.run_id }}
+          path: |
+            macos/build/reports/test-dashboard.html
+            macos/build/reports/summary.md
+            macos/build/reports/*.log
+          retention-days: 14
+          if-no-files-found: ignore
+
+  regression:
+    name: Regression Tests
+    needs: [changes]
+    if: needs.changes.outputs.macos == 'true' && (github.event_name != 'workflow_dispatch' || inputs.suite == 'all' || inputs.suite == 'regression' || inputs.suite == 'quick')
+    runs-on: macos-26
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Build MediaRemote adapter
+        run: macos/scripts/build-adapter.sh
+      - name: Run regression tests
+        run: make test-regression
+      - name: Generate report
+        if: always()
+        run: |
+          make test-report
+          [ -f macos/build/reports/summary.md ] && cat macos/build/reports/summary.md >> "$GITHUB_STEP_SUMMARY" || true
+      - name: Upload report artifacts
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: catnotch-report-regression-${{ github.run_id }}
+          path: |
+            macos/build/reports/test-dashboard.html
+            macos/build/reports/summary.md
+            macos/build/reports/*.log
+          retention-days: 14
+          if-no-files-found: ignore
+
+  integration:
+    name: Integration Tests
+    needs: [changes]
+    if: needs.changes.outputs.macos == 'true' && (github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && (inputs.suite == 'all' || inputs.suite == 'integration')))
+    runs-on: macos-26
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Build MediaRemote adapter
+        run: macos/scripts/build-adapter.sh
+      - name: Run integration tests
+        run: make test-integration
+      - name: Generate report
+        if: always()
+        run: |
+          make test-report
+          [ -f macos/build/reports/summary.md ] && cat macos/build/reports/summary.md >> "$GITHUB_STEP_SUMMARY" || true
+      - name: Upload report artifacts
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: catnotch-report-integration-${{ github.run_id }}
+          path: |
+            macos/build/reports/test-dashboard.html
+            macos/build/reports/summary.md
+            macos/build/reports/*.log
+          retention-days: 14
+          if-no-files-found: ignore
+
+  smoke:
+    name: Smoke Tests
+    needs: [changes]
+    if: needs.changes.outputs.macos == 'true' && (github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && (inputs.suite == 'all' || inputs.suite == 'smoke' || inputs.suite == 'quick')))
+    runs-on: macos-26
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Build MediaRemote adapter
+        run: macos/scripts/build-adapter.sh
+      - name: Run smoke tests
+        run: make test-smoke
+      - name: Generate report
+        if: always()
+        run: |
+          make test-report
+          [ -f macos/build/reports/summary.md ] && cat macos/build/reports/summary.md >> "$GITHUB_STEP_SUMMARY" || true
+      - name: Upload report artifacts
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: catnotch-report-smoke-${{ github.run_id }}
+          path: |
+            macos/build/reports/test-dashboard.html
+            macos/build/reports/summary.md
+            macos/build/reports/*.log
+          retention-days: 14
+          if-no-files-found: ignore
+
+  visual:
+    name: Visual Regression Tests
+    needs: [changes]
+    if: needs.changes.outputs.macos == 'true' && (github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && (inputs.suite == 'all' || inputs.suite == 'visual')))
+    runs-on: macos-26
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Build MediaRemote adapter
+        run: macos/scripts/build-adapter.sh
+      - name: Run visual regression tests
+        run: make test-visual
+      - name: Generate report
+        if: always()
+        run: |
+          make test-report
+          [ -f macos/build/reports/summary.md ] && cat macos/build/reports/summary.md >> "$GITHUB_STEP_SUMMARY" || true
+      - name: Upload report & visual diff artifacts
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: catnotch-report-visual-${{ github.run_id }}
           path: |
             macos/build/reports/test-dashboard.html
             macos/build/reports/summary.md
@@ -80,3 +212,42 @@ jobs:
             macos/build/reports/*.log
           retention-days: 14
           if-no-files-found: ignore
+
+  performance:
+    name: Performance Tests
+    needs: [changes]
+    if: needs.changes.outputs.macos == 'true' && github.event_name == 'workflow_dispatch' && inputs.suite == 'performance'
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Build MediaRemote adapter
+        run: macos/scripts/build-adapter.sh
+      - name: Run performance tests
+        run: make test-performance
+      - name: Generate report
+        if: always()
+        run: |
+          make test-report
+          [ -f macos/build/reports/summary.md ] && cat macos/build/reports/summary.md >> "$GITHUB_STEP_SUMMARY" || true
+
+  # Required status check gate for branch protection on main.
+  test:
+    needs: [changes, unit, regression, integration, smoke, visual, performance]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Verify all executed test jobs passed
+        run: |
+          if [ "${{ needs.changes.result }}" != "success" ]; then
+            echo "Change detection failed."
+            exit 1
+          fi
+          for status in "${{ needs.unit.result }}" "${{ needs.regression.result }}" "${{ needs.integration.result }}" "${{ needs.smoke.result }}" "${{ needs.visual.result }}" "${{ needs.performance.result }}"; do
+            if [ "$status" != "success" ] && [ "$status" != "skipped" ]; then
+              echo "One or more test jobs failed or were cancelled."
+              exit 1
+            fi
+          done
+          echo "All executed test category jobs passed (macos=${{ needs.changes.outputs.macos }})."
