@@ -448,8 +448,6 @@ final class NotchPanel {
                 settleTimer = nil
                 model.hover.shrunkFrom = nil
                 model.activeFilesSection = nil
-                model.shelfSelection.removeAll()
-                model.screenshotsSelection.removeAll()
             }
         }
         lastSolid = solid
@@ -631,150 +629,119 @@ final class NotchPanel {
 
         switch active {
         case .shelf:
-            return handleShelfKey(command)
+            return handleFilesKey(
+                command,
+                selection: Binding(get: { self.shelf.selection }, set: { self.shelf.selection = $0 }),
+                orderedIDs: shelf.entries.map(\.id),
+                selectedURLs: shelf.selectedURLs,
+                allURLs: shelf.entries.compactMap(\.url),
+                isHorizontalRow: !shelf.showAll,
+                onRemove: {
+                    let selected = self.shelf.selectedEntries
+                    guard !selected.isEmpty else { return false }
+                    self.shelf.remove(selected)
+                    return true
+                },
+                onTrash: {
+                    let selected = self.shelf.selectedEntries
+                    guard !selected.isEmpty else { return false }
+                    self.shelf.trash(selected)
+                    return true
+                }
+            )
         case .screenshots:
-            return handleScreenshotsKey(command)
+            return handleFilesKey(
+                command,
+                selection: Binding(get: { self.screenshots.selection }, set: { self.screenshots.selection = $0 }),
+                orderedIDs: screenshots.items,
+                selectedURLs: screenshots.selectedURLs,
+                allURLs: screenshots.items,
+                isHorizontalRow: !screenshots.showAll,
+                onRemove: {
+                    let selected = self.screenshots.selectedURLs
+                    guard !selected.isEmpty else { return false }
+                    self.screenshots.remove(selected)
+                    return true
+                },
+                onTrash: {
+                    let selected = self.screenshots.selectedURLs
+                    guard !selected.isEmpty else { return false }
+                    self.screenshots.trash(selected)
+                    return true
+                }
+            )
         }
     }
 
-    private func handleShelfKey(_ command: FilesKeyCommand) -> Bool {
-        let ids = shelf.entries.map(\.id)
+    private func handleFilesKey<ID: Hashable & Sendable>(
+        _ command: FilesKeyCommand,
+        selection: Binding<FileSelectionState<ID>>,
+        orderedIDs: [ID],
+        selectedURLs: [URL],
+        allURLs: [URL],
+        isHorizontalRow: Bool,
+        onRemove: () -> Bool,
+        onTrash: () -> Bool
+    ) -> Bool {
         switch command {
         case .selectAll:
-            shelf.selection.selectAll(ids)
+            var state = selection.wrappedValue
+            state.selectAll(orderedIDs)
+            selection.wrappedValue = state
             return true
         case .copy:
-            let urls = shelf.selectedURLs
-            guard !urls.isEmpty else { return false }
-            FileActions.copyFiles(urls)
+            guard !selectedURLs.isEmpty else { return false }
+            FileActions.copyFiles(selectedURLs)
             return true
         case .copyPath:
-            let urls = shelf.selectedURLs
-            guard !urls.isEmpty else { return false }
-            FileActions.copyFilePaths(urls)
+            guard !selectedURLs.isEmpty else { return false }
+            FileActions.copyFilePaths(selectedURLs)
             return true
         case .paste:
             return shelf.pasteFromClipboard()
         case .open:
-            let urls = shelf.selectedURLs
-            guard !urls.isEmpty else { return false }
-            FileActions.open(urls)
+            guard !selectedURLs.isEmpty else { return false }
+            FileActions.open(selectedURLs)
             return true
         case .revealInFinder:
-            let urls = shelf.selectedURLs
-            guard !urls.isEmpty else { return false }
-            FileActions.revealInFinder(urls)
+            guard !selectedURLs.isEmpty else { return false }
+            FileActions.revealInFinder(selectedURLs)
             return true
         case .quickLook:
-            let selected = shelf.selectedURLs
-            let all = shelf.entries.compactMap(\.url)
-            guard !all.isEmpty else { return false }
-            if selected.count > 1 {
-                QuickLookCoordinator.shared.toggle(urls: selected, initialIndex: 0, from: panel) { [weak self] in
+            guard !allURLs.isEmpty else { return false }
+            if selectedURLs.count > 1 {
+                QuickLookCoordinator.shared.toggle(urls: selectedURLs, initialIndex: 0, from: panel) { [weak self] in
                     self?.update()
                 }
             } else {
-                let target = selected.first ?? all.first!
-                let idx = all.firstIndex(of: target) ?? 0
-                QuickLookCoordinator.shared.toggle(urls: all, initialIndex: idx, from: panel) { [weak self] in
+                let target = selectedURLs.first ?? allURLs.first!
+                let idx = allURLs.firstIndex(of: target) ?? 0
+                QuickLookCoordinator.shared.toggle(urls: allURLs, initialIndex: idx, from: panel) { [weak self] in
                     self?.update()
                 }
             }
             return true
         case .removeFromShelf:
-            let selected = shelf.selectedEntries
-            guard !selected.isEmpty else { return false }
-            shelf.remove(selected)
-            return true
+            return onRemove()
         case .moveToTrash:
-            let selected = shelf.selectedEntries
-            guard !selected.isEmpty else { return false }
-            shelf.trash(selected)
-            return true
+            return onTrash()
         case .escape:
-            if !shelf.selection.selected.isEmpty {
-                shelf.selection.clear()
-                return true
-            }
-            return false
+            var state = selection.wrappedValue
+            guard !state.selected.isEmpty else { return false }
+            state.clear()
+            selection.wrappedValue = state
+            return true
         case .navigate(let dir, let extend):
-            return shelf.selection.navigate(
+            var state = selection.wrappedValue
+            let moved = state.navigate(
                 direction: dir,
                 extend: extend,
-                orderedIDs: ids,
+                orderedIDs: orderedIDs,
                 columns: model.filesGridColumns,
-                isHorizontalRow: !shelf.showAll
+                isHorizontalRow: isHorizontalRow
             )
-        }
-    }
-
-    private func handleScreenshotsKey(_ command: FilesKeyCommand) -> Bool {
-        let items = screenshots.items
-        switch command {
-        case .selectAll:
-            screenshots.selection.selectAll(items)
-            return true
-        case .copy:
-            let urls = screenshots.selectedURLs
-            guard !urls.isEmpty else { return false }
-            FileActions.copyFiles(urls)
-            return true
-        case .copyPath:
-            let urls = screenshots.selectedURLs
-            guard !urls.isEmpty else { return false }
-            FileActions.copyFilePaths(urls)
-            return true
-        case .paste:
-            return shelf.pasteFromClipboard()
-        case .open:
-            let urls = screenshots.selectedURLs
-            guard !urls.isEmpty else { return false }
-            FileActions.open(urls)
-            return true
-        case .revealInFinder:
-            let urls = screenshots.selectedURLs
-            guard !urls.isEmpty else { return false }
-            FileActions.revealInFinder(urls)
-            return true
-        case .quickLook:
-            let selected = screenshots.selectedURLs
-            guard !items.isEmpty else { return false }
-            if selected.count > 1 {
-                QuickLookCoordinator.shared.toggle(urls: selected, initialIndex: 0, from: panel) { [weak self] in
-                    self?.update()
-                }
-            } else {
-                let target = selected.first ?? items.first!
-                let idx = items.firstIndex(of: target) ?? 0
-                QuickLookCoordinator.shared.toggle(urls: items, initialIndex: idx, from: panel) { [weak self] in
-                    self?.update()
-                }
-            }
-            return true
-        case .removeFromShelf:
-            let selected = screenshots.selectedURLs
-            guard !selected.isEmpty else { return false }
-            screenshots.remove(selected)
-            return true
-        case .moveToTrash:
-            let selected = screenshots.selectedURLs
-            guard !selected.isEmpty else { return false }
-            screenshots.trash(selected)
-            return true
-        case .escape:
-            if !screenshots.selection.selected.isEmpty {
-                screenshots.selection.clear()
-                return true
-            }
-            return false
-        case .navigate(let dir, let extend):
-            return screenshots.selection.navigate(
-                direction: dir,
-                extend: extend,
-                orderedIDs: items,
-                columns: model.filesGridColumns,
-                isHorizontalRow: !screenshots.showAll
-            )
+            selection.wrappedValue = state
+            return moved
         }
     }
 

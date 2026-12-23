@@ -84,21 +84,30 @@ final class QuickLookCoordinator: NSObject, QLPreviewPanelDataSource, QLPreviewP
 
     // MARK: - QLPreviewPanelDelegate
 
+    private enum KeyCode {
+        static let space = 49
+        static let escape = 53
+        static let left = 123
+        static let right = 124
+        static let down = 125
+        static let up = 126
+    }
+
     nonisolated func previewPanel(_ panel: QLPreviewPanel!, handle event: NSEvent!) -> Bool {
         guard let event, event.type == .keyDown else { return false }
         let keyCode = Int(event.keyCode)
         return MainActor.assumeIsolated {
             switch keyCode {
-            case 49, 53: // Space or Escape
+            case KeyCode.space, KeyCode.escape:
                 close()
                 return true
-            case 123, 126: // Left / Up
+            case KeyCode.left, KeyCode.up:
                 if !urls.isEmpty {
                     let prev = (panel.currentPreviewItemIndex - 1 + urls.count) % urls.count
                     panel.currentPreviewItemIndex = prev
                 }
                 return true
-            case 124, 125: // Right / Down
+            case KeyCode.right, KeyCode.down:
                 if !urls.isEmpty {
                     let next = (panel.currentPreviewItemIndex + 1) % urls.count
                     panel.currentPreviewItemIndex = next

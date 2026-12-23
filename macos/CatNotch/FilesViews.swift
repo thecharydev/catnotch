@@ -951,10 +951,6 @@ private struct ShelfWell: View {
         .frame(maxHeight: .infinity)
         .background(shape.fill(accent.opacity(lit ? 0.14 : 0)))
         .overlay(shape.strokeBorder(lit ? accent.opacity(0.85) : (isSectionFocused ? accent.opacity(0.35) : .white.opacity(0.18)), style: StrokeStyle(lineWidth: 1.5, dash: [5, 4])))
-        .onDrop(of: [.fileURL], isTargeted: nil) { providers in
-            guard FileDrag.shared.activeShelfSourceId == nil else { return false }
-            return handleExternalDrop(providers)
-        }
         .animation(NotchMotion.springList(reduceMotion: reduceMotion), value: ids)
         .animation(NotchMotion.page(reduceMotion: reduceMotion), value: expanded)
         .animation(NotchMotion.micro(reduceMotion: reduceMotion), value: lit)

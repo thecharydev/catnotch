@@ -79,24 +79,18 @@ final class NotchModel {
     var calendarMonth = Calendar.current.date(from: Calendar.current.dateComponents([.year, .month], from: Date()))!
     /// A file is being dragged over the open Notch, so the shelf shows where it goes.
     var fileDrag = false
-    /// Per-display identifier and UI-local state (spec 0065).
+    /// Per-display identifier and UI state.
     var displayID: UInt32 = 0
-    var claudeOpen: Bool = false
-    var claudeShut: Bool = false
-    var shelfShowAll: Bool = false
-    var screenshotsShowAll: Bool = false
-    var shelfSelection: Set<UUID> = []
-    var screenshotsSelection: Set<String> = []
+    var claudeOpen = false
+    var claudeShut = false
     var externalBarLayout: ExternalBarLayout = .balancedGlance
-    var externalBarWidth: CGFloat = 380
+    var externalBarWidth: CGFloat = NotchSize.defaultExternalWidth
     var menuBarHeight: CGFloat = 25
     /// Which Files-page section has intentional keyboard focus (set by click/interaction, never by hover).
     enum FilesSection: Equatable { case shelf, screenshots }
     var activeFilesSection: FilesSection?
     /// Approximate grid column count for arrow-key navigation when expanded.
     var filesGridColumns: Int = 7
-    /// Preserves unfinished task input across collapse/reopen without holding field focus.
-    var taskDraft = ""
     /// Called when the open size changes, so the panel can follow it.
     var resized: (() -> Void)?
     /// Called when the lock is pressed, so the panel can look again.
@@ -389,7 +383,7 @@ private struct TasksList: View {
     @Environment(\.companionAccent) private var accent
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var tasks: TaskModel
-    @Bindable var model: NotchModel
+    @State private var draft = ""
     @FocusState private var inputFocused: Bool
 
     var body: some View {
@@ -399,15 +393,15 @@ private struct TasksList: View {
                 Image(systemName: "plus")
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(.white.opacity(0.45))
-                TextField("What needs doing", text: $model.taskDraft)
+                TextField("What needs doing", text: $draft)
                     .textFieldStyle(.plain)
                     .font(.system(size: 13))
                     .focused($inputFocused)
-                    .onChange(of: model.taskDraft) { if model.taskDraft.count > StoreData.taskMaxLength { model.taskDraft = String(model.taskDraft.prefix(StoreData.taskMaxLength)) } }
+                    .onChange(of: draft) { if draft.count > StoreData.taskMaxLength { draft = String(draft.prefix(StoreData.taskMaxLength)) } }
                     .onSubmit {
                         withAnimation(NotchMotion.list(reduceMotion: reduceMotion)) {
-                            tasks.add(model.taskDraft)
-                            model.taskDraft = ""
+                            tasks.add(draft)
+                            draft = ""
                         }
                     }
                 if !open.isEmpty {
@@ -1376,17 +1370,12 @@ struct NotchView: View {
         case .close: NotchMotion.close(reduceMotion: reduceMotion)
         case nil: nil
         }
-        let pendingExternalRim = model.cutout == 0 && !model.isOpen && !claude.requests.isEmpty && !model.peek
         VStack(spacing: 4) {
         ZStack(alignment: .top) {
             NotchFill(style: (model.launchMode == .idle || model.launchMode == .onboarding) ? model.style : .black, flavor: model.flavor, shape: shape, rimShape: shape.rimShape)
-                .overlay {
-                    if pendingExternalRim {
-                        shape.rimShape.stroke(Color(hex: model.tint.rim ?? model.accent).opacity(0.65), lineWidth: 1.2)
-                            .transition(.opacity)
-                    }
-                }
-                .animation(NotchMotion.micro(reduceMotion: reduceMotion), value: pendingExternalRim)
+            if model.cutout == 0 && !model.isOpen && !claude.requests.isEmpty && !model.peek {
+                shape.rimShape.stroke(Color(hex: model.tint.rim ?? model.accent).opacity(0.65), lineWidth: 1.2)
+            }
             // The hardware cutout stays black in every style, so the Notch still grows out of it.
             // Its bottom corners are curved like the real notch's, or a square block would poke out of them.
             if model.cutout > 0 {
@@ -1487,55 +1476,8 @@ struct NotchView: View {
                 // growing frame (it reflowed and repainted on every frame of the spring, and an outgoing page kept squashing).
                 .frame(width: wanted.width, height: wanted.height, alignment: .top)
                 .transition(notchOpenTransition(reduceMotion: reduceMotion))
-            } else if model.cutout == 0 && model.externalBarLayout == .balancedGlance {
-                BalancedGlanceBar(
-                    model: model,
-                    claude: claude,
-                    focus: focus,
-                    nowPlaying: nowPlaying,
-                    agenda: agenda,
-                    shelf: shelf,
-                    system: system,
-                    accent: Color(hex: model.accent),
-                    reduceMotion: reduceMotion
-                )
-                .padding(.horizontal, NotchLayout.closedInsetBalanced)
-                .frame(width: size.width, height: closed.height)
             } else {
-                // The Electron Notch's closed bar: what is happening on the left, inset from the edge (8pt on a hardware notch,
-                // 20pt on the pill); the time on the right. Nothing is drawn inside the cutout.
-                let left: ClosedLeft = system.headphones != nil ? .headphones : focus.phase == .running ? .focus : model.closedCompanion ? .companion : model.closedClock ? .clock : .none
-                let rightClock = model.closedClock && left != .clock && left != .headphones && !(model.showMusic && nowPlaying.hasTrack) // the clock moves over when the left has something else
-                ZStack {
-                    Group {
-                        switch left {
-                        case .headphones: ClosedHeadphones(name: system.headphones ?? "")
-                        case .focus: ClosedFocus(focus: focus)
-                        // The companion (the ghost unless chosen), at rest: a still picture, so a closed Notch costs no frames.
-                        case .companion:
-                            if model.character == .photo { ClosedPhoto(photo: model.photo, flavor: model.flavor) }
-                            else { CompanionStill(character: model.character, flavor: model.flavor, coat: model.coat, size: 20) }
-                        case .clock: ClosedClock()
-                        case .none: EmptyView()
-                        }
-                    }
-                    .fixedSize() // hug the content: a flexible frame would take all the room offered and read as a full wing
-                    .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { leftWidth = $0 }
-                    .id(left)
-                    .transition(.opacity)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    HStack(spacing: 8) {
-                        if rightClock { ClosedClock().transition(.opacity) }
-                        if model.showMusic && nowPlaying.hasTrack { PulsingArt(image: nowPlaying.art, tint: nowPlaying.tint, playing: nowPlaying.isPlaying).transition(.opacity) } // the art on the right, swelling and easing back while playing, still when paused
-                    }
-                    .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { rightWidth = $0 }
-                    .frame(maxWidth: .infinity, alignment: .trailing)
-                }
-                .animation(reduceMotion ? .linear(duration: 0.12) : .easeOut(duration: 0.18), value: left)
-                .animation(reduceMotion ? .linear(duration: 0.12) : .easeOut(duration: 0.18), value: rightClock)
-                .animation(reduceMotion ? .linear(duration: 0.12) : .easeOut(duration: 0.18), value: nowPlaying.hasTrack)
-                .padding(.horizontal, model.cutout > 0 ? NotchLayout.closedInset : NotchLayout.closedInsetPill)
-                .frame(width: size.width, height: closed.height)
+                closedBarContent(size: size, closed: closed)
             }
         }
         // Top aligned: a taller page's content is at its full height at once while this frame springs to it, and a centred
@@ -1679,7 +1621,7 @@ struct NotchView: View {
                 FocusTile(focus: focus)
                     .frame(width: 330, height: NotchLayout.deskContent.height, alignment: .center)
                     .offset(y: -4) // optically centred: the closed bar above is taller than the padding below
-                TasksList(tasks: tasks, model: model).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                TasksList(tasks: tasks).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             }
             .frame(width: NotchLayout.deskContent.width, height: NotchLayout.deskContent.height, alignment: .top)
         case .home:
@@ -1700,6 +1642,7 @@ struct NotchView: View {
     }
 
     private func drop(_ providers: [NSItemProvider]) -> Bool {
+        guard FileDrag.shared.activeShelfSourceId == nil else { return false }
         guard providers.contains(where: { $0.hasItemConformingToTypeIdentifier("public.file-url") }) else { return false }
         for provider in providers {
             _ = provider.loadObject(ofClass: URL.self) { [shelf, model] url, _ in

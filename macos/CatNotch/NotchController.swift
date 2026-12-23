@@ -116,19 +116,12 @@ final class NotchController {
                 if let pid {
                     self.panels.values.forEach { $0.externalAppActivated(pid: pid) }
                 }
-                self.refreshForeground()
-                for delay in [0.3, 0.7, 1.4, 2.5] {
-                    DispatchQueue.main.asyncAfter(deadline: .now() + delay) { MainActor.assumeIsolated { self.refreshForeground() } }
-                }
+                self.refreshForegroundAfterTransition()
             }
         }
         workspace.addObserver(forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
-                self?.refreshForeground()
-                // The window list lags the Space switch animation; look again as it settles (a few one shots, not a poll).
-                for delay in [0.3, 0.7, 1.4, 2.5] { // the fullscreen exit animation can outlast 1.4s (issue #49)
-                    DispatchQueue.main.asyncAfter(deadline: .now() + delay) { MainActor.assumeIsolated { self?.refreshForeground() } }
-                }
+                self?.refreshForegroundAfterTransition()
             }
         }
         workspace.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
@@ -388,6 +381,16 @@ final class NotchController {
         NSApp.activate()
         guard panel.runModal() == .OK else { return nil }
         return panel.url
+    }
+
+    private func refreshForegroundAfterTransition() {
+        refreshForeground()
+        // The window list lags app/Space transitions; look again as it settles (one-shots, not a poll).
+        for delay in [0.3, 0.7, 1.4, 2.5] { // the fullscreen exit animation can outlast 1.4s (issue #49)
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+                MainActor.assumeIsolated { self?.refreshForeground() }
+            }
+        }
     }
 
     private func refreshForeground() {
