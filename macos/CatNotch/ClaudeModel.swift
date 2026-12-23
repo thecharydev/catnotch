@@ -31,7 +31,6 @@ final class ClaudeModel {
     /// Antigravity's conversations, polled from its own database while Antigravity is switched on.
     private var antigravity: [ClaudeSession] = []
     private var antigravityActivity: [String: String] = [:]
-    private var antigravityAnnounced: [String: Date] = [:]
     /// Codex's conversations, polled from its own database while Codex is switched on (spec 0052).
     private var codex: [ClaudeSession] = []
     private var codexWorking: [String: String] = [:]
@@ -72,13 +71,15 @@ final class ClaudeModel {
         case .claude: (all.first { $0.id == request.sessionId }?.source).flatMap { ClaudeSessionsPage.badge[$0] }
         }
     }
-    /// The session that just finished, shown for about 1 second as "<title> finished". Nil: nothing to show.
-    private(set) var finished: (id: String, title: String)? { didSet { onWaitingChange?() } }
+    /// The completion banner currently shown (e.g. "Session finished" or "Sub-agent finished"). Nil: nothing to show.
+    private(set) var finished: AgentCompletionBanner? { didSet { onWaitingChange?() } }
     @ObservationIgnored var onWaitingChange: (() -> Void)?
     private var finishedTimer: Task<Void, Never>?
+    private var finishedDuration: TimeInterval = 5.0
     private var pollTask: Task<Void, Never>?
     private var finishedHeldDisplays: Set<UInt32> = []
     private var finishedHeld: Bool { !finishedHeldDisplays.isEmpty }
+    private let completionCoordinator = AgentCompletionCoordinator()
     /// Legacy global open/shut state; `ClaudeStrip` now uses per-display bindings owned by `NotchModel`.
     /// Retained temporarily until `NotchBody` and `NotchPanel` are migrated in Wave 2B.
     var open = false
@@ -117,11 +118,12 @@ final class ClaudeModel {
                 Task { [weak self] in await self?.refreshAntigravity() }
             }
         }
-        hooks.onAntigravityTurnEnd = { [weak self] id in
+        hooks.onAntigravityStop = { [weak self] id, parentId, depth, task, project in
             guard let self else { return }
-            let title = antigravity.first { $0.id == id }?.title ?? "Antigravity"
-            announceAntigravityFinished(id, title)
-            Task { [weak self] in await self?.refreshAntigravity() }
+            Task { [weak self] in
+                await self?.handleAntigravityStop(id: id, parentId: parentId, depth: depth, task: task, project: project)
+                await self?.refreshAntigravity()
+            }
         }
         hooks.onCodexChange = { [weak self] in
             guard let self else { return }
@@ -130,10 +132,20 @@ final class ClaudeModel {
             if codexWorking.keys.contains(where: { id in !codex.contains { $0.id == id } }) { Task { [weak self] in await self?.refreshCodex() } }
         }
         syncPolling()
-        hooks.onTurnEnd = { [weak self] id, title in self?.announceFinished(id, title, .claude) }
-        hooks.onCodexTurnEnd = { [weak self] id in
+        hooks.onTurnStarted = { [weak self] app, id in
+            self?.completionCoordinator.noteTurnStarted(app: app, sessionId: id)
+        }
+        hooks.onSubagentStart = { [weak self] app, parentId, childId in
+            self?.completionCoordinator.recordParent(childId: childId, parentId: parentId, app: app)
+        }
+        hooks.onCompletion = { [weak self] event in
+            self?.handleCompletion(event)
+        }
+        hooks.onCodexStop = { [weak self] id, transcript, turnId, parentId, task, project in
             guard let self else { return }
-            announceFinished(id, codex.first { $0.id == id }?.title ?? "Codex", .codex)
+            Task { [weak self] in
+                await self?.handleCodexStop(id: id, transcript: transcript, turnId: turnId, parentId: parentId, task: task, project: project)
+            }
         }
         // Lives as long as the app.
         _ = store.observe { [weak self] data in
@@ -171,8 +183,16 @@ final class ClaudeModel {
         let list = await Task.detached { AntigravitySessions.read() }.value
         guard setting.antigravity else { antigravity = []; return }
         if list != antigravity {
-            if let done = AntigravitySessions.finished(old: antigravity, new: list).first {
-                announceAntigravityFinished(done.id, done.title)
+            for done in AntigravitySessions.finished(old: antigravity, new: list) {
+                handleCompletion(AgentCompletionEvent(
+                    app: .antigravity,
+                    providerLabel: "Antigravity",
+                    sessionId: done.id,
+                    taskName: done.title == done.project ? nil : done.title,
+                    projectName: done.project == "Antigravity" ? nil : done.project,
+                    dedupKey: done.id,
+                    isSubagent: false
+                ))
             }
             antigravity = list
         }
@@ -186,26 +206,84 @@ final class ClaudeModel {
         if list != codex { codex = list }
     }
 
-    private func announceAntigravityFinished(_ id: String, _ title: String) {
-        let now = Date()
-        if let last = antigravityAnnounced[id], now.timeIntervalSince(last) < 30 { return }
-        antigravityAnnounced = antigravityAnnounced.filter { now.timeIntervalSince($0.value) < 30 }
-        antigravityAnnounced[id] = now
-        announceFinished(id, title, .antigravity)
+    private func handleAntigravityStop(id: String, parentId: String?, depth: Int?, task: String?, project: String?) async {
+        let meta = await Task.detached { AntigravitySessions.metadata(for: id) }.value
+        if let ancestors = meta?.ancestors {
+            for link in ancestors {
+                completionCoordinator.recordParent(childId: link.childId, parentId: link.parentId, app: .antigravity)
+            }
+        }
+        let cached = antigravity.first { $0.id == id }
+        let resolvedParent = parentId ?? meta?.parentConversationId
+        let isSubagent = (depth ?? meta?.nestingDepth ?? 0) > 0 || resolvedParent != nil
+        let resolvedProject = project ?? meta?.project ?? cached?.project
+        let cleanProject = (resolvedProject == "Antigravity") ? nil : resolvedProject
+        let rawTask = task ?? meta?.title ?? cached?.title
+        let cleanTask = (rawTask == cleanProject || rawTask == "Antigravity") ? nil : rawTask
+
+        handleCompletion(AgentCompletionEvent(
+            app: .antigravity,
+            providerLabel: "Antigravity",
+            sessionId: id,
+            parentSessionId: resolvedParent,
+            taskName: cleanTask,
+            projectName: cleanProject,
+            dedupKey: id,
+            isSubagent: isSubagent
+        ))
     }
 
-    /// The Finished alert: the banner, and that app's sound (sounds play only here, spec 0052).
-    private func announceFinished(_ id: String, _ title: String, _ app: AIApp) {
-        finished = (id, title)
-        startFinishedTimer()
-        play(sound(app))
+    private func handleCodexStop(id: String, transcript: String, turnId: String?, parentId: String?, task: String?, project: String?) async {
+        let meta = await Task.detached { CodexSessions.metadata(for: id, transcript: transcript) }.value
+        if let ancestors = meta?.ancestors {
+            for link in ancestors {
+                completionCoordinator.recordParent(childId: link.childId, parentId: link.parentId, app: .codex)
+            }
+        }
+        let cached = codex.first { $0.id == id }
+        let resolvedParent = parentId ?? meta?.parentThreadId
+        let isSubagent = (meta?.isSubagent ?? false) || resolvedParent != nil
+        let source = meta?.source ?? cached?.source ?? CodexSessions.source(transcript: transcript)
+        let providerLabel = source == .codexCLI ? "Codex CLI" : "Codex"
+        let resolvedProject = project ?? meta?.project ?? cached?.project
+        let cleanProject = (resolvedProject == "Codex") ? nil : resolvedProject
+        let rawTask = task ?? meta?.title ?? cached?.title
+        let cleanTask = (rawTask == cleanProject || rawTask == "Codex") ? nil : rawTask
+
+        handleCompletion(AgentCompletionEvent(
+            app: .codex,
+            providerLabel: providerLabel,
+            sessionId: id,
+            parentSessionId: resolvedParent,
+            taskName: cleanTask,
+            projectName: cleanProject,
+            dedupKey: turnId,
+            isSubagent: isSubagent
+        ))
     }
 
-    private func startFinishedTimer() {
+    private func handleCompletion(_ event: AgentCompletionEvent) {
+        guard let decision = completionCoordinator.handle(
+            event,
+            mode: setting.completionMode,
+            currentBanner: finished
+        ) else { return }
+        if let banner = decision.banner {
+            finishedDuration = banner.autoDismissAfter
+            finished = banner
+            startFinishedTimer(duration: banner.autoDismissAfter)
+        }
+        if decision.playSound {
+            play(sound(event.app))
+        }
+    }
+
+    private func startFinishedTimer(duration: TimeInterval? = nil) {
         finishedTimer?.cancel()
+        let seconds = duration ?? finishedDuration
         guard !finishedHeld else { return }
         finishedTimer = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(1))
+            try? await Task.sleep(for: .seconds(seconds))
             guard !Task.isCancelled else { return }
             self?.finished = nil
         }

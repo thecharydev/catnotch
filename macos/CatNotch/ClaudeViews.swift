@@ -15,22 +15,51 @@ extension ClaudeRequest {
     }
 }
 
-/// "<title> finished": the closed Notch opens on it for about 1 second (spec 0040). The pointer on it pauses the timer.
+/// Completion banner for parent sessions and sub-agents. Hovering pauses its auto-dismiss timer.
 struct ClaudeFinishedBanner: View {
-    let title: String
-    let accent: Color
+    let banner: AgentCompletionBanner
     var claude: ClaudeModel
     var displayID: UInt32 = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    private var iconColor: Color {
+        switch banner.accent {
+        case .success: Color(red: 0.22, green: 0.80, blue: 0.45)
+        case .muted: .white.opacity(0.45)
+        }
+    }
+
     var body: some View {
         HStack(spacing: 8) {
-            Image(systemName: "checkmark.circle.fill").foregroundStyle(accent).accessibilityHidden(true)
-            Text("\(title) finished").font(.system(size: 12, weight: .semibold)).lineLimit(1)
+            Image(systemName: "checkmark.circle.fill")
+                .foregroundStyle(iconColor)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(banner.title)
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(banner.accent == .muted ? .white.opacity(0.85) : .white)
+                    .lineLimit(1)
+                if let subtitle = banner.subtitle, !subtitle.isEmpty {
+                    Text(subtitle)
+                        .font(.system(size: 10))
+                        .foregroundStyle(.white.opacity(0.55))
+                        .lineLimit(1)
+                }
+            }
+            Spacer(minLength: 8)
+            Text(banner.providerLabel)
+                .font(.system(size: 9, weight: .semibold))
+                .foregroundStyle(.white.opacity(0.7))
+                .padding(.horizontal, 6)
+                .padding(.vertical, 1)
+                .background(Capsule().fill(.white.opacity(0.1)))
         }
+        .padding(.horizontal, 4)
         .frame(maxWidth: .infinity, minHeight: NotchLayout.claudeFinished)
+        .contentShape(Rectangle())
         .onHover { claude.holdFinished($0, displayID: displayID) }
         .onDisappear { claude.holdFinished(false, displayID: displayID) }
+        .animation(NotchMotion.micro(reduceMotion: reduceMotion), value: banner.title)
         .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(y: -8)))
         .accessibilityElement(children: .combine)
     }

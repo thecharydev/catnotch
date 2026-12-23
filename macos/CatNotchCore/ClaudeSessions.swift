@@ -371,6 +371,73 @@ public enum AntigravitySessions {
             return was.state == .working || now.at > was.at
         }
     }
+
+    public struct Metadata: Equatable, Sendable {
+        public var title: String
+        public var project: String
+        public var parentConversationId: String?
+        public var nestingDepth: Int
+        /// Ordered from immediate parent up to root ancestor.
+        public var ancestors: [AgentAncestorLink] = []
+    }
+
+    /// Reads hierarchy and display metadata for a conversation (including sub-agents) from `conversation_summaries.db`.
+    public static func metadata(for conversationId: String, db: URL = standardDB) -> Metadata? {
+        guard !conversationId.isEmpty else { return nil }
+        let sql = """
+            SELECT title, preview, workspace_uris, parent_conversation_id, nesting_depth
+            FROM conversation_summaries WHERE conversation_id = ? LIMIT 1
+            """
+        guard let row = ReadOnlyDB.rows(db, sql, bind: conversationId)?.first else { return nil }
+        let uris = (try? JSONSerialization.jsonObject(with: Data(row[2].utf8))) as? [String] ?? []
+        let project = uris.first.flatMap { URL(string: $0)?.lastPathComponent } ?? "Antigravity"
+        let rawTitle = row[0].isEmpty ? String(row[1].prefix(50)) : row[0]
+        let title = rawTitle.isEmpty ? project : rawTitle
+        let parent = row[3].trimmingCharacters(in: .whitespacesAndNewlines)
+        let depth = Int(row[4]) ?? 0
+
+        let parentSql = "SELECT parent_conversation_id FROM conversation_summaries WHERE conversation_id = ? LIMIT 1"
+        let ancestors = collectAncestors(startingAt: conversationId, firstParent: parent) { id in
+            ReadOnlyDB.rows(db, parentSql, bind: id)?.first?[0].trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+
+        return Metadata(
+            title: title,
+            project: project,
+            parentConversationId: parent.isEmpty ? nil : parent,
+            nestingDepth: depth,
+            ancestors: ancestors
+        )
+    }
+}
+
+public struct AgentAncestorLink: Equatable, Sendable {
+    public var childId: String
+    public var parentId: String
+
+    public init(childId: String, parentId: String) {
+        self.childId = childId
+        self.parentId = parentId
+    }
+}
+
+private func collectAncestors(
+    startingAt id: String,
+    firstParent: String,
+    nextParent: (String) -> String?
+) -> [AgentAncestorLink] {
+    var ancestors: [AgentAncestorLink] = []
+    var currentChild = id
+    var currentParent = firstParent
+    var visited: Set<String> = [id]
+    for _ in 0..<32 {
+        guard !currentParent.isEmpty, visited.insert(currentParent).inserted else { break }
+        ancestors.append(AgentAncestorLink(childId: currentChild, parentId: currentParent))
+        guard let next = nextParent(currentParent) else { break }
+        currentChild = currentParent
+        currentParent = next
+    }
+    return ancestors
 }
 
 /// Another app's SQLite database, opened read only.
@@ -446,5 +513,116 @@ public enum CodexSessions {
         let head = String(decoding: (try? handle.read(upToCount: 65536)) ?? Data(), as: UTF8.self)
         guard let key = head.range(of: "\"source\":\"") else { return .unknown }
         return head[key.upperBound...].prefix(while: { $0 != "\"" }) == "cli" ? .codexCLI : .codex
+    }
+
+    public struct Metadata: Equatable, Sendable {
+        public var title: String?
+        public var project: String?
+        public var source: ClaudeSource
+        public var parentThreadId: String?
+        public var isSubagent: Bool
+        public var ancestors: [AgentAncestorLink] = []
+    }
+
+    /// Reads hierarchy and display metadata for a Codex thread (including sub-agent threads) from `state_5.sqlite` or its transcript.
+    public static func metadata(
+        for threadId: String,
+        transcript: String = "",
+        db: URL = home.appendingPathComponent("state_5.sqlite"),
+        home: URL = home
+    ) -> Metadata? {
+        guard !threadId.isEmpty else { return nil }
+        let sql = """
+            SELECT title, name, first_user_message, cwd, source, agent_nickname, agent_role, attached_thread_parent_id, originator
+            FROM threads WHERE id = ? LIMIT 1
+            """
+        if let row = ReadOnlyDB.rows(db, sql, bind: threadId)?.first {
+            let folder = URL(fileURLWithPath: row[3]).lastPathComponent
+            let project = (folder.isEmpty || folder == "/") ? nil : folder
+            let said = String(row[2].split(whereSeparator: \.isWhitespace).joined(separator: " ").prefix(50))
+            let nickname = row[5].trimmingCharacters(in: .whitespacesAndNewlines)
+            let role = row[6].trimmingCharacters(in: .whitespacesAndNewlines)
+            let parsedSource = parseSubagentSource(row[4])
+            let attachedParent = row[7].trimmingCharacters(in: .whitespacesAndNewlines)
+            let parentId = parsedSource.parentThreadId ?? (attachedParent.isEmpty ? nil : attachedParent)
+            let isSubagent = parsedSource.isSubagent || parentId != nil
+            let taskTitle = [nickname, role, row[1], row[0], said]
+                .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+                .first { !$0.isEmpty }
+            let resolvedSource: ClaudeSource = (row[4] == "cli" || row[8] == "codex_cli_rs") ? .codexCLI : .codex
+
+            let parentSql = "SELECT source, attached_thread_parent_id FROM threads WHERE id = ? LIMIT 1"
+            let ancestors = collectAncestors(startingAt: threadId, firstParent: parentId ?? "") { id in
+                guard let nextRow = ReadOnlyDB.rows(db, parentSql, bind: id)?.first else { return nil }
+                let nextParsed = parseSubagentSource(nextRow[0])
+                let nextAttached = nextRow[1].trimmingCharacters(in: .whitespacesAndNewlines)
+                return nextParsed.parentThreadId ?? nextAttached
+            }
+
+            return Metadata(
+                title: taskTitle,
+                project: project,
+                source: resolvedSource,
+                parentThreadId: parentId,
+                isSubagent: isSubagent,
+                ancestors: ancestors
+            )
+        }
+
+        // Fallback: inspect session_meta line in transcript if DB row is not yet flushed.
+        if let meta = transcriptMeta(transcript: transcript, home: home) {
+            return meta
+        }
+        return nil
+    }
+
+    private static func parseSubagentSource(_ raw: String) -> (isSubagent: Bool, parentThreadId: String?, nickname: String?, role: String?) {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.hasPrefix("{"),
+              let data = trimmed.data(using: .utf8),
+              let obj = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+              let subagent = obj["subagent"] else {
+            return (false, nil, nil, nil)
+        }
+        if let dict = subagent as? [String: Any],
+           let spawn = dict["thread_spawn"] as? [String: Any] {
+            let parent = (spawn["parent_thread_id"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
+            let nickname = (spawn["agent_nickname"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
+            let role = (spawn["agent_role"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
+            return (true, parent?.isEmpty == false ? parent : nil, nickname, role)
+        }
+        return (true, nil, nil, nil)
+    }
+
+    private static func transcriptMeta(transcript path: String, home: URL) -> Metadata? {
+        let sessions = home.appendingPathComponent("sessions").resolvingSymlinksInPath().path + "/"
+        let file = URL(fileURLWithPath: path).resolvingSymlinksInPath()
+        guard !path.isEmpty, file.path.hasPrefix(sessions), let handle = try? FileHandle(forReadingFrom: file) else { return nil }
+        defer { try? handle.close() }
+        let head = String(decoding: (try? handle.read(upToCount: 65536)) ?? Data(), as: UTF8.self)
+        guard let firstLine = head.split(separator: "\n", maxSplits: 1).first,
+              let data = String(firstLine).data(using: .utf8),
+              let obj = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+              let payload = obj["payload"] as? [String: Any] else { return nil }
+
+        let cwd = payload["cwd"] as? String ?? ""
+        let folder = URL(fileURLWithPath: cwd).lastPathComponent
+        let project = (folder.isEmpty || folder == "/") ? nil : folder
+
+        if let sourceStr = payload["source"] as? String {
+            return Metadata(title: nil, project: project, source: sourceStr == "cli" ? .codexCLI : .codex, parentThreadId: nil, isSubagent: false)
+        }
+        if let sourceObj = payload["source"] as? [String: Any],
+           let subagent = sourceObj["subagent"] {
+            var parentId: String?
+            var task: String?
+            if let dict = subagent as? [String: Any], let spawn = dict["thread_spawn"] as? [String: Any] {
+                parentId = (spawn["parent_thread_id"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
+                task = (spawn["agent_nickname"] as? String) ?? (spawn["agent_role"] as? String)
+            }
+            let originator = payload["originator"] as? String
+            return Metadata(title: task, project: project, source: originator == "codex_cli_rs" ? .codexCLI : .codex, parentThreadId: parentId, isSubagent: true)
+        }
+        return nil
     }
 }

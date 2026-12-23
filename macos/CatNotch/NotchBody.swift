@@ -1442,8 +1442,7 @@ struct NotchView: View {
                             }
                             if let finished {
                                 ClaudeFinishedBanner(
-                                    title: finished.title,
-                                    accent: Color(hex: model.accent),
+                                    banner: finished,
                                     claude: claude,
                                     displayID: model.displayID
                                 ).id(finished.id)

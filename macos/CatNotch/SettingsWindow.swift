@@ -173,7 +173,7 @@ private enum SettingsSection: String, CaseIterable, Identifiable {
         case .companion: "cat character coat photo sleep look react closed notch home visibility"
         case .pages: "focus timer tasks calendar reminders files ai sessions now playing home order page reorder"
         case .calendar: "permissions access icloud google calendars reminders privacy"
-        case .usage: "claude code codex antigravity usage rings orbs sound preview hooks trust agent prompt routing"
+        case .usage: "claude code codex antigravity usage rings orbs sound preview hooks trust agent prompt routing completion notifications"
         case .updates: "version check release notes what's new github diagnostics hook server port logs finder"
         }
     }
@@ -937,6 +937,20 @@ private struct SettingsView: View {
                     Text("Orbs").tag(false)
                 }
                 .pickerStyle(.segmented)
+            }
+        }
+
+        Section("Notifications") {
+            Picker(selection: Binding(
+                get: { store.data.claudeHooks.completionMode },
+                set: { mode in store.update { $0.claudeHooks.completionMode = mode } }
+            )) {
+                ForEach(AgentCompletionNotificationMode.allCases, id: \.self) { mode in
+                    Text(mode.label).tag(mode)
+                }
+            } label: {
+                Text("Completion notifications")
+                Text("Smart groups sub-agent completions quietly and highlights main session completions.")
             }
         }
 
