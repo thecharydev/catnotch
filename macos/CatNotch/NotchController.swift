@@ -293,6 +293,7 @@ final class NotchController {
                 panel.onFocusNeedsReconcile = { [weak self] explicitID in self?.reconcileAllFocus(explicitDisplayID: explicitID) }
                 panel.onKeysChanged = { [weak self] in self?.syncHoverKeys() }
                 panel.onHomeOrderChanged = { [weak self] order in self?.store.update { $0.homeOrder = order } }
+                panel.onPageOrderChanged = { [weak self] order in self?.store.update { $0.pageOrder = order } }
                 panel.onLaunchDismiss = { [weak self] in self?.dismissMoveToApplications() }
                 panel.onWelcomeComplete = { [weak self] in self?.completeWelcome() }
                 panel.onChooseOnboardingPhoto = { [weak self] in self?.chooseOnboardingPhoto() }

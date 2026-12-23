@@ -19,6 +19,13 @@ public enum NotchLayout {
     public static let closedInsetPill: CGFloat = 20
     /// Horizontal content inset for the Balanced Glance bar on external displays without a hardware cutout.
     public static let closedInsetBalanced: CGFloat = 14
+
+    /// Responsive horizontal inset for Balanced Glance based on the current bar width.
+    public static func balancedInset(for width: CGFloat) -> CGFloat {
+        if width <= 220 { return 10 }
+        if width < 260 { return 12 }
+        return closedInsetBalanced
+    }
     /// How far the concave curves at the closed Notch's top corners reach along the screen's edge (the Electron `EAR`).
     public static let ear: CGFloat = 8
     /// The same curves on the open Notch, which grow from `ear` as it opens (Vibe Notch's open top radius).
@@ -157,15 +164,15 @@ public enum NotchLayout {
         wasOpen: Bool,
         from previousPage: NotchPage,
         to page: NotchPage,
-        reduceMotion: Bool = false
+        reduceMotion: Bool = false,
+        order: [NotchPage] = NotchPage.allCases
     ) -> PageTransition? {
         guard isOpen else { return nil }
         if !wasOpen { return reduceMotion ? .crossfade : .unfold }
         guard page != previousPage else { return nil }
         if reduceMotion { return .crossfade }
-        let pages = NotchPage.allCases
-        guard let fromIndex = pages.firstIndex(of: previousPage),
-              let toIndex = pages.firstIndex(of: page) else { return .crossfade }
+        guard let fromIndex = order.firstIndex(of: previousPage),
+              let toIndex = order.firstIndex(of: page) else { return .crossfade }
         return toIndex > fromIndex ? .slide(.forward) : .slide(.backward)
     }
 }

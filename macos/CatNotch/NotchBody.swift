@@ -53,15 +53,18 @@ final class NotchModel {
     var showAvatar = true
     var showMusic = true
     var homeOrder = HomeTile.defaultOrder
+    var pageOrder = NotchPage.reorderableDefaultOrder
     var draggingHomeTile: HomeTile?
+    var draggingNotchPage: NotchPage?
     var cancelHomeTileDrag: (() -> Void)?
     var onHomeOrderChanged: (([HomeTile]) -> Void)?
+    var onPageOrderChanged: (([NotchPage]) -> Void)?
     /// How wide each side of the closed Notch is on a hardware notch; follows what the closed Notch shows.
     var wing = NotchSize.wing
     var closedCompanion = true
     var page = NotchPage.home {
         willSet {
-            if case .slide(let direction) = NotchLayout.pageTransition(isOpen: isOpen, wasOpen: isOpen, from: page, to: newValue) {
+            if case .slide(let direction) = NotchLayout.pageTransition(isOpen: isOpen, wasOpen: isOpen, from: page, to: newValue, order: [.home] + pageOrder) {
                 pageDirection = direction
             }
         }
@@ -1054,6 +1057,8 @@ private func chromeTransition(delay: Double, anchor: UnitPoint, offset: CGSize, 
 private struct ViewSwitcher: View {
     @Binding var page: NotchPage
     let pages: [NotchPage]
+    @Binding var pageOrder: [NotchPage]
+    @Binding var draggingPage: NotchPage?
     let style: NotchStyle
     let flavor: Flavor
     @Binding var locked: Bool
@@ -1061,17 +1066,98 @@ private struct ViewSwitcher: View {
     var updateIndicator = false
     var updateInstalled = false
     var onLock: () -> Void
+    var onPageOrderChanged: (([NotchPage]) -> Void)?
     @Namespace private var highlight
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    @State private var dragStartIndex = 0
+    @State private var dragOffset: CGFloat = 0
+    @State private var preOrder: [NotchPage]?
+    @State private var hoveredReorderable: NotchPage?
+    @State private var commandHeld = NSEvent.modifierFlags.contains(.command)
+    @State private var flagsMonitor: Any?
+
+    private static let tabSpace = "notch-tab-strip"
+    private static let tabWidth: CGFloat = 24
+    private static let tabGap: CGFloat = 3
+    private static let swapSpring = Animation.spring(response: 0.28, dampingFraction: 0.82)
+
+    private var visibleReorderable: [NotchPage] {
+        pages.filter { $0 != .home }
+    }
+
+    private func syncDragCursor(reorderableCount: Int) {
+        if draggingPage != nil {
+            HandCursor.setDrag(.closed)
+        } else if commandHeld, hoveredReorderable != nil, reorderableCount > 1 {
+            HandCursor.setDrag(.open)
+        } else {
+            HandCursor.setDrag(.none)
+        }
+    }
+
+    private func tabDragGesture(for item: NotchPage) -> some Gesture {
+        DragGesture(minimumDistance: 4, coordinateSpace: .named(Self.tabSpace))
+            .onChanged { value in
+                guard item != .home else { return }
+                let visible = visibleReorderable
+                guard visible.count > 1, let currentIndex = visible.firstIndex(of: item) else { return }
+                if draggingPage == nil {
+                    guard NSEvent.modifierFlags.contains(.command) else { return }
+                    draggingPage = item
+                    preOrder = pageOrder
+                    dragStartIndex = currentIndex
+                    syncDragCursor(reorderableCount: visible.count)
+                }
+                guard draggingPage == item else { return }
+                let step = NotchPageDrag.step(
+                    count: visible.count,
+                    startIndex: currentIndex,
+                    translation: value.translation.width - CGFloat(currentIndex - dragStartIndex) * (Self.tabWidth + Self.tabGap),
+                    tabWidth: Self.tabWidth,
+                    gap: Self.tabGap
+                )
+                if step.targetIndex != currentIndex {
+                    let visibleSet = Set(visible)
+                    withAnimation(reduceMotion ? .easeOut(duration: 0.14) : Self.swapSpring) {
+                        pageOrder = NotchPageOrder.move(pageOrder, page: item, toVisibleIndex: step.targetIndex, visible: visibleSet)
+                        dragOffset = step.offset
+                    }
+                } else {
+                    dragOffset = step.offset
+                }
+            }
+            .onEnded { _ in
+                guard draggingPage == item else { return }
+                let finalOrder = pageOrder
+                let previousOrder = preOrder
+                withAnimation(reduceMotion ? .easeOut(duration: 0.14) : Self.swapSpring) {
+                    draggingPage = nil
+                    dragOffset = 0
+                }
+                preOrder = nil
+                syncDragCursor(reorderableCount: visibleReorderable.count)
+                if let previousOrder, finalOrder != previousOrder {
+                    onPageOrderChanged?(finalOrder)
+                }
+                onLock()
+            }
+    }
+
     var body: some View {
-        HStack(spacing: 3) {
+        let reorderableCount = visibleReorderable.count
+        HStack(spacing: Self.tabGap) {
             ForEach(pages, id: \.self) { item in
-                Button { withAnimation(NotchMotion.page(reduceMotion: reduceMotion)) { page = item } } label: {
+                let isDragging = draggingPage == item
+                let isReadyToDrag = item != .home && reorderableCount > 1 && commandHeld && hoveredReorderable == item && draggingPage == nil
+                Button {
+                    guard draggingPage == nil else { return }
+                    withAnimation(NotchMotion.page(reduceMotion: reduceMotion)) { page = item }
+                } label: {
                     Image(systemName: item.symbol)
                         .font(.system(size: 11, weight: .semibold))
                         .foregroundStyle(item == page ? .black : .white.opacity(0.6))
-                        .frame(width: 24, height: 24)
+                        .frame(width: Self.tabWidth, height: Self.tabWidth)
                         .background {
                             if item == page {
                                 if reduceMotion {
@@ -1079,12 +1165,24 @@ private struct ViewSwitcher: View {
                                 } else {
                                     Circle().fill(.white).matchedGeometryEffect(id: "highlight", in: highlight)
                                 }
+                            } else if isReadyToDrag || isDragging {
+                                Circle().strokeBorder(.white.opacity(isDragging ? 0.55 : 0.35), lineWidth: 1.2)
                             }
                         }
                         .contentShape(Circle())
                 }
                 .buttonStyle(.tactile(.icon))
-                .help(item.label)
+                .offset(x: isDragging ? dragOffset : 0)
+                .zIndex(isDragging ? 1 : 0)
+                .scaleEffect(reduceMotion ? 1 : (isDragging ? 1.08 : isReadyToDrag ? 1.04 : 1))
+                .onHover { over in
+                    guard item != .home else { return }
+                    if over { hoveredReorderable = item }
+                    else if hoveredReorderable == item { hoveredReorderable = nil }
+                    syncDragCursor(reorderableCount: reorderableCount)
+                }
+                .simultaneousGesture(tabDragGesture(for: item))
+                .help(item == .home ? item.label : (reorderableCount > 1 ? "\(item.label) (⌘+drag to reorder)" : item.label))
                 .accessibilityLabel(item.label)
                 .accessibilityAddTraits(item == page ? .isSelected : [])
             }
@@ -1112,7 +1210,7 @@ private struct ViewSwitcher: View {
             .accessibilityLabel(locked ? "Unlock" : "Keep open")
             .accessibilityAddTraits(locked ? .isSelected : [])
             if updateIndicator {
-                Button { NotificationCenter.default.post(name: .openSettings, object: "general") } label: {
+                Button { NotificationCenter.default.post(name: .openSettings, object: "updates") } label: {
                     Image(systemName: "arrow.up.circle.fill")
                         .font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(updateInstalled ? .green : .orange)
@@ -1145,10 +1243,34 @@ private struct ViewSwitcher: View {
             .help("Quit CatNotch")
             .accessibilityLabel("Quit CatNotch")
         }
+        .coordinateSpace(name: Self.tabSpace)
         .padding(.horizontal, 4)
         .frame(height: 32)
         .background(NotchFill(style: style, flavor: flavor, shape: Capsule())) // the dock wears the Notch's own fill
         .overlay(Capsule().strokeBorder(.white.opacity(0.08)))
+        .onAppear {
+            commandHeld = NSEvent.modifierFlags.contains(.command)
+            flagsMonitor = NSEvent.addLocalMonitorForEvents(matching: .flagsChanged) { event in
+                let next = event.modifierFlags.contains(.command)
+                if next != commandHeld {
+                    commandHeld = next
+                    syncDragCursor(reorderableCount: visibleReorderable.count)
+                }
+                return event
+            }
+        }
+        .onDisappear {
+            if let flagsMonitor {
+                NSEvent.removeMonitor(flagsMonitor)
+                self.flagsMonitor = nil
+            }
+            if draggingPage != nil {
+                draggingPage = nil
+                dragOffset = 0
+                preOrder = nil
+            }
+            HandCursor.setDrag(.none)
+        }
     }
 }
 
@@ -1394,8 +1516,17 @@ struct NotchView: View {
             // Locked open, the dock steps away until the pointer is back on the Notch (as in Electron), so a locked Notch is
             // just its content; hovering brings it back, and the lock with it.
             if model.isOpen && model.launchMode == .idle && !stripOnly && (!model.locked || model.pointerInside) {
-                ViewSwitcher(page: Bindable(model).page, pages: NotchPage.shown(calendar: agenda.showCalendar, off: model.pagesOff), style: model.style, flavor: model.flavor,
-                             locked: Bindable(model).locked, updateIndicator: update.showNotchIndicator, updateInstalled: update.isInstalled, onLock: { model.onLock?() })
+                ViewSwitcher(page: Bindable(model).page,
+                             pages: NotchPage.shown(calendar: agenda.showCalendar, off: model.pagesOff, order: model.pageOrder),
+                             pageOrder: Bindable(model).pageOrder,
+                             draggingPage: Bindable(model).draggingNotchPage,
+                             style: model.style,
+                             flavor: model.flavor,
+                             locked: Bindable(model).locked,
+                             updateIndicator: update.showNotchIndicator,
+                             updateInstalled: update.isInstalled,
+                             onLock: { model.onLock?() },
+                             onPageOrderChanged: { order in model.onPageOrderChanged?(order) })
                     .transition(chromeTransition(delay: 0.04, anchor: .top, offset: CGSize(width: 0, height: -10), reduceMotion: reduceMotion))
             }
         }
@@ -1435,9 +1566,10 @@ struct NotchView: View {
                 shelf: shelf,
                 system: system,
                 accent: Color(hex: model.accent),
-                reduceMotion: reduceMotion
+                reduceMotion: reduceMotion,
+                barWidth: size.width
             )
-            .padding(.horizontal, NotchLayout.closedInsetBalanced)
+            .padding(.horizontal, NotchLayout.balancedInset(for: size.width))
             .frame(width: size.width, height: closed.height)
         } else {
             let left: ClosedLeft = system.headphones != nil ? .headphones : focus.phase == .running ? .focus : model.closedCompanion ? .companion : model.closedClock ? .clock : .none

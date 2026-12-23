@@ -38,6 +38,8 @@ final class ClaudeModel {
     private(set) var codexNeedsTrust = false
     /// What the last switch in Settings could not do, in words. Nil when it worked.
     private(set) var problem: String?
+    /// The local hook server port (0 when not listening).
+    var hookPort: Int { hooks.port }
     /// The saved switches and sounds, per app.
     private(set) var setting: ClaudeHooksSetting
     /// The sessions the AI sessions page shows: Claude Code's, Codex's and Antigravity's (each empty while switched off), not the hidden ones.
