@@ -82,7 +82,7 @@ import CoreGraphics
         leftWidth: 660,
         rightWidth: 660,
         externalLayout: .balancedGlance,
-        externalWidth: 380,
+        externalWidth: 240,
         menuBarHeight: 24
     )
     #expect(macbook.cutout == 192)
@@ -99,4 +99,10 @@ import CoreGraphics
     )
     #expect(external.cutout == 0)
     #expect(external.size == CGSize(width: 260, height: 25))
+}
+
+@Test func balancedInsetScalesWithBarWidth() {
+    #expect(NotchLayout.balancedInset(for: 200) == 10)
+    #expect(NotchLayout.balancedInset(for: 240) == 12)
+    #expect(NotchLayout.balancedInset(for: 280) == 14)
 }

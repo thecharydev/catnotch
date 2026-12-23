@@ -4,9 +4,9 @@ public enum NotchSize {
     /// The closed Notch on a Mac with no hardware notch (the Electron Notch's 240 by 30).
     public static let fallback = CGSize(width: 240, height: 30)
 
-    /// Allowed width range for the Balanced Glance bar on external displays.
+    /// Allowed width range for the Balanced Glance bar on external displays (centered around `defaultExternalWidth`).
     public static let externalWidthRange: ClosedRange<CGFloat> = 200...280
-    /// Default width for the Balanced Glance bar on external displays.
+    /// Default width for the Balanced Glance bar on external displays, matching the Mac notch ratio.
     public static let defaultExternalWidth: CGFloat = 240
 
     /// The closed Notch size on an external display without a hardware cutout.

@@ -176,12 +176,15 @@ struct BalancedGlanceBar: View {
     var system: SystemModel
     let accent: Color
     let reduceMotion: Bool
+    var barWidth: CGFloat = NotchSize.defaultExternalWidth
+
+    private var isCompact: Bool { barWidth <= 220 }
 
     var body: some View {
         TimelineView(.everyMinute) { _ in
             let layout = BalancedGlanceResolver.resolve(glanceInput)
             let centerKey = centerIdentity(layout.center)
-            HStack(spacing: 8) {
+            HStack(spacing: isCompact ? 5 : 8) {
                 if layout.showLeftCompanion {
                     leftZone(showAlertDot: layout.showCompanionAlertDot)
                         .fixedSize()
@@ -211,7 +214,7 @@ struct BalancedGlanceBar: View {
             if model.character == .photo {
                 ClosedPhoto(photo: model.photo, flavor: model.flavor)
             } else {
-                CompanionStill(character: model.character, flavor: model.flavor, coat: model.coat, size: 20)
+                CompanionStill(character: model.character, flavor: model.flavor, coat: model.coat, size: isCompact ? 18 : 20)
             }
         }
         .overlay(alignment: .bottomTrailing) {
@@ -277,10 +280,12 @@ struct BalancedGlanceBar: View {
                 Text(FocusLength.clock(seconds: TimeInterval(secondsRemaining)))
                     .font(.system(size: 11, weight: .semibold).monospacedDigit())
                     .foregroundStyle(.white.opacity(0.9))
-                Text(paused ? "Paused" : "Focus")
-                    .font(.system(size: 10.5, weight: .medium))
-                    .foregroundStyle(.white.opacity(0.6))
-                    .lineLimit(1)
+                if !(isCompact && hasRightZone(layout)) {
+                    Text(paused ? "Paused" : "Focus")
+                        .font(.system(size: 10.5, weight: .medium))
+                        .foregroundStyle(.white.opacity(0.6))
+                        .lineLimit(1)
+                }
             }
             .accessibilityElement(children: .combine)
 
@@ -290,7 +295,7 @@ struct BalancedGlanceBar: View {
                 .foregroundStyle(.white.opacity(0.9))
                 .lineLimit(1)
                 .truncationMode(.tail)
-                .frame(maxWidth: 160)
+                .frame(maxWidth: .infinity)
                 .accessibilityLabel(title)
 
         case .calendar(let label):
@@ -340,7 +345,7 @@ struct BalancedGlanceBar: View {
     }
 
     private func rightZone(layout: BalancedGlanceLayout) -> some View {
-        HStack(spacing: 7) {
+        HStack(spacing: isCompact ? 5 : 7) {
             if case .music = layout.center, layout.secondary == .none {
                 PulsingArt(image: nowPlaying.art, tint: nowPlaying.tint, playing: nowPlaying.isPlaying)
             }
