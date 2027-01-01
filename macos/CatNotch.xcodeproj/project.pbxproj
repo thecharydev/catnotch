@@ -44,6 +44,7 @@
 		B00000000000000000000059 /* NowPlaying.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000059 /* NowPlaying.swift */; };
 		B00000000000000000000062 /* Agenda.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000062 /* Agenda.swift */; };
 		B00000000000000000000067 /* Screenshots.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000067 /* Screenshots.swift */; };
+		B00000000000000000000505 /* SettingsSearch.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000505 /* SettingsSearch.swift */; };
 		B00000000000000000000072 /* Glance.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000072 /* Glance.swift */; };
 		B00000000000000000000091 /* CompanionDraw.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000091 /* CompanionDraw.swift */; };
 		B00000000000000000000120 /* Characters.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000120 /* Characters.swift */; };
@@ -75,6 +76,7 @@
 		B00000000000000000000077 /* AiLimitsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000077 /* AiLimitsTests.swift */; };
 		B00000000000000000000161 /* ReloadMotionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000161 /* ReloadMotionTests.swift */; };
 		B00000000000000000000068 /* ShelfTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000068 /* ShelfTests.swift */; };
+		B00000000000000000000506 /* SettingsSearchTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000506 /* SettingsSearchTests.swift */; };
 		B00000000000000000000504 /* FileSelectionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000304 /* FileSelectionTests.swift */; };
 		B00000000000000000000025 /* NotchSizeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000025 /* NotchSizeTests.swift */; };
 		B000000000000000000000F2 /* NotchLayoutTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A000000000000000000000F2 /* NotchLayoutTests.swift */; };
@@ -253,8 +255,10 @@
 		A00000000000000000000077 /* AiLimitsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AiLimitsTests.swift; sourceTree = "<group>"; };
 		A00000000000000000000161 /* ReloadMotionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReloadMotionTests.swift; sourceTree = "<group>"; };
 		A00000000000000000000068 /* ShelfTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShelfTests.swift; sourceTree = "<group>"; };
+		A00000000000000000000506 /* SettingsSearchTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsSearchTests.swift; sourceTree = "<group>"; };
 		A00000000000000000000304 /* FileSelectionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FileSelectionTests.swift; sourceTree = "<group>"; };
 		A00000000000000000000067 /* Screenshots.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Screenshots.swift; sourceTree = "<group>"; };
+		A00000000000000000000505 /* SettingsSearch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsSearch.swift; sourceTree = "<group>"; };
 		A00000000000000000000072 /* Glance.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Glance.swift; sourceTree = "<group>"; };
 		A00000000000000000000091 /* CompanionDraw.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CompanionDraw.swift; sourceTree = "<group>"; };
 		A00000000000000000000120 /* Characters.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Characters.swift; sourceTree = "<group>"; };
@@ -404,6 +408,7 @@
 				A00000000000000000000059 /* NowPlaying.swift */,
 				A00000000000000000000062 /* Agenda.swift */,
 				A00000000000000000000067 /* Screenshots.swift */,
+				A00000000000000000000505 /* SettingsSearch.swift */,
 				A00000000000000000000072 /* Glance.swift */,
 				A00000000000000000000091 /* CompanionDraw.swift */,
 				A00000000000000000000120 /* Characters.swift */,
@@ -450,6 +455,7 @@
 				A00000000000000000000077 /* AiLimitsTests.swift */,
 				A00000000000000000000161 /* ReloadMotionTests.swift */,
 				A00000000000000000000068 /* ShelfTests.swift */,
+				A00000000000000000000506 /* SettingsSearchTests.swift */,
 				A00000000000000000000304 /* FileSelectionTests.swift */,
 				A00000000000000000000025 /* NotchSizeTests.swift */,
 				A000000000000000000000F2 /* NotchLayoutTests.swift */,
@@ -722,6 +728,7 @@
 				B00000000000000000000059 /* NowPlaying.swift in Sources */,
 				B00000000000000000000062 /* Agenda.swift in Sources */,
 				B00000000000000000000067 /* Screenshots.swift in Sources */,
+				B00000000000000000000505 /* SettingsSearch.swift in Sources */,
 				B00000000000000000000072 /* Glance.swift in Sources */,
 				B00000000000000000000091 /* CompanionDraw.swift in Sources */,
 				B00000000000000000000120 /* Characters.swift in Sources */,
@@ -768,6 +775,7 @@
 				B00000000000000000000077 /* AiLimitsTests.swift in Sources */,
 				B00000000000000000000161 /* ReloadMotionTests.swift in Sources */,
 				B00000000000000000000068 /* ShelfTests.swift in Sources */,
+				B00000000000000000000506 /* SettingsSearchTests.swift in Sources */,
 				B00000000000000000000504 /* FileSelectionTests.swift in Sources */,
 				B00000000000000000000025 /* NotchSizeTests.swift in Sources */,
 				B000000000000000000000F2 /* NotchLayoutTests.swift in Sources */,

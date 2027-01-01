@@ -147,6 +147,11 @@ enum SettingsSection: String, CaseIterable, Identifiable {
         }
     }
 
+    init?(title: String) {
+        guard let match = Self.allCases.first(where: { $0.title == title }) else { return nil }
+        self = match
+    }
+
     var icon: String {
         switch self {
         case .general: "gearshape"
@@ -172,25 +177,43 @@ enum SettingsSection: String, CaseIterable, Identifiable {
         case .updates: Color(nsColor: .systemGreen)
         }
     }
+}
 
-    var keywords: String {
-        switch self {
-        case .general: "login startup shortcuts toggle notch open settings quit"
-        case .displays: "monitor screen placement external balanced glance compact pill width fullscreen clock multi-display independent"
-        case .appearance: "style black transparent glass flavour flavor mocha macchiato frappe background accent rim opacity ambient glow"
-        case .companion: "cat character coat photo sleep look react closed notch home visibility"
-        case .pages: "focus timer tasks calendar reminders files ai sessions now playing home order page reorder"
-        case .calendar: "permissions access icloud google calendars reminders privacy"
-        case .usage: "claude code codex antigravity usage rings orbs sound preview hooks trust agent prompt routing completion notifications"
-        case .updates: "version check release notes what's new github diagnostics hook server port logs finder"
-        }
-    }
+/// What the sidebar has selected: a page, or while searching, a found setting.
+private enum SidebarChoice: Hashable {
+    case page(SettingsSection)
+    case setting(String)
+}
 
-    func matches(_ query: String) -> Bool {
-        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return true }
-        return title.localizedCaseInsensitiveContains(trimmed) || keywords.localizedCaseInsensitiveContains(trimmed)
+/// A found row to scroll to and highlight. Each choice is a new one, so choosing the same row again works.
+private struct SettingJump: Equatable {
+    let anchor: String
+    let stamp = UUID()
+}
+
+private extension EnvironmentValues {
+    @Entry var highlightedSetting: String? = nil
+}
+
+private struct SettingAnchor: ViewModifier {
+    let id: String
+    @Environment(\.highlightedSetting) private var highlighted
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        content
+            .background {
+                RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Color.accentColor.opacity(highlighted == id ? 0.25 : 0))
+                    .padding(.horizontal, -6).padding(.vertical, -4)
+                    .animation(NotchMotion.micro(reduceMotion: reduceMotion), value: highlighted)
+            }
+            .id(id)
     }
+}
+
+private extension View {
+    /// Lets search scroll here. `group` and `title` must be the same as in `SettingsView.searchItems`.
+    func settingAnchor(_ group: String, _ title: String) -> some View { modifier(SettingAnchor(id: "\(group)/\(title)")) }
 }
 
 // MARK: - Main Settings View
@@ -206,6 +229,9 @@ struct SettingsView: View {
 
     @State private var section: SettingsSection? = .general
     @State private var searchText = ""
+    @State private var foundID: String?
+    @State private var jump: SettingJump?
+    @State private var highlighted: String?
 
     // Store-synced state
     @State private var selection: DisplaySelection
@@ -293,28 +319,145 @@ struct SettingsView: View {
         section ?? .general
     }
 
+    private var isSearching: Bool { !searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    private var results: [SettingsItem] { isSearching ? SettingsSearch.results(searchText, in: searchItems) : [] }
+
+    private var sidebarChoice: Binding<SidebarChoice?> {
+        Binding(
+            get: { isSearching ? foundID.map(SidebarChoice.setting) : section.map(SidebarChoice.page) },
+            set: { choice in
+                switch choice {
+                case .page(let page): section = page
+                case .setting(let id): if let item = results.first(where: { $0.id == id }) { open(item) }
+                case nil: break
+                }
+            }
+        )
+    }
+
+    private func open(_ item: SettingsItem) {
+        foundID = item.id
+        section = SettingsSection(title: item.page)
+        if item.page == SettingsSection.updates.title, item.group == "Advanced & Diagnostics" { diagnosticsExpanded = true }
+        jump = item.anchor.map { SettingJump(anchor: $0) }
+    }
+
+    /// Everything search can find: each page, and each row on it that is there right now.
+    private var searchItems: [SettingsItem] {
+        var items = SettingsSection.allCases.map { SettingsItem(page: $0.title, title: $0.title) }
+        func add(_ page: SettingsSection, _ group: String, _ title: String, _ keywords: String = "", anchor: String? = nil) {
+            items.append(SettingsItem(page: page.title, group: group, title: title, keywords: keywords, anchor: "\(group)/\(anchor ?? title)"))
+        }
+        add(.general, "Startup", "Open at login", "launch start automatically sign in")
+        add(.general, "Keyboard Shortcuts", "Toggle Notch", "hotkey open close")
+        add(.general, "Keyboard Shortcuts", "Open Settings", "hotkey preferences")
+        add(.general, "App", "Quit CatNotch", "exit close stop")
+
+        add(.displays, "Placement", "Show the Notch on", "monitor screen primary all displays external")
+        add(.displays, "Placement", "Hide in fullscreen", "video games presentations")
+        add(.displays, "Closed Notch", "Show the time", "clock")
+        if hasNonNotchedDisplay {
+            add(.displays, "Closed Notch", "External display layout", "monitor balanced glance compact pill")
+            if externalBarLayout == .balancedGlance { add(.displays, "Closed Notch", "External display width", "monitor size") }
+        }
+        add(.displays, "Multi-Display", "Independent display interaction", "monitor screen hover")
+
+        add(.appearance, "Theme", "Style", "black transparent glass look")
+        add(.appearance, "Theme", "Flavour", "flavor colour color catppuccin " + Flavor.allCases.map(\.label).joined(separator: " "))
+        add(.appearance, "Surface & Colour", "Background", "color fill")
+        add(.appearance, "Surface & Colour", "Opacity", "color transparency")
+        add(.appearance, "Surface & Colour", "Accent", "color rim highlight border")
+        add(.appearance, "Effects", "Ambient glow", "light video music")
+
+        add(.companion, "Visibility", "Show on Home", "cat tile")
+        add(.companion, "Visibility", "Show in closed Notch", "cat")
+        add(.companion, "Identity", "Character", "cat avatar")
+        if character == .catppuccin { add(.companion, "Identity", "Coat", "cat colour color") }
+        add(.companion, "Identity", "Custom photo", "picture image avatar")
+        add(.companion, "Behavior", "Look around", "eyes pointer")
+        add(.companion, "Behavior", "Sleep at night", "")
+        add(.companion, "Behavior", "React to events", "")
+
+        for page in pageOrder { add(.pages, "Notch Pages", page.label, "show hide page order reorder tab" + (page == .desk ? " timer" : "")) }
+        add(.pages, "Now Playing & Home Layout", "Show Now Playing", "music track song")
+        add(.pages, "Now Playing & Home Layout", "Home tile order", "reorder reset")
+        add(.pages, "Focus Timer", "Session length", "minutes pomodoro")
+        add(.pages, "Focus Timer", "Focus timer", "start pause reset pomodoro")
+        add(.pages, "Files & Screenshots", "Monitor clipboard screenshots", "capture")
+        add(.pages, "Files & Screenshots", "Screenshot history limit", "")
+        add(.pages, "Files & Screenshots", "Shelf auto-cleanup", "delete remove old")
+
+        add(.calendar, "Permissions", "Calendar access", "privacy allow icloud google events")
+        add(.calendar, "Permissions", "Reminders access", "privacy allow icloud")
+        if agenda.eventsAccess == .granted {
+            for calendar in agenda.calendars { add(.calendar, "Visible Calendars", calendar.title, calendar.account, anchor: calendar.id) }
+        }
+
+        add(.usage, "AI Usage on Home", "Show AI usage on Home", "limits claude codex antigravity")
+        if usage.masterOn { add(.usage, "AI Usage on Home", "Usage style", "rings orbs") }
+        add(.usage, "Notifications", "Completion notifications", "agent finished done alerts")
+        for (name, app, prompts) in Self.agentApps {
+            add(.usage, name, "Show usage on Home", "limits")
+            add(.usage, name, prompts, "hooks approvals questions permissions agent")
+            if claude.isOn(app) {
+                add(.usage, name, "Completion sound", "preview notification")
+                if app == .codex && !claude.codexNeedsTrust { add(.usage, name, "Codex hooks", "trust review") }
+            }
+        }
+        add(.usage, "Agent Prompt Routing", "Show agent prompts on", "display monitor")
+
+        add(.updates, "Software Update", "Check for updates", "version release notes what's new install")
+        add(.updates, "Software Update", "Check automatically", "frequency daily weekly")
+        add(.updates, "Links", "CatNotch on GitHub", "source code issues")
+        add(.updates, "Advanced & Diagnostics", "Hook server", "port troubleshooting")
+        add(.updates, "Advanced & Diagnostics", "Data & Logs", "finder folder troubleshooting")
+        return items
+    }
+
+    /// The agents with their own group on the AI page, and what each one's prompts switch is called.
+    private static let agentApps: [(name: String, app: AIApp, prompts: String)] = [
+        ("Claude Code", .claude, "Show Claude Code prompts on the Notch"),
+        ("Antigravity", .antigravity, "Show Antigravity approvals on the Notch"),
+        ("Codex", .codex, "Show Codex sessions, approvals and questions on the Notch"),
+    ]
+
     var body: some View {
         NavigationSplitView {
             VStack(spacing: 0) {
-                List(selection: $section) {
-                    ForEach(SettingsGroup.allCases) { group in
-                        let filtered = group.sections.filter { $0.matches(searchText) }
-                        if !filtered.isEmpty {
+                let results = results
+                List(selection: sidebarChoice) {
+                    if isSearching {
+                        ForEach(results) { item in
+                            Label {
+                                VStack(alignment: .leading, spacing: 1) {
+                                    Text(item.title).lineLimit(2)
+                                    if item.anchor != nil { Text(item.path).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
+                                }
+                            } icon: {
+                                if let page = SettingsSection(title: item.page) { SidebarIconBadge(symbol: page.icon, color: page.badgeColor) }
+                            }
+                            .tag(SidebarChoice.setting(item.id))
+                            .accessibilityElement(children: .combine)
+                        }
+                    } else {
+                        ForEach(SettingsGroup.allCases) { group in
                             Section(group.title) {
-                                ForEach(filtered) { item in
+                                ForEach(group.sections) { item in
                                     Label {
                                         Text(item.title)
                                     } icon: {
                                         SidebarIconBadge(symbol: item.icon, color: item.badgeColor)
                                     }
-                                    .tag(item)
+                                    .tag(SidebarChoice.page(item))
                                 }
                             }
                         }
                     }
                 }
+                .overlay { if isSearching && results.isEmpty { ContentUnavailableView.search(text: searchText) } }
                 .listStyle(.sidebar)
                 .searchable(text: $searchText, placement: .sidebar, prompt: "Search settings")
+                .onSubmit(of: .search) { if let first = self.results.first { open(first) } }
 
                 Divider()
                 GitHubLinkButton {
@@ -323,30 +466,37 @@ struct SettingsView: View {
             }
             .navigationSplitViewColumnWidth(min: 200, ideal: 215, max: 250)
         } detail: {
-            Form {
-                switch activeSection {
-                case .general: generalSection
-                case .displays: displaysSection
-                case .appearance: appearanceSection
-                case .companion: companionSection
-                case .pages: pagesAndFeaturesSection
-                case .calendar: calendarAndRemindersSection
-                case .usage: aiAndAgentsSection
-                case .updates: updatesAndAboutSection
+            ScrollViewReader { proxy in
+                Form {
+                    switch activeSection {
+                    case .general: generalSection
+                    case .displays: displaysSection
+                    case .appearance: appearanceSection
+                    case .companion: companionSection
+                    case .pages: pagesAndFeaturesSection
+                    case .calendar: calendarAndRemindersSection
+                    case .usage: aiAndAgentsSection
+                    case .updates: updatesAndAboutSection
+                    }
+                }
+                .formStyle(.grouped)
+                .environment(\.highlightedSetting, highlighted)
+                .task(id: jump) {
+                    highlighted = nil
+                    guard let jump else { return }
+                    do {
+                        try await Task.sleep(for: .milliseconds(120)) // the page it is on has to be built first
+                        withAnimation(NotchMotion.page(reduceMotion: reduceMotion)) { proxy.scrollTo(jump.anchor, anchor: .center) }
+                        highlighted = jump.anchor
+                        try await Task.sleep(for: .seconds(1.8))
+                        highlighted = nil
+                    } catch {} // another row was chosen: its own task takes over
                 }
             }
-            .formStyle(.grouped)
             .navigationTitle(activeSection.title)
         }
         .frame(width: settingsWindowSize.width, height: settingsWindowSize.height)
-        .onChange(of: searchText) { _, newValue in
-            let trimmed = newValue.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !trimmed.isEmpty else { return }
-            if let current = section, current.matches(trimmed) { return }
-            if let first = SettingsSection.allCases.first(where: { $0.matches(trimmed) }) {
-                section = first
-            }
-        }
+        .onChange(of: searchText) { foundID = nil }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didChangeScreenParametersNotification)) { _ in
             screens = NSScreen.screens
         }
@@ -355,6 +505,7 @@ struct SettingsView: View {
         }
         .onChange(of: route.page, initial: true) { _, page in
             guard let page else { return }
+            searchText = ""
             section = page
             route.page = nil
         }
@@ -426,6 +577,7 @@ struct SettingsView: View {
                 subtitle: "Launch CatNotch automatically when you sign in.",
                 isOn: Binding(get: { opensAtLogin }, set: { setLogin($0) })
             )
+            .settingAnchor("Startup", "Open at login")
         }
 
         Section {
@@ -437,6 +589,7 @@ struct SettingsView: View {
                 Text("Toggle Notch")
                 Text("Open or close the Notch from any app.")
             }
+            .settingAnchor("Keyboard Shortcuts", "Toggle Notch")
             LabeledContent {
                 Text("⌘ ⌥ ,")
                     .font(.system(.body, design: .monospaced))
@@ -445,6 +598,7 @@ struct SettingsView: View {
                 Text("Open Settings")
                 Text("Jump straight to CatNotch Settings.")
             }
+            .settingAnchor("Keyboard Shortcuts", "Open Settings")
         } header: {
             Text("Keyboard Shortcuts")
         } footer: {
@@ -458,6 +612,7 @@ struct SettingsView: View {
                 Text("Quit CatNotch")
                 Text("Closes the Notch bar and stops local AI hook listeners.")
             }
+            .settingAnchor("App", "Quit CatNotch")
         }
     }
 
@@ -483,12 +638,14 @@ struct SettingsView: View {
                 Text("Show the Notch on")
                 Text("Notched MacBooks hug the camera cutout; external monitors use the layout below.")
             }
+            .settingAnchor("Placement", "Show the Notch on")
 
             SettingsToggleRow(
                 title: "Hide in fullscreen",
                 subtitle: "Automatically hides during fullscreen video, games, and presentations.",
                 isOn: Binding(get: { hideFullscreen }, set: { on in hideFullscreen = on; store.update { $0.hideOnFullscreen = on } })
             )
+            .settingAnchor("Placement", "Hide in fullscreen")
         }
 
         Section("Closed Notch") {
@@ -497,6 +654,7 @@ struct SettingsView: View {
                 subtitle: "On notched MacBooks and Compact Pill, music, headphones or focus can take its place.",
                 isOn: Binding(get: { closedClock }, set: { on in closedClock = on; store.update { $0.closedClock = on } })
             )
+            .settingAnchor("Closed Notch", "Show the time")
 
             if hasNonNotchedDisplay {
                 Picker(selection: Binding(
@@ -509,6 +667,7 @@ struct SettingsView: View {
                     Text("External display layout")
                     Text("Controls the closed bar geometry on non-notched monitors.")
                 }
+                .settingAnchor("Closed Notch", "External display layout")
 
                 if externalBarLayout == .balancedGlance {
                     MetricSliderRow(
@@ -528,6 +687,7 @@ struct SettingsView: View {
                             store.update { $0.externalBarWidth = resetWidth }
                         }
                     )
+                    .settingAnchor("Closed Notch", "External display width")
                 }
             }
         }
@@ -541,6 +701,7 @@ struct SettingsView: View {
                     set: { on in independentDisplayInteraction = on; store.update { $0.independentDisplayInteraction = on } }
                 )
             )
+            .settingAnchor("Multi-Display", "Independent display interaction")
         }
     }
 
@@ -579,6 +740,7 @@ struct SettingsView: View {
                 ForEach(NotchStyle.allCases, id: \.self) { Text($0.label).tag($0) }
             }
             .pickerStyle(.segmented)
+            .settingAnchor("Theme", "Style")
 
             Picker(selection: flavorBinding) {
                 ForEach(Flavor.allCases, id: \.self) { Text($0.label).tag($0) }
@@ -604,6 +766,7 @@ struct SettingsView: View {
             } message: {
                 Text("Switching flavour will clear your custom Background and Accent hex colours.")
             }
+            .settingAnchor("Theme", "Flavour")
         }
 
         Section("Surface & Colour") {
@@ -615,6 +778,7 @@ struct SettingsView: View {
                 Text(isBlack ? "Unavailable in Black style" : "Custom fill for Transparent and Glass.")
             }
             .disabled(isBlack)
+            .settingAnchor("Surface & Colour", "Background")
 
             MetricSliderRow(
                 title: "Opacity",
@@ -630,6 +794,7 @@ struct SettingsView: View {
                 }
             )
             .disabled(isBlack)
+            .settingAnchor("Surface & Colour", "Opacity")
 
             LabeledContent {
                 HStack(spacing: 6) {
@@ -654,6 +819,7 @@ struct SettingsView: View {
                 Text("Accent")
                 Text("Thin highlight along the Notch sides and bottom.")
             }
+            .settingAnchor("Surface & Colour", "Accent")
         }
 
         Section("Effects") {
@@ -662,6 +828,7 @@ struct SettingsView: View {
                 subtitle: "A soft video light on Home while music plays, in the companion's colour.",
                 isOn: Binding(get: { ambient }, set: { on in ambient = on; store.update { $0.ambientVideo = on } })
             )
+            .settingAnchor("Effects", "Ambient glow")
         }
     }
 
@@ -674,11 +841,13 @@ struct SettingsView: View {
                 subtitle: "Displays your companion tile on the Home page.",
                 isOn: Binding(get: { showAvatar }, set: { on in showAvatar = on; store.update { $0.showAvatar = on } })
             )
+            .settingAnchor("Visibility", "Show on Home")
             SettingsToggleRow(
                 title: "Show in closed Notch",
                 subtitle: "Places your companion on the left of the closed Notch. Yields to music, headphones or focus on MacBooks.",
                 isOn: Binding(get: { closedCompanion }, set: { on in closedCompanion = on; store.update { $0.closedCompanion = on } })
             )
+            .settingAnchor("Visibility", "Show in closed Notch")
         }
 
         Section("Identity") {
@@ -698,6 +867,7 @@ struct SettingsView: View {
                     }
                 }
             }
+            .settingAnchor("Identity", "Character")
 
             if character == .catppuccin {
                 LabeledContent("Coat") {
@@ -710,6 +880,7 @@ struct SettingsView: View {
                         }
                     }
                 }
+                .settingAnchor("Identity", "Coat")
             }
 
             LabeledContent {
@@ -730,6 +901,7 @@ struct SettingsView: View {
                 Text("Custom photo")
                 Text(photo == nil ? "Use a PNG, JPEG, GIF, or WebP." : "Using your selected image.")
             }
+            .settingAnchor("Identity", "Custom photo")
         }
 
         Section("Behavior") {
@@ -738,16 +910,19 @@ struct SettingsView: View {
                 subtitle: "It turns its head and eyes on its own and follows the pointer.",
                 isOn: Binding(get: { look }, set: { on in look = on; store.update { $0.companionLook = on } })
             )
+            .settingAnchor("Behavior", "Look around")
             SettingsToggleRow(
                 title: "Sleep at night",
                 subtitle: "It sleeps from 23:00 to 06:00.",
                 isOn: Binding(get: { sleeps }, set: { on in sleeps = on; store.update { $0.companionSleepOn = on } })
             )
+            .settingAnchor("Behavior", "Sleep at night")
             SettingsToggleRow(
                 title: "React to events",
                 subtitle: "It perks up on a new track, a finished task or a timer.",
                 isOn: Binding(get: { reacts }, set: { on in reacts = on; store.update { $0.companionReact = on } })
             )
+            .settingAnchor("Behavior", "React to events")
         }
     }
 
@@ -781,6 +956,7 @@ struct SettingsView: View {
                         store.update { $0.pageOrder = updated }
                     }
                 ))
+                .settingAnchor("Notch Pages", page.label)
             }
             .onDrop(of: [.plainText], isTargeted: $pageListDropTargeted) { _ in
                 draggingPage = nil
@@ -821,6 +997,7 @@ struct SettingsView: View {
                 subtitle: "Shows the active track on Home and in the closed Notch.",
                 isOn: Binding(get: { showMusic }, set: { on in showMusic = on; store.update { $0.showMusic = on } })
             )
+            .settingAnchor("Now Playing & Home Layout", "Show Now Playing")
 
             LabeledContent {
                 Button("Reset Order") {
@@ -833,12 +1010,14 @@ struct SettingsView: View {
                 Text("Home tile order")
                 Text("Hold ⌘ and drag tiles on Home to reorder them.")
             }
+            .settingAnchor("Now Playing & Home Layout", "Home tile order")
         }
 
         Section("Focus Timer") {
             Picker("Session length", selection: Binding(get: { focus.minutes }, set: { focus.setMinutes($0) })) {
                 ForEach(FocusLength.options(including: focus.minutes), id: \.self) { Text(FocusLength.format($0)).tag($0) }
             }
+            .settingAnchor("Focus Timer", "Session length")
             LabeledContent(focus.phase.title) {
                 HStack {
                     if focus.phase != .idle && focus.phase != .finished {
@@ -848,6 +1027,7 @@ struct SettingsView: View {
                     Button("Reset", action: focus.reset).disabled(focus.phase == .idle)
                 }
             }
+            .settingAnchor("Focus Timer", "Focus timer")
         }
 
         Section("Files & Screenshots") {
@@ -855,6 +1035,7 @@ struct SettingsView: View {
                 get: { clipboardScreenshotsEnabled },
                 set: { on in clipboardScreenshotsEnabled = on; store.update { $0.clipboardScreenshotsEnabled = on } }
             ))
+            .settingAnchor("Files & Screenshots", "Monitor clipboard screenshots")
             Picker("Screenshot history limit", selection: Binding(
                 get: { screenshotHistoryLimit },
                 set: { limit in screenshotHistoryLimit = limit; store.update { $0.screenshotHistoryLimit = limit } }
@@ -864,6 +1045,7 @@ struct SettingsView: View {
                 Text("50 items").tag(50)
                 Text("100 items").tag(100)
             }
+            .settingAnchor("Files & Screenshots", "Screenshot history limit")
             Picker("Shelf auto-cleanup", selection: Binding(
                 get: { shelfAutoCleanupDays },
                 set: { days in shelfAutoCleanupDays = days; store.update { $0.shelfAutoCleanupDays = days } }
@@ -873,6 +1055,7 @@ struct SettingsView: View {
                 Text("After 7 days").tag(7)
                 Text("After 30 days").tag(30)
             }
+            .settingAnchor("Files & Screenshots", "Shelf auto-cleanup")
             Text("Auto-cleanup only removes unpinned shelf items. Original files are never deleted.").font(.caption).foregroundStyle(.secondary)
         }
     }
@@ -905,6 +1088,7 @@ struct SettingsView: View {
                 onAllow: { agenda.allowCalendar() },
                 onOpenSettings: { openPrivacySettings("Privacy_Calendars") }
             )
+            .settingAnchor("Permissions", "Calendar access")
 
             PermissionStatusRow(
                 title: "Reminders access",
@@ -913,6 +1097,7 @@ struct SettingsView: View {
                 onAllow: { agenda.allowReminders() },
                 onOpenSettings: { openPrivacySettings("Privacy_Reminders") }
             )
+            .settingAnchor("Permissions", "Reminders access")
         }
 
         if agenda.eventsAccess == .granted {
@@ -933,6 +1118,7 @@ struct SettingsView: View {
                                 Image(systemName: "circle.fill").foregroundStyle(Color(hex: calendar.color))
                             }
                         }
+                        .settingAnchor("Visible Calendars", calendar.id)
                     }
                 }
             }
@@ -954,12 +1140,14 @@ struct SettingsView: View {
                 subtitle: "Master switch for Home usage cards and local credential consent.",
                 isOn: Binding(get: { usage.masterOn }, set: { usage.setAvailable($0) })
             )
+            .settingAnchor("AI Usage on Home", "Show AI usage on Home")
             if usage.masterOn {
                 Picker("Usage style", selection: Binding(get: { usage.rings }, set: { usage.rings = $0 })) {
                     Text("Rings").tag(true)
                     Text("Orbs").tag(false)
                 }
                 .pickerStyle(.segmented)
+                .settingAnchor("AI Usage on Home", "Usage style")
             }
         }
 
@@ -975,6 +1163,7 @@ struct SettingsView: View {
                 Text("Completion notifications")
                 Text("Smart groups sub-agent completions quietly and highlights main session completions.")
             }
+            .settingAnchor("Notifications", "Completion notifications")
         }
 
         appSection(
@@ -1017,6 +1206,7 @@ struct SettingsView: View {
                 Text("Primary display").tag(AgentNotificationDisplay.primaryDisplay)
                 Text("All displays").tag(AgentNotificationDisplay.allDisplays)
             }
+            .settingAnchor("Agent Prompt Routing", "Show agent prompts on")
         }
 
         Section {
@@ -1039,12 +1229,14 @@ struct SettingsView: View {
                 set: { on in usage.setShows(provider, on) }
             ))
             .disabled(!usage.masterOn)
+            .settingAnchor(title, "Show usage on Home")
 
             SettingsToggleRow(
                 title: prompts,
                 subtitle: note,
                 isOn: Binding(get: { claude.isOn(app) }, set: { claude.setPrompts(app, $0) })
             )
+            .settingAnchor(title, prompts)
 
             if claude.isOn(app) {
                 SoundPickerRow(
@@ -1052,6 +1244,7 @@ struct SettingsView: View {
                     selection: Binding(get: { claude.sound(app) ?? "" }, set: { claude.setSound(app, $0.isEmpty ? nil : $0) }),
                     onPreview: { playPreviewSound($0) }
                 )
+                .settingAnchor(title, soundLabel)
 
                 if app == .codex {
                     if claude.codexNeedsTrust {
@@ -1067,6 +1260,7 @@ struct SettingsView: View {
                         LabeledContent("Codex hooks") {
                             Button("Open Codex to review hooks") { claude.openCodexForHookReview() }
                         }
+                        .settingAnchor(title, "Codex hooks")
                     }
                 }
             }
@@ -1104,10 +1298,12 @@ struct SettingsView: View {
                     }
                 }
             }
+            .settingAnchor("Software Update", "Check for updates")
 
             Picker("Check automatically", selection: Binding(get: { updateFrequency }, set: { choice in updateFrequency = choice; store.update { $0.updateFrequency = choice } })) {
                 ForEach(UpdateFrequency.allCases, id: \.self) { Text($0.label).tag($0) }
             }
+            .settingAnchor("Software Update", "Check automatically")
 
             if let page = update.whatsNew, update.canToggleWhatsNew {
                 HStack(spacing: 8) {
@@ -1165,6 +1361,7 @@ struct SettingsView: View {
                 Text("CatNotch on GitHub")
                 Text("Source code, releases, and issue tracker.")
             }
+            .settingAnchor("Links", "CatNotch on GitHub")
         }
 
         Section("Advanced & Diagnostics") {
@@ -1182,6 +1379,7 @@ struct SettingsView: View {
                         }
                     }
                 }
+                .settingAnchor("Advanced & Diagnostics", "Hook server")
                 LabeledContent {
                     Button("Reveal in Finder") {
                         let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -1193,6 +1391,7 @@ struct SettingsView: View {
                     Text("Data & Logs")
                     Text("~/Library/Application Support/CatNotch")
                 }
+                .settingAnchor("Advanced & Diagnostics", "Data & Logs")
             } label: {
                 Text("Hook server & troubleshooting")
             }
