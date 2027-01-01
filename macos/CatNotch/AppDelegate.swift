@@ -37,6 +37,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var settings: SettingsWindow?
     private var shortcuts: [GlobalShortcut] = []
 
+    /// Set by the app's own restarts (an update, the move to Applications) just before they terminate.
+    static var isRelaunching = false
+    private var isAskingToQuit = false
+
+    /// Every quit comes through here (the dock's power button, ⌘Q, Settings), so the one question is asked here.
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        // Log out, restart and shut down send a quit event that says why.
+        let systemQuit = NSAppleEventManager.shared().currentAppleEvent?.attributeDescriptor(forKeyword: AEKeyword(kAEQuitReason)) != nil
+        guard focus.phase.quitNeedsConfirmation(relaunching: Self.isRelaunching, systemQuit: systemQuit) else { return .terminateNow }
+        guard !isAskingToQuit else { return .terminateCancel }
+        isAskingToQuit = true
+        defer { isAskingToQuit = false }
+        let alert = NSAlert()
+        alert.messageText = "Quit while Focus timer is active?"
+        alert.informativeText = "Your active Focus session will be stopped."
+        alert.addButton(withTitle: "Quit CatNotch").hasDestructiveAction = true
+        alert.addButton(withTitle: "Cancel")
+        NSApp.activate(ignoringOtherApps: true)
+        return alert.runModal() == .alertFirstButtonReturn ? .terminateNow : .terminateCancel
+    }
+
     static func main() {
         let app = NSApplication.shared
         let delegate = AppDelegate()
@@ -70,13 +91,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if !Self.isUITesting {
             update.startAutomatic()
             if resolvedLaunch.mode != .moveToApplications {
-                Task { if await update.showWhatsNewIfUpdated() { settings.show() } }
+                Task { if await update.showWhatsNewIfUpdated() { settings.show(page: .updates) } }
             }
             shortcuts = [
                 GlobalShortcut(id: 1, key: kVK_ANSI_Comma, name: "Cmd+Option+,") { settings.show() },
                 GlobalShortcut(id: 2, key: kVK_ANSI_Period, name: "Cmd+Option+.") { [weak self] in self?.notch?.toggleFromKeyboard() },
             ]
         }
-        NotificationCenter.default.addObserver(forName: .openSettings, object: nil, queue: .main) { _ in MainActor.assumeIsolated { settings.show() } }
+        NotificationCenter.default.addObserver(forName: .openSettings, object: nil, queue: .main) { note in
+            let page = note.object as? SettingsSection
+            MainActor.assumeIsolated { settings.show(page: page) }
+        }
     }
 }

@@ -705,7 +705,7 @@ private struct ShelfWell: View {
     @State private var scroll = TileScroll()
     @State private var reorderTargetId: String?
 
-    private var expanded: Bool { shelf.showAll }
+    private var expanded: Bool { model.shelfShowAll }
     private var isSectionFocused: Bool { model.activeFilesSection == .shelf }
 
     private func focusShelf() {
@@ -786,12 +786,12 @@ private struct ShelfWell: View {
                 onTrash: { shelf.trash(targetEntries) }
             )
         }
-        .overlay(alignment: .leading) {
-            if reorderTargetId == entry.id {
+        .overlay(alignment: landsAfter(entry) ? .trailing : .leading) {
+            if reorderTargetId == entry.id, staysInGroup(entry) {
                 Capsule()
                     .fill(accent)
                     .frame(width: 2.5, height: 48)
-                    .offset(x: -3)
+                    .offset(x: landsAfter(entry) ? 3 : -3)
                     .transition(.opacity)
             }
         }
@@ -817,6 +817,18 @@ private struct ShelfWell: View {
         .id(entry.id)
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("shelf")) } action: { frames[entry.id] = $0 }
         .transition(reduceMotion ? .opacity : .scale(scale: 0.6).combined(with: .opacity))
+    }
+
+    /// A file dragged rightwards takes the target's place, so it ends up after it.
+    private func landsAfter(_ target: ShelfEntry) -> Bool {
+        let ids = shelf.entries.map(\.id)
+        guard let source = FileDrag.shared.activeShelfSourceId, let from = ids.firstIndex(of: source), let to = ids.firstIndex(of: target.id) else { return false }
+        return from < to
+    }
+
+    /// Pinned files stay in front, so a drop across that line lands at the group's edge, not at the target.
+    private func staysInGroup(_ target: ShelfEntry) -> Bool {
+        shelf.entries.first { $0.id == FileDrag.shared.activeShelfSourceId }?.pinned == target.pinned
     }
 
     private func handleExternalDrop(_ providers: [NSItemProvider]) -> Bool {
@@ -863,7 +875,7 @@ private struct ShelfWell: View {
                         }
                     },
                     onToggleExpand: {
-                        withAnimation(NotchMotion.page(reduceMotion: reduceMotion)) { shelf.showAll.toggle() }
+                        withAnimation(NotchMotion.page(reduceMotion: reduceMotion)) { model.shelfShowAll.toggle() }
                     }
                 )
             }
@@ -973,7 +985,7 @@ private struct ScreenshotsCard: View {
     @State private var box: SelectionBox?
     @State private var scroll = TileScroll()
 
-    private var expanded: Bool { screenshots.showAll }
+    private var expanded: Bool { model.screenshotsShowAll }
     private var isSectionFocused: Bool { model.activeFilesSection == .screenshots }
 
     private func focusScreenshots() {
@@ -1152,7 +1164,7 @@ private struct ScreenshotsCard: View {
                     }
                 },
                 onToggleExpand: {
-                    withAnimation(NotchMotion.page(reduceMotion: reduceMotion)) { screenshots.showAll.toggle() }
+                    withAnimation(NotchMotion.page(reduceMotion: reduceMotion)) { model.screenshotsShowAll.toggle() }
                 }
             )
             if screenshots.blocked {
@@ -1257,14 +1269,14 @@ struct FilesPage: View {
     let targeted: Bool
 
     var body: some View {
-        let expanded = screenshots.showAll || shelf.showAll
+        let expanded = model.screenshotsShowAll || model.shelfShowAll
         let size = expanded ? NotchLayout.screenshotsContent : NotchLayout.filesContent
         HStack(spacing: NotchLayout.gap) {
-            if !screenshots.showAll {
+            if !model.screenshotsShowAll {
                 ShelfWell(model: model, shelf: shelf, lit: targeted)
                     .transition(.opacity)
             }
-            if !shelf.showAll {
+            if !model.shelfShowAll {
                 ScreenshotsCard(model: model, shelf: shelf, screenshots: screenshots)
                     .transition(.opacity)
             }
@@ -1278,8 +1290,8 @@ struct FilesPage: View {
         }
         .onDisappear {
             if !QuickLookCoordinator.shared.isOpen {
-                screenshots.showAll = false
-                shelf.showAll = false
+                model.screenshotsShowAll = false
+                model.shelfShowAll = false
                 model.activeFilesSection = nil
             }
         }

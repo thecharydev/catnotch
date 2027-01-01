@@ -151,11 +151,11 @@ struct ClaudeSessionsPage: View {
             if sessions.isEmpty {
                 if !claude.isOn(.claude) && !claude.isOn(.antigravity) && !claude.isOn(.codex) {
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("Turn on Claude, Antigravity, or Codex prompts in Settings › AI apps to see live sessions here.")
+                        Text("Turn on Claude, Antigravity, or Codex prompts in Settings › AI & Agents to see live sessions here.")
                             .font(.system(size: 11))
                             .foregroundStyle(.white.opacity(0.55))
                         Button("Open Settings") {
-                            NotificationCenter.default.post(name: .openSettings, object: nil)
+                            NotificationCenter.default.post(name: .openSettings, object: SettingsSection.usage)
                         }
                         .buttonStyle(.tactile(.pill))
                         .font(.system(size: 10.5, weight: .semibold))

@@ -61,7 +61,7 @@ final class PerformanceTests: XCTestCase {
             BalancedGlanceInput(pendingRequestsCount: 2, pendingRequestTitle: "Allow Bash"),
             BalancedGlanceInput(workingAgentLabel: "Claude working", focusPhase: .running(secondsRemaining: 900, progress: 0.25)),
             BalancedGlanceInput(nowPlayingTitle: "Catppuccin Lo-Fi", upcomingEventLabel: "Standup in 10m"),
-            BalancedGlanceInput(isDraggingFiles: true, shelfCount: 4)
+            BalancedGlanceInput(shelfCount: 4)
         ]
 
         let options = XCTMeasureOptions()

@@ -1,3 +1,4 @@
+import CoreGraphics
 import Testing
 @testable import CatNotchCore
 
@@ -58,6 +59,52 @@ struct NotchFocusTests {
         let peekLeft = NotchFocusInput(isOpen: true, pointerHitsInteractiveArea: false, isPanelKey: true)
         #expect(state.evaluate(peekLeft) == .release)
         #expect(state.hasFocus == false)
+    }
+
+    @Test func alertCardAppearingUnderARestingPointerTakesFocusOnlyOnceThePointerMoves() {
+        var state = NotchFocusState()
+        let rest = CGPoint(x: 10, y: 10)
+        func card(hit: Bool, at pointer: CGPoint, key: Bool = false) -> NotchFocusInput {
+            NotchFocusInput(isOpen: true, pointerHitsInteractiveArea: hit, isPanelKey: key, isAlert: true, pointer: pointer)
+        }
+
+        // The card appears under the pointer, then the panel updates again without a mouse move.
+        #expect(state.evaluate(card(hit: true, at: rest)) == .none)
+        #expect(state.evaluate(card(hit: true, at: rest)) == .none)
+        #expect(state.hasFocus == false)
+
+        // The pointer moves on the card: a hover. Holding still afterwards keeps the keyboard.
+        let moved = CGPoint(x: 12, y: 10)
+        #expect(state.evaluate(card(hit: true, at: moved)) == .acquire)
+        #expect(state.evaluate(card(hit: true, at: moved, key: true)) == .none)
+        #expect(state.hasFocus == true)
+
+        // A card that grows under a pointer resting just outside it takes nothing either.
+        state.reset()
+        #expect(state.evaluate(card(hit: false, at: rest)) == .none)
+        #expect(state.evaluate(card(hit: true, at: rest)) == .none)
+        #expect(state.hasFocus == false)
+
+        // A click made the panel key without moving the pointer: that is deliberate.
+        #expect(state.evaluate(card(hit: true, at: rest, key: true)) == .acquire)
+    }
+
+    @Test func clickingAnAlertCardWithoutMovingGivesTheKeyboardBackOnceAnswered() {
+        var state = NotchFocusState()
+        var coordinator = MultiDisplayCoordinator()
+        func reconcile(open: Bool, key: Bool) -> FocusTransferPlan {
+            _ = state.evaluate(NotchFocusInput(isOpen: open, pointerHitsInteractiveArea: open, isPanelKey: key, isAlert: open, pointer: CGPoint(x: 10, y: 10)))
+            return coordinator.reconcileFocus(wantedByDisplay: [1: state.hasFocus], independentMode: true)
+        }
+        #expect(reconcile(open: true, key: false) == FocusTransferPlan()) // appeared under a still pointer
+
+        let click = reconcile(open: true, key: true)
+        #expect(click.acquireDisplayID == 1)
+        #expect(click.shouldCapturePreviousFrontApp)
+
+        let answered = reconcile(open: false, key: true)
+        #expect(answered.releaseDisplayIDs == [1])
+        #expect(answered.shouldRestorePreviousFrontApp)
     }
 
     @Test func externalFocusLossDoesNotStealFocusBackUntilReentryOrShortcut() {

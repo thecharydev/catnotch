@@ -4,6 +4,17 @@ All notable changes to CatNotch. The format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+### Fixed
+- A failed install with an administrator password no longer removes the CatNotch that was already there.
+- Files that could not be moved to the Trash stay on the Shelf (and screenshots stay pinned), with a message saying so.
+- A failed update check no longer hides an update that was already found.
+- Reordering the Shelf puts a file where the drop line shows, and pinned files stay in front.
+- Settings opens on Updates & About after an update, and on AI & Agents from the AI sessions page.
+- An alert card that appears under a resting pointer no longer takes the keyboard from the app you are typing in.
+- The closed bar on external displays no longer shows a calendar event as "now" until it ends.
+- Quitting during a focus session asks first from the dock button and Cmd+Q too, not only from Settings.
+- Show All on the Files page is separate on each display.
+
 ## [2.0.11] - 2026-12-13
 
 ### Added

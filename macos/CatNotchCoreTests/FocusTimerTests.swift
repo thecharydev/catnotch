@@ -22,6 +22,16 @@ struct FocusTimerUnitTests {
     #expect(timer.tick(at: after(91)) == nil) // logged once, on the edge
 }
 
+@Test func quittingAsksOnlyWhenALiveSessionWouldBeLostByTheUser() {
+    for phase in [FocusTimer.Phase.running, .paused] {
+        #expect(phase.quitNeedsConfirmation(relaunching: false, systemQuit: false))
+        #expect(!phase.quitNeedsConfirmation(relaunching: true, systemQuit: false))
+        #expect(!phase.quitNeedsConfirmation(relaunching: false, systemQuit: true))
+    }
+    #expect(!FocusTimer.Phase.idle.quitNeedsConfirmation(relaunching: false, systemQuit: false))
+    #expect(!FocusTimer.Phase.finished.quitNeedsConfirmation(relaunching: false, systemQuit: false))
+}
+
 @Test func pauseHoldsTheTimeAndResumeContinues() {
     var timer = FocusTimer()
     timer.start(minutes: 2, at: t0)

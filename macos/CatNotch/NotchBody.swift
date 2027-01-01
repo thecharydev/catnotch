@@ -83,6 +83,9 @@ final class NotchModel {
     var displayID: UInt32 = 0
     var claudeOpen = false
     var claudeShut = false
+    /// Show All: the Files page gives the whole Notch to the shelf, or to the screenshots, as a grid.
+    var shelfShowAll = false
+    var screenshotsShowAll = false
     var externalBarLayout: ExternalBarLayout = .balancedGlance
     var externalBarWidth: CGFloat = NotchSize.defaultExternalWidth
     var menuBarHeight: CGFloat = 25
@@ -1215,7 +1218,7 @@ private struct ViewSwitcher: View {
             .accessibilityLabel(locked ? "Unlock" : "Keep open")
             .accessibilityAddTraits(locked ? .isSelected : [])
             if updateIndicator {
-                Button { NotificationCenter.default.post(name: .openSettings, object: "updates") } label: {
+                Button { NotificationCenter.default.post(name: .openSettings, object: SettingsSection.updates) } label: {
                     Image(systemName: "arrow.up.circle.fill")
                         .font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(updateInstalled ? .green : .orange)
@@ -1332,7 +1335,7 @@ struct NotchView: View {
         case .desk: return NotchLayout.deskContent
         case .calendar: return agenda.showCalendar ? NotchLayout.calendarContent(weeks: Agenda.weeks(model.calendarMonth)) : NotchLayout.filesContent
         case .reminders: return NotchLayout.remindersContent
-        case .files: return (screenshots.showAll || shelf.showAll) ? NotchLayout.screenshotsContent : NotchLayout.filesContent
+        case .files: return (model.screenshotsShowAll || model.shelfShowAll) ? NotchLayout.screenshotsContent : NotchLayout.filesContent
         case .claude: return NotchLayout.claudeSessionsContent(count: claude.sessions.count)
         }
     }

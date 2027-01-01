@@ -16,7 +16,7 @@ Issue #85 follow-up. The Screenshots card is 216pt wide, about 2.5 tiles, so pic
 
 ## Design
 
-- `ScreenshotModel.showAll` (shared by every display). `NotchBody.pageContent` sizes the Files page from it; `FilesPage` drops the shelf and keeps the one `ScreenshotsCard` in place, so its selection is not lost.
+- `NotchModel.screenshotsShowAll` (per display, see 0065). `NotchBody.pageContent` sizes the Files page from it; `FilesPage` drops the shelf and keeps the one `ScreenshotsCard` in place, so its selection is not lost.
 - `ScreenshotsCard` lays tiles out as a `LazyHStack` row, or a `LazyVGrid` of 74pt tiles when expanded; both share the selection box.
 
 ## Out of scope

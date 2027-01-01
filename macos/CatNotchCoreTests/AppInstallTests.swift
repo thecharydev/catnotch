@@ -138,4 +138,33 @@ struct AppInstallUnitTests {
     #expect(cmd.arguments[3] == "5678")
     #expect(cmd.arguments[1].contains("\"$0\""))
 }
+
+@Test func adminInstallReplacesTheAppAndKeepsItWhenTheCopyFails() throws {
+    let fm = FileManager.default
+    let root = fm.temporaryDirectory.appendingPathComponent("catnotch admin's \(UUID().uuidString)", isDirectory: true)
+    defer { try? fm.removeItem(at: root) }
+    let apps = root.appendingPathComponent("Applications", isDirectory: true)
+    let source = root.appendingPathComponent("dmg/CatNotch.app", isDirectory: true)
+    let installed = apps.appendingPathComponent("CatNotch.app", isDirectory: true)
+    for (app, text) in [(source, "new"), (installed, "old")] {
+        try fm.createDirectory(at: app, withIntermediateDirectories: true)
+        try text.write(to: app.appendingPathComponent("version"), atomically: true, encoding: .utf8)
+    }
+    func run(_ source: URL) throws -> Int32 {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/bin/sh")
+        process.arguments = ["-c", AppInstall.adminInstallShell(from: source, to: apps)]
+        process.standardError = FileHandle.nullDevice
+        try process.run()
+        process.waitUntilExit()
+        return process.terminationStatus
+    }
+    func version() throws -> String { try String(contentsOf: installed.appendingPathComponent("version"), encoding: .utf8) }
+
+    #expect(try run(root.appendingPathComponent("gone/CatNotch.app")) != 0)
+    #expect(try version() == "old")
+    #expect(try run(source) == 0)
+    #expect(try version() == "new")
+    #expect(try fm.contentsOfDirectory(atPath: apps.path) == ["CatNotch.app"]) // nothing staged is left
+}
 }

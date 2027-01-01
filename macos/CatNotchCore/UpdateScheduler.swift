@@ -293,12 +293,21 @@ public final class UpdateScheduler {
         inFlightCheck = nil
     }
 
+    /// A failed check says nothing about an update already on offer, so that stays on offer.
+    private static func afterFailure(_ before: UpdateState) -> UpdateState {
+        switch before {
+        case .available, .failed, .unwritable: before
+        default: .checkFailed
+        }
+    }
+
     private func executeCheck(manual: Bool, trigger: UpdateTrigger) async {
+        let before = state
         if !manual && !isOnline {
             let now = clock.now()
             lastAttemptedCheck = now
             store.update { $0.lastUpdateAttempt = now }
-            state = .checkFailed
+            state = Self.afterFailure(before)
             scheduleRetry(from: now, failure: .offline)
             onStateChange?()
             updateLogger.warning("Automatic check skipped (\(trigger.rawValue, privacy: .public)): offline")
@@ -326,7 +335,7 @@ public final class UpdateScheduler {
             updateLogger.info("Update check succeeded: new version available (\(version, privacy: .public))")
 
         case .failed(let failure):
-            state = .checkFailed
+            state = Self.afterFailure(before)
             scheduleRetry(from: finishedAt, failure: failure)
             onStateChange?()
         }

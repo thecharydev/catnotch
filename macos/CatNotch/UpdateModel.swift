@@ -304,6 +304,7 @@ final class UpdateModel {
         process.executableURL = URL(fileURLWithPath: "/bin/sh")
         process.arguments = ["-c", "while kill -0 $1 2>/dev/null; do sleep 0.2; done; /usr/bin/open \"$0\"", installed.path, String(ProcessInfo.processInfo.processIdentifier)]
         try? process.run()
+        AppDelegate.isRelaunching = true
         NSApp.terminate(nil)
     }
 }

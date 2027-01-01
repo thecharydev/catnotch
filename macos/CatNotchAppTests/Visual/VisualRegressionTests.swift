@@ -374,6 +374,19 @@ struct VisualRegressionTests {
         SnapshotEngine.assertSnapshot(onboarding, named: "onboarding-features", size: size)
     }
 
+    @Test func settingsOpensOnTheRequestedPageTheFirstTime() {
+        let h = Harness()
+        defer { h.cleanup() }
+        let route = SettingsRoute()
+        route.page = .updates // asked for before the window has ever been shown
+
+        let view = SettingsView(store: h.store, focus: h.focus, agenda: h.agenda, usage: h.usage, claude: h.claude, update: h.update, route: route)
+        let window = NSWindow(contentViewController: NSHostingController(rootView: view))
+        window.contentView?.layoutSubtreeIfNeeded()
+        RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+        #expect(route.page == nil) // taken, so the same page can be asked for again
+    }
+
     @Test func settingsWindowGeneral() {
         let h = Harness()
         defer { h.cleanup() }

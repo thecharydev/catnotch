@@ -15,8 +15,6 @@ final class ScreenshotModel {
     private(set) var folder: URL?
     /// macOS (or the folder's permissions) will not let us read `folder`; the card offers to open Settings.
     private(set) var blocked = false
-    /// Show All: the Files page gives the whole Notch to the screenshots, as a grid.
-    var showAll = false
     /// Shared Finder-style selection state for Screenshots.
     var selection = FileSelectionState<URL>()
     /// Brief feedback message (e.g. "Copied text").
@@ -222,12 +220,11 @@ final class ScreenshotModel {
     func trash(_ urls: [URL]) {
         guard !urls.isEmpty else { return }
         guard FileActions.confirmMoveToTrash(urls) else { return }
-        for url in urls {
-            try? FileManager.default.trashItem(at: url, resultingItemURL: nil)
-        }
-        setPinned(urls, pinned: false)
-        selection.selected.subtract(urls)
+        let moved = FileActions.moveToTrash(urls)
+        setPinned(Array(moved), pinned: false)
+        selection.selected.subtract(moved)
         scan()
+        FileActions.reportNotTrashed(urls.filter { !moved.contains($0) })
     }
 
     func copyAsImage(_ url: URL) {
