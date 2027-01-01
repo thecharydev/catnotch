@@ -14,15 +14,22 @@ extension Notification.Name {
     static let openSettings = Notification.Name("CatNotch.openSettings")
 }
 
+/// The page Settings should open on. Kept, not only announced, so the window's first opening sees it too.
+@MainActor @Observable
+final class SettingsRoute {
+    var page: SettingsSection?
+}
+
 /// The one Settings window.
 @MainActor
 final class SettingsWindow {
     private let window: NSWindow
+    private let route = SettingsRoute()
     /// Bottom of the open Notch on the pointer's display, so the window opens below it.
     var notchBottom: () -> CGFloat? = { nil }
 
     init(store: CatNotchStore, focus: FocusModel, agenda: AgendaModel, usage: UsageModel, claude: ClaudeModel, update: UpdateModel) {
-        let rootView = SettingsView(store: store, focus: focus, agenda: agenda, usage: usage, claude: claude, update: update)
+        let rootView = SettingsView(store: store, focus: focus, agenda: agenda, usage: usage, claude: claude, update: update, route: route)
         window = NSWindow(contentViewController: NSHostingController(rootView: rootView))
         window.title = "CatNotch Settings"
         window.styleMask = [.titled, .closable, .miniaturizable]
@@ -75,8 +82,9 @@ final class SettingsWindow {
         NotificationCenter.default.post(name: .openSettings, object: nil)
     }
 
-    /// Opens it, or brings the open one to the front.
-    func show() {
+    /// Opens it, or brings the open one to the front, on `page` if given.
+    func show(page: SettingsSection? = nil) {
+        if let page { route.page = page }
         Self.installMainMenu()
         NSApp.setActivationPolicy(.regular)
         if window.isMiniaturized { window.deminiaturize(nil) }
@@ -121,7 +129,7 @@ private enum SettingsGroup: String, CaseIterable, Identifiable {
     }
 }
 
-private enum SettingsSection: String, CaseIterable, Identifiable {
+enum SettingsSection: String, CaseIterable, Identifiable {
     case general, displays, appearance, companion, pages, calendar, usage, updates
 
     var id: Self { self }
@@ -194,6 +202,7 @@ struct SettingsView: View {
     let usage: UsageModel
     let claude: ClaudeModel
     let update: UpdateModel
+    let route: SettingsRoute
 
     @State private var section: SettingsSection? = .general
     @State private var searchText = ""
@@ -233,7 +242,6 @@ struct SettingsView: View {
     @State private var opensAtLogin = SMAppService.mainApp.status == .enabled
     @State private var loginError: String?
     @State private var screens = NSScreen.screens
-    @State private var showQuitConfirmation = false
     @State private var pendingFlavor: Flavor?
     @State private var draggingPage: NotchPage?
     @State private var pageListDropTargeted = false
@@ -241,7 +249,8 @@ struct SettingsView: View {
     @State private var previewSound: NSSound?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    init(store: CatNotchStore, focus: FocusModel, agenda: AgendaModel, usage: UsageModel, claude: ClaudeModel, update: UpdateModel) {
+    init(store: CatNotchStore, focus: FocusModel, agenda: AgendaModel, usage: UsageModel, claude: ClaudeModel, update: UpdateModel, route: SettingsRoute = SettingsRoute()) {
+        self.route = route
         self.store = store
         self.focus = focus
         self.agenda = agenda
@@ -344,14 +353,10 @@ struct SettingsView: View {
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { _ in
             opensAtLogin = SMAppService.mainApp.status == .enabled
         }
-        .onReceive(NotificationCenter.default.publisher(for: .openSettings)) { note in
-            if let target = note.object as? String {
-                switch target {
-                case "general": section = .general
-                case "updates": section = .updates
-                default: break
-                }
-            }
+        .onChange(of: route.page, initial: true) { _, page in
+            guard let page else { return }
+            section = page
+            route.page = nil
         }
         .task {
             let stop = store.observe { next in
@@ -448,26 +453,10 @@ struct SettingsView: View {
 
         Section("App") {
             LabeledContent {
-                Button("Quit CatNotch", role: .destructive) {
-                    if focus.phase == .running || focus.phase == .paused {
-                        showQuitConfirmation = true
-                    } else {
-                        NSApp.terminate(nil)
-                    }
-                }
+                Button("Quit CatNotch", role: .destructive) { NSApp.terminate(nil) }
             } label: {
                 Text("Quit CatNotch")
                 Text("Closes the Notch bar and stops local AI hook listeners.")
-            }
-            .confirmationDialog(
-                "Quit while Focus timer is active?",
-                isPresented: $showQuitConfirmation,
-                titleVisibility: .visible
-            ) {
-                Button("Quit CatNotch", role: .destructive) { NSApp.terminate(nil) }
-                Button("Cancel", role: .cancel) {}
-            } message: {
-                Text("Your active Focus session will be stopped.")
             }
         }
     }

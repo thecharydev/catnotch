@@ -97,7 +97,7 @@ On MacBooks with a physical camera cutout (`screen.safeAreaInsets.top > 0`), `No
   4. **Focus Timer** (`focus.phase == .running || .paused`): `FocusRing` (`12×12`) + `MM:SS` (+ `"Paused"` if paused).
   5. **Music Playing** (`model.showMusic && nowPlaying.isPlaying`): `PulsingArt` (`16×16`) + `"Title — Artist"`.
   6. **Upcoming Calendar Event** (`agenda.showCalendar && eventsAccess == .granted`, within 60 min): `calendar` icon + `"<Title> in <N>m"`.
-  7. **Files / Shelf** (`!pagesOff.contains(.files)`): `"Drop to Shelf"` during `model.fileDrag`, or `"<N> on shelf"` when `!shelf.entries.isEmpty` and idle.
+  7. **Files / Shelf** (`!pagesOff.contains(.files)`): `"<N> on shelf"` when `!shelf.entries.isEmpty` and idle. There is no drag hint: a file drag that comes near opens the Notch on Files, so the closed bar is never showing during one.
   8. **Idle**: Clean breathing space (shows `ClosedClock` if `closedCompanion == false` and `closedClock == true`).
 - **Right Zone (Secondary Indicators & Clock)**:
   - Up to 1 secondary active indicator not already shown in Center (e.g., `PulsingArt` when Center shows AI/Focus, or compact `FocusRing` + `MM:SS` when Center shows AI).
@@ -136,9 +136,9 @@ Calendar Upcoming:
 │  🐱        📅 Design Sync in 8m                         10:42 AM │
 ╰──────────────────────────────────────────────────────────────────╯
 
-Files Drag / Shelf:
+Shelf:
 ╭──────────────────────────────────────────────────────────────────╮
-│  🐱        📁 Drop to Shelf                             10:42 AM │
+│  🐱        📁 3 on shelf                                10:42 AM │
 ╰──────────────────────────────────────────────────────────────────╯
 ```
 
@@ -155,7 +155,7 @@ Add backward-compatible fields to `StoreData` (`CatNotchStore.swift`) with safe 
 Expose these cleanly in `SettingsWindow.swift`:
 - Under `General` -> `General`: brief caption under `Show the Notch on` explaining MacBook cutout vs external Balanced Glance.
 - Under `General` -> `Closed Notch`: External display layout picker, External display width slider (`350–420pt`), `Show the time`.
-- Under `AI apps`: `Show agent prompts on` (`Active display` / `Primary display` / `All displays`) + `Independent display interaction` toggle.
+- Under `AI & Agents`: `Show agent prompts on` (`Active display` / `Primary display` / `All displays`) + `Independent display interaction` toggle.
 
 ---
 

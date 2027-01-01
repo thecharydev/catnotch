@@ -144,13 +144,14 @@ extension StoreData {
         shelf = pinnedItems + unpinnedItems
     }
 
-    /// Moves a single shelf item (`sourcePath`) to the position of `targetPath`.
+    /// Moves a single shelf item (`sourcePath`) to the position of `targetPath`. Pinned items stay in front.
     public mutating func moveShelfItem(from sourcePath: String, to targetPath: String) {
         guard sourcePath != targetPath,
               let fromIndex = shelf.firstIndex(where: { $0.path == sourcePath }),
               let toIndex = shelf.firstIndex(where: { $0.path == targetPath }) else { return }
         let item = shelf.remove(at: fromIndex)
         shelf.insert(item, at: toIndex)
+        shelf = shelf.filter(\.pinned) + shelf.filter { !$0.pinned }
     }
 
     /// Removes unpinned items older than `olderThan` seconds. Never touches original files on disk.

@@ -16,7 +16,6 @@ private let trayRoom: CGFloat = 48 + NotchLayout.openEar // and past the open No
 /// Hosting view with a tracking area, so the pointer leaving the panel is seen while it takes mouse events.
 private final class TrackedHostingView<Content: View>: NSHostingView<Content> {
     var onPointer: () -> Void = {}
-    var shouldTakeKeyOnClick: () -> Bool = { true }
     var onClickFocus: () -> Void = {}
     private var area: NSTrackingArea?
 
@@ -29,9 +28,7 @@ private final class TrackedHostingView<Content: View>: NSHostingView<Content> {
     }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true } // the panel can be key now; a first click must still land
     override func mouseDown(with event: NSEvent) {
-        if shouldTakeKeyOnClick() {
-            onClickFocus()
-        }
+        onClickFocus()
         super.mouseDown(with: event)
     }
     // Always call super: SwiftUI's own tracking areas deliver through these, so without it `onHover` never fires (no remove cross, no row highlight).
@@ -122,9 +119,11 @@ final class NotchPanel {
 
         let view = TrackedHostingView(rootView: NotchView(model: model, focus: focus, tasks: tasks, nowPlaying: nowPlaying, agenda: agenda, shelf: shelf, screenshots: screenshots, system: system, usage: usage, claude: claude, update: update))
         view.onPointer = { [weak self] in self?.update() }
-        view.shouldTakeKeyOnClick = { [weak self] in self?.model.peek == false }
         view.onClickFocus = { [weak self] in
             guard let self else { return }
+            // The click already made the panel key. An alert card under a still pointer had not taken the keyboard,
+            // so record that it has now, or nothing would give it back once the card is answered.
+            guard !self.model.peek else { self.onFocusNeedsReconcile?(nil); return }
             self.focusState.requestExplicitFocus()
             self.onFocusNeedsReconcile?(self.displayID)
         }
@@ -480,7 +479,9 @@ final class NotchPanel {
             hasInteractionHold: hasInteractionHold,
             hasChildPresentation: false,
             isIncomingFileDrag: lastFileDrag,
-            isPanelKey: panel.isKeyWindow
+            isPanelKey: panel.isKeyWindow,
+            isAlert: model.peek,
+            pointer: NSEvent.mouseLocation
         ))
         return focusState.hasFocus
     }
@@ -495,7 +496,9 @@ final class NotchPanel {
             hasInteractionHold: hasInteractionHold,
             hasChildPresentation: hasChildPresentation,
             isIncomingFileDrag: fileDrag,
-            isPanelKey: panel.isKeyWindow
+            isPanelKey: panel.isKeyWindow,
+            isAlert: model.peek,
+            pointer: NSEvent.mouseLocation
         ))
         switch action {
         case .acquire:
@@ -638,7 +641,7 @@ final class NotchPanel {
                 orderedIDs: shelf.entries.map(\.id),
                 selectedURLs: shelf.selectedURLs,
                 allURLs: shelf.entries.compactMap(\.url),
-                isHorizontalRow: !shelf.showAll,
+                isHorizontalRow: !model.shelfShowAll,
                 onRemove: {
                     let selected = self.shelf.selectedEntries
                     guard !selected.isEmpty else { return false }
@@ -659,7 +662,7 @@ final class NotchPanel {
                 orderedIDs: screenshots.items,
                 selectedURLs: screenshots.selectedURLs,
                 allURLs: screenshots.items,
-                isHorizontalRow: !screenshots.showAll,
+                isHorizontalRow: !model.screenshotsShowAll,
                 onRemove: {
                     let selected = self.screenshots.selectedURLs
                     guard !selected.isEmpty else { return false }

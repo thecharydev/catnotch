@@ -21,7 +21,6 @@ public struct BalancedGlanceInput: Equatable, Sendable {
     public var focusPhase: FocusPhaseSnapshot
     public var nowPlayingTitle: String?
     public var upcomingEventLabel: String?
-    public var isDraggingFiles: Bool
     public var shelfCount: Int
 
     public init(
@@ -37,7 +36,6 @@ public struct BalancedGlanceInput: Equatable, Sendable {
         focusPhase: FocusPhaseSnapshot = .idle,
         nowPlayingTitle: String? = nil,
         upcomingEventLabel: String? = nil,
-        isDraggingFiles: Bool = false,
         shelfCount: Int = 0
     ) {
         self.closedCompanion = closedCompanion
@@ -52,7 +50,6 @@ public struct BalancedGlanceInput: Equatable, Sendable {
         self.focusPhase = focusPhase
         self.nowPlayingTitle = nowPlayingTitle
         self.upcomingEventLabel = upcomingEventLabel
-        self.isDraggingFiles = isDraggingFiles
         self.shelfCount = shelfCount
     }
 }
@@ -65,7 +62,6 @@ public enum BalancedGlanceCenter: Equatable, Sendable {
     case focus(secondsRemaining: Int, progress: Double, paused: Bool)
     case music(title: String)
     case calendar(label: String)
-    case fileDrop
     case shelf(count: Int)
     case idle
 }
@@ -146,13 +142,8 @@ public enum BalancedGlanceResolver {
         if input.showCalendar, let label = nonEmpty(input.upcomingEventLabel) {
             return .calendar(label: label)
         }
-        if input.filesEnabled {
-            if input.isDraggingFiles {
-                return .fileDrop
-            }
-            if input.shelfCount > 0 {
-                return .shelf(count: input.shelfCount)
-            }
+        if input.filesEnabled, input.shelfCount > 0 {
+            return .shelf(count: input.shelfCount)
         }
         return .idle
     }

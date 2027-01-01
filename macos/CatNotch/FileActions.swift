@@ -80,4 +80,20 @@ enum FileActions {
         NSApp.activate(ignoringOtherApps: true)
         return alert.runModal() == .alertFirstButtonReturn
     }
+
+    /// Moves files to the Trash and returns the ones that got there.
+    static func moveToTrash(_ urls: [URL], using trash: (URL) throws -> Void = { try FileManager.default.trashItem(at: $0, resultingItemURL: nil) }) -> Set<URL> {
+        Set(urls.filter { (try? trash($0)) != nil })
+    }
+
+    /// Says which files are still on disk, so a failed move is not mistaken for a done one.
+    static func reportNotTrashed(_ urls: [URL]) {
+        guard let first = urls.first else { return }
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = urls.count == 1 ? "Could not move “\(first.lastPathComponent)” to the Trash" : "Could not move \(urls.count) files to the Trash"
+        alert.informativeText = (urls.count == 1 ? "It is still where it was." : "They are still where they were.") + " You may not have permission, or the disk may have no Trash."
+        NSApp.activate(ignoringOtherApps: true)
+        alert.runModal()
+    }
 }

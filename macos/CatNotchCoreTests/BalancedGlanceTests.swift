@@ -16,7 +16,6 @@ struct BalancedGlanceUnitTests {
         focusPhase: .running(secondsRemaining: 900, progress: 0.4),
         nowPlayingTitle: "Midnight City — M83",
         upcomingEventLabel: "Design Sync in 8m",
-        isDraggingFiles: true,
         shelfCount: 3
     )
 
@@ -34,7 +33,6 @@ struct BalancedGlanceUnitTests {
         focusPhase: .running(secondsRemaining: 600, progress: 0.5),
         nowPlayingTitle: "Midnight City — M83",
         upcomingEventLabel: "Design Sync in 8m",
-        isDraggingFiles: true,
         shelfCount: 2
     )
 
@@ -50,7 +48,6 @@ struct BalancedGlanceUnitTests {
         focusPhase: .running(secondsRemaining: 1125, progress: 0.25),
         nowPlayingTitle: "Midnight City — M83",
         upcomingEventLabel: "Design Sync in 8m",
-        isDraggingFiles: true,
         shelfCount: 1
     )
 
@@ -79,7 +76,6 @@ struct BalancedGlanceUnitTests {
     let layout = BalancedGlanceResolver.resolve(BalancedGlanceInput(
         nowPlayingTitle: "Midnight City — M83",
         upcomingEventLabel: "Design Sync in 8m",
-        isDraggingFiles: true,
         shelfCount: 4
     ))
     #expect(layout.center == .music(title: "Midnight City — M83"))
@@ -88,25 +84,13 @@ struct BalancedGlanceUnitTests {
 @Test func calendarBeatsFiles() {
     let layout = BalancedGlanceResolver.resolve(BalancedGlanceInput(
         upcomingEventLabel: "Design Sync in 8m",
-        isDraggingFiles: true,
         shelfCount: 4
     ))
     #expect(layout.center == .calendar(label: "Design Sync in 8m"))
 }
 
-@Test func fileDropBeatsShelfCount() {
-    let layout = BalancedGlanceResolver.resolve(BalancedGlanceInput(
-        isDraggingFiles: true,
-        shelfCount: 4
-    ))
-    #expect(layout.center == .fileDrop)
-}
-
-@Test func shelfCountShowsWhenNotDragging() {
-    let layout = BalancedGlanceResolver.resolve(BalancedGlanceInput(
-        isDraggingFiles: false,
-        shelfCount: 3
-    ))
+@Test func shelfCountShows() {
+    let layout = BalancedGlanceResolver.resolve(BalancedGlanceInput(shelfCount: 3))
     #expect(layout.center == .shelf(count: 3))
 }
 
@@ -145,10 +129,9 @@ struct BalancedGlanceUnitTests {
     #expect(toIdle.center == .idle)
 }
 
-@Test func disabledFilesSuppressesDropAndShelf() {
+@Test func disabledFilesSuppressesShelf() {
     let layout = BalancedGlanceResolver.resolve(BalancedGlanceInput(
         filesEnabled: false,
-        isDraggingFiles: true,
         shelfCount: 5
     ))
     #expect(layout.center == .idle)
@@ -284,7 +267,6 @@ struct BalancedGlanceUnitTests {
         filesEnabled: false,
         nowPlayingTitle: "Midnight City — M83",
         upcomingEventLabel: "Design Sync in 8m",
-        isDraggingFiles: true,
         shelfCount: 4
     ))
 
@@ -352,7 +334,6 @@ struct BalancedGlanceUnitTests {
         focusPhase: .idle,
         nowPlayingTitle: "",
         upcomingEventLabel: "  ",
-        isDraggingFiles: false,
         shelfCount: -5
     ))
     #expect(layout.center == .idle)

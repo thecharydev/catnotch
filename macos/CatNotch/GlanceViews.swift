@@ -311,19 +311,6 @@ struct BalancedGlanceBar: View {
             }
             .accessibilityElement(children: .combine)
 
-        case .fileDrop:
-            HStack(spacing: 5) {
-                Image(systemName: "tray.and.arrow.down.fill")
-                    .font(.system(size: 10.5, weight: .semibold))
-                    .foregroundStyle(accent)
-                Text("Drop to Shelf")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(.white.opacity(0.9))
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-            }
-            .accessibilityElement(children: .combine)
-
         case .shelf(let count):
             HStack(spacing: 5) {
                 Image(systemName: "folder.fill")
@@ -394,7 +381,6 @@ struct BalancedGlanceBar: View {
             focusPhase: focusSnapshot,
             nowPlayingTitle: nowPlayingLabel,
             upcomingEventLabel: upcomingEventLabel,
-            isDraggingFiles: model.fileDrag,
             shelfCount: shelf.entries.count
         )
     }
@@ -443,8 +429,7 @@ struct BalancedGlanceBar: View {
         guard agenda.eventsAccess == .granted && agenda.showCalendar else { return nil }
         let now = Date()
         let events = Agenda.visible(agenda.events, hidden: agenda.hidden).filter { $0.kind == .event }
-        guard let next = Agenda.nextToday(events, now: now),
-              next.start.timeIntervalSince(now) <= 3600 else { return nil }
+        guard let next = Agenda.startingSoon(events, now: now) else { return nil }
         return "\(next.displayTitle) \(Agenda.until(next, now: now))"
     }
 
@@ -456,7 +441,6 @@ struct BalancedGlanceBar: View {
         case .focus: "focus"
         case .music: "music"
         case .calendar: "calendar"
-        case .fileDrop: "fileDrop"
         case .shelf: "shelf"
         case .idle: "idle"
         }

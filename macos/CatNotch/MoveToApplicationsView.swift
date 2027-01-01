@@ -276,6 +276,7 @@ struct MoveToApplicationsView: View {
                 try? await Task.sleep(for: .milliseconds(380))
 
                 AppInstall.launchRelaunch(installedApp: installedURL, pid: ProcessInfo.processInfo.processIdentifier)
+                AppDelegate.isRelaunching = true
                 NSApp.terminate(nil)
             } catch {
                 withAnimation(reduceMotion ? .easeOut(duration: 0.15) : NotchMotion.openSpring) {

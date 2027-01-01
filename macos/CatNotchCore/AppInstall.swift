@@ -139,13 +139,24 @@ public enum AppInstall {
         try? process.run()
     }
 
+    /// The shell command behind the administrator install: copies beside the target first, then swaps,
+    /// so a failed copy or swap leaves the app that was there.
+    static func adminInstallShell(from source: URL, to destinationDir: URL) -> String {
+        func quoted(_ path: String) -> String { "'" + path.replacingOccurrences(of: "'", with: "'\\''") + "'" }
+        let target = targetURL(for: source, in: destinationDir)
+        let name = target.lastPathComponent
+        let (src, dst) = (quoted(source.path), quoted(target.path))
+        let new = quoted(destinationDir.appendingPathComponent(".\(name).new").path)
+        let old = quoted(destinationDir.appendingPathComponent(".\(name).old").path)
+        return "rm -rf \(new) && cp -R \(src) \(new) && { xattr -dr com.apple.quarantine \(new) || true; }"
+            + " && { [ ! -e \(dst) ] || { rm -rf \(old) && mv \(dst) \(old); }; }"
+            + " && { mv \(new) \(dst) || { [ ! -e \(old) ] || mv \(old) \(dst); false; }; }"
+            + " || { rm -rf \(new); exit 1; }; rm -rf \(old); true"
+    }
+
     /// Builds the AppleScript source to copy `source` into `destinationDir` with administrator privileges.
     public static func adminInstallAppleScript(from source: URL, to destinationDir: URL = AppInstall.systemApplications) -> String {
-        let target = targetURL(for: source, in: destinationDir)
-        let srcEscaped = source.path.replacingOccurrences(of: "'", with: "'\\''")
-        let dstEscaped = target.path.replacingOccurrences(of: "'", with: "'\\''")
-        let shell = "rm -rf '\(dstEscaped)' && cp -R '\(srcEscaped)' '\(dstEscaped)' && (xattr -dr com.apple.quarantine '\(dstEscaped)' || true)"
-        let scriptEscaped = shell
+        let scriptEscaped = adminInstallShell(from: source, to: destinationDir)
             .replacingOccurrences(of: "\\", with: "\\\\")
             .replacingOccurrences(of: "\"", with: "\\\"")
         return "do shell script \"\(scriptEscaped)\" with administrator privileges"

@@ -51,10 +51,10 @@ CatNotch sits at the top centre of your screen as a slim bar. Hover it, and it o
 ### AI agents on the notch (Claude Code, Codex & Antigravity)
 - **Permission & approval popups**: when Claude Code (in the terminal or VS Code), Codex, or Antigravity needs approval or asks a question, a slim strip peeks open at the top of the notch with the project, provider badge, command and native controls (**Allow** / **Always** / **Deny** or **Approve once** / **Decline**, plus **Ask in terminal** / **Answer in Codex** / **Answer in Antigravity**). Hovering a permission expands the command; hovering a Claude question opens a multi-option card with custom input.
 - **Safe by default**: takes keyboard focus only when you click the answer box, waits 60 seconds (30 seconds for Antigravity) while pausing on hover or typing, then hands the prompt back to the agent. If CatNotch is closed, the agent asks as usual.
-- **Setup**: **Settings → AI apps** (Claude, Antigravity and Codex). Turning prompts on or off asks first and shows which hook config file CatNotch will change (saving a backup for `~/.claude/settings.json` the first time). Each app also has its own usage toggle and completion sound, and **AI sessions** shows a brief `<title> finished` banner when a session ends its turn.
+- **Setup**: **Settings → AI & Agents** (Claude, Antigravity and Codex). Turning prompts on or off asks first and shows which hook config file CatNotch will change (saving a backup for `~/.claude/settings.json` the first time). Each app also has its own usage toggle and completion sound, and **AI sessions** shows a brief `<title> finished` banner when a session ends its turn.
 
 ### Your calendar & reminders on the notch
-- **Private**: asks first (only when you click **Allow**), reads only via EventKit, and keeps nothing. Switch single calendars off in **Settings → Calendar**.
+- **Private**: asks first (only when you click **Allow**), reads only via EventKit, and keeps nothing. Switch single calendars off in **Settings → Calendar & Reminders**.
 
 ### Your apps, your way
 - **Apps tray**: your top two most-used apps (via Spotlight), one tap to open beside the open notch.

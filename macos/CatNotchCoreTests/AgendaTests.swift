@@ -87,6 +87,14 @@ struct AgendaUnitTests {
     #expect(Agenda.nextToday([list[1], list[4]], now: now, calendar: cal) == nil) // nothing timed left today
 }
 
+@Test func closedBarOnlyCountsAnEventThatHasNotStarted() {
+    let list = [event("afternoon", at(5, 12), at(5, 18)), event("sync", at(5, 14, 10), at(5, 15))]
+    #expect(Agenda.startingSoon(list, now: at(5, 12), calendar: cal) == nil) // on, and the next is over an hour off
+    #expect(Agenda.startingSoon(list, now: at(5, 14), calendar: cal)?.title == "sync") // not hidden by the one on now
+    #expect(Agenda.startingSoon(list, now: at(5, 11), calendar: cal)?.title == "afternoon") // exactly an hour counts
+    #expect(Agenda.startingSoon(list, now: at(5, 10, 59), calendar: cal) == nil)
+}
+
 @Test func untilCountsDownInWholeMinutesRoundedUp() {
     let e = event("x", at(5, 12), at(5, 13))
     #expect(Agenda.until(e, now: at(5, 11, 35)) == "in 25 min")

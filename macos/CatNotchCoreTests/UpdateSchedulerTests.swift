@@ -639,4 +639,24 @@ struct UpdateSchedulerUnitTests {
     #expect(fetchCount == 1)
     #expect(scheduler.state == .upToDate)
 }
+
+@MainActor
+@Test func failedCheckKeepsTheUpdateOnOffer() async throws {
+    let mockClock = MockClock()
+    let (folders, store) = try makeStore(frequency: .hourly, lastCheck: nil)
+    defer { try? FileManager.default.removeItem(at: folders.root) }
+    var nextResult: UpdateCheckResult = .available(version: "2.0.12", zip: ReleaseFile(url: "a.zip", sha512: "abc", size: 1))
+    let scheduler = UpdateScheduler(store: store, clock: mockClock.clock) { nextResult }
+
+    await scheduler.checkNow(manual: true)
+    nextResult = .failed(.network)
+    await scheduler.checkNow(manual: true)
+    #expect(scheduler.state == .available(version: "2.0.12"))
+    scheduler.handleConnectivityChanged(isOnline: false)
+    await scheduler.checkNow(manual: false, trigger: .timer)
+    #expect(scheduler.state == .available(version: "2.0.12"))
+    nextResult = .upToDate(version: "2.0.11")
+    await scheduler.checkNow(manual: true)
+    #expect(scheduler.state == .upToDate)
+}
 }

@@ -17,8 +17,6 @@ struct ShelfEntry: Identifiable, Equatable {
 @MainActor @Observable
 final class ShelfModel {
     private(set) var entries: [ShelfEntry] = []
-    /// Show All: the Files page gives the whole Notch to the shelf, as a grid.
-    var showAll = false
     /// Shared Finder-style selection state for the shelf.
     var selection = FileSelectionState<String>()
     private let store: CatNotchStore
@@ -135,10 +133,9 @@ final class ShelfModel {
         let urls = entries.compactMap(\.url)
         guard !urls.isEmpty else { return }
         guard FileActions.confirmMoveToTrash(urls) else { return }
-        for url in urls {
-            try? FileManager.default.trashItem(at: url, resultingItemURL: nil)
-        }
-        remove(entries)
+        let moved = FileActions.moveToTrash(urls)
+        remove(entries.filter { $0.url.map(moved.contains) ?? true }) // one that could not be moved stays on the shelf
+        FileActions.reportNotTrashed(urls.filter { !moved.contains($0) })
     }
 
     /// Follows files that moved since the shelf was last looked at and runs optional auto-cleanup (disabled by default).

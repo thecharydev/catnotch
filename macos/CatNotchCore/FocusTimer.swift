@@ -6,6 +6,12 @@ public struct FocusTimer: Equatable, Sendable {
     public enum Phase: Sendable {
         case idle, running, paused, finished
 
+        /// Whether quitting now is asked about first: only a live session is lost. The app's own restarts and a log
+        /// out, restart or shut down are never held up.
+        public func quitNeedsConfirmation(relaunching: Bool, systemQuit: Bool) -> Bool {
+            (self == .running || self == .paused) && !relaunching && !systemQuit
+        }
+
         /// What the tile and Settings call the session in this phase.
         public var title: String {
             switch self {

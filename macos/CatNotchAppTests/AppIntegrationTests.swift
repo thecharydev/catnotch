@@ -187,7 +187,14 @@ struct AppIntegrationTests {
         let screenshots = ScreenshotModel(store: store)
         #expect(screenshots.items.isEmpty)
         #expect(!screenshots.blocked)
-        #expect(!screenshots.showAll)
+    }
+
+    @Test func showAllBelongsToOneDisplay() {
+        let (one, two) = (NotchModel(open: CGSize(width: 320, height: 180)), NotchModel(open: CGSize(width: 320, height: 180)))
+        one.shelfShowAll = true
+        one.screenshotsShowAll = true
+        #expect(!two.shelfShowAll)
+        #expect(!two.screenshotsShowAll)
     }
 
     // MARK: - FocusModel, TaskModel, ShelfModel

@@ -127,6 +127,12 @@ public enum Agenda {
         return upcoming(events, now: now).first { !$0.allDay && $0.start < midnight }
     }
 
+    /// The next timed event today that starts within the hour, for the closed bar. One already on does not count: it would
+    /// hold the bar until it ends and hide a later one.
+    public static func startingSoon(_ events: [AgendaEvent], now: Date, calendar: Calendar = .current) -> AgendaEvent? {
+        nextToday(events.filter { $0.start > now }, now: now, calendar: calendar).flatMap { $0.start.timeIntervalSince(now) <= 3600 ? $0 : nil }
+    }
+
     /// "in 25 min", "in 1 h 5 min", or "now".
     public static func until(_ event: AgendaEvent, now: Date) -> String {
         let minutes = Int((event.start.timeIntervalSince(now) / 60).rounded(.up))

@@ -293,4 +293,16 @@ struct ShelfUnitTests {
     box.pointer = CGPoint(x: 60, y: 50)
     #expect(box.onContent(scroll) == CGRect(x: 5, y: 100, width: 55, height: 20))
 }
+
+@Test func reorderingKeepsPinnedItemsInFront() throws {
+    let disk = try Disk()
+    let paths = try ["a.txt", "b.txt", "c.txt"].map { try disk.file($0).standardizedFileURL.path }
+    var data = StoreData()
+    data.addToShelf(paths.map { URL(fileURLWithPath: $0) })
+    data.setPinnedShelf(paths: [paths[0]], pinned: true)
+    data.moveShelfItem(from: paths[2], to: paths[0]) // onto the pinned one
+    #expect(data.shelf.map(\.path) == [paths[0], paths[2], paths[1]])
+    data.moveShelfItem(from: paths[2], to: paths[1]) // rightwards: takes its place, after it
+    #expect(data.shelf.map(\.path) == [paths[0], paths[1], paths[2]])
+}
 }

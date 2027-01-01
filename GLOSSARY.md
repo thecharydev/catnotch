@@ -21,7 +21,7 @@ The pill of circular buttons hanging beneath the open Notch for switching Pages,
 _Avoid_: switcher, toolbar, bottom bar
 
 **Settings section**:
-One of the categories in the Settings window's sidebar (`General`, `Appearance`, `Companion`, `Focus timer`, `Calendar`, or `AI apps`).
+One of the categories in the Settings window's sidebar (`General`, `Displays & Notch`, `Appearance`, `Companion`, `Pages & Features`, `Calendar & Reminders`, `AI & Agents`, or `Updates & About`).
 _Avoid_: Settings page, Settings tab
 
 **Home tile**:

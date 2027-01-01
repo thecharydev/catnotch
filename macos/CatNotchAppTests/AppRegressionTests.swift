@@ -285,4 +285,10 @@ struct AppRegressionTests {
         #expect(!notch.fileDrag)
         #expect(focus.phase == .idle)
     }
+
+    @Test func onlyFilesThatReachedTheTrashAreReportedAsMoved() {
+        let (fine, stuck) = (URL(fileURLWithPath: "/tmp/fine.txt"), URL(fileURLWithPath: "/tmp/stuck.txt"))
+        let moved = FileActions.moveToTrash([fine, stuck]) { if $0 == stuck { throw CocoaError(.fileWriteNoPermission) } }
+        #expect(moved == [fine])
+    }
 }
