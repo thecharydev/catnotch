@@ -395,13 +395,7 @@ final class NotchController {
 
     private func refreshForeground() {
         guard let front = NSWorkspace.shared.frontmostApplication else { return }
-        // CatNotch itself in front (hovered or clicked): leave everything as it was. Except a hidden Notch (issue #49):
-        // it can only be in front after a Space switch landed on us, and a stale fullscreen would keep the Notch hidden there.
-        if front.processIdentifier == ProcessInfo.processInfo.processIdentifier {
-            if foreground?.fullscreen == true { foreground?.fullscreen = false; applyForeground() }
-            return
-        }
-
+        let ownPID = ProcessInfo.processInfo.processIdentifier
         let displays = NSScreen.screens.compactMap { screen in
             screen.displayID.map { DisplayBounds(id: $0, bounds: CGDisplayBounds($0), topInset: screen.safeAreaInsets.top) }
         }
@@ -411,7 +405,30 @@ final class NotchController {
                   let dict = w[kCGWindowBounds as String] as? NSDictionary, let rect = CGRect(dictionaryRepresentation: dict) else { return nil }
             return WindowInfo(pid: pid, layer: layer, bounds: rect)
         }
-        foreground = ForegroundState.detect(pid: front.processIdentifier, bundle: front.bundleIdentifier ?? "", windows: windows, displays: displays, mainDisplay: CGMainDisplayID())
+        // CatNotch itself in front (hovered or clicked): keep the previous frontmost app's metadata,
+        // but recompute per-display fullscreen from the live window list so leaving fullscreen unhides
+        // that display (issue #49) while another display's fullscreen stays hidden (issue #71).
+        if front.processIdentifier == ownPID {
+            let fullscreenDisplays = ForegroundState.detectFullscreenDisplays(windows: windows, displays: displays, ignoringPID: ownPID)
+            if foreground?.fullscreenDisplays != fullscreenDisplays {
+                foreground = ForegroundState(
+                    fullscreenDisplays: fullscreenDisplays,
+                    display: foreground?.display ?? CGMainDisplayID(),
+                    bundle: foreground?.bundle ?? ""
+                )
+                applyForeground()
+            }
+            return
+        }
+
+        foreground = ForegroundState.detect(
+            pid: front.processIdentifier,
+            bundle: front.bundleIdentifier ?? "",
+            windows: windows,
+            displays: displays,
+            mainDisplay: CGMainDisplayID(),
+            ignoringPID: ownPID
+        )
         applyForeground()
     }
 

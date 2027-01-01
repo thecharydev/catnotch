@@ -993,7 +993,8 @@ struct SettingsView: View {
             provider: .claude,
             app: .claude,
             prompts: "Show Claude Code prompts on the Notch",
-            soundLabel: "Completion sound"
+            soundLabel: "Completion sound",
+            note: "Using \(claude.settingsFileDisplay). Set CLAUDE_CONFIG_DIR before launching to use a different folder."
         )
         appSection(
             "Antigravity",

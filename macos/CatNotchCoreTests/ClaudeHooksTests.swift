@@ -142,6 +142,8 @@ extension ClaudeHookServer {
             #expect((found[event]![0]["headers"] as! [String: String])["Authorization"] == "Bearer \(token)")
         }
         #expect(!rig.readText().contains(":\(other)/"))
+        #expect(found["PermissionRequest"]![0]["timeout"] as? Int == ClaudeSettingsFile.hookTimeout)
+        #expect(found["PreToolUse"]![0]["timeout"] as? Int == ClaudeSettingsFile.hookTimeout)
         let groups = (root["hooks"] as! [String: Any])["PermissionRequest"] as! [[String: Any]]
         #expect(groups.flatMap { $0["hooks"] as! [[String: Any]] }.contains { same($0, keep) })
     }
@@ -157,8 +159,9 @@ extension ClaudeHookServer {
         #expect(route(found["PermissionRequest"]![0]) == "permission")
         #expect(route(found["PreToolUse"]![0]) == "question")
         #expect(found["PreToolUse"]![0]["matcher"] as? String == "AskUserQuestion")
-        #expect(found["PermissionRequest"]![0]["timeout"] as? Int == 65)
-        #expect(found["PreToolUse"]![0]["timeout"] as? Int == 65)
+        #expect(found["PermissionRequest"]![0]["timeout"] as? Int == ClaudeSettingsFile.hookTimeout)
+        #expect(found["PreToolUse"]![0]["timeout"] as? Int == ClaudeSettingsFile.hookTimeout)
+        #expect(ClaudeSettingsFile.hookTimeout >= 600)
         // Spec 0042: every tool call is reported too (for the row's activity), at once and with no matcher.
         #expect(route(found["PreToolUse"]![1]) == "event" && found["PreToolUse"]![1]["matcher"] == nil && found["PreToolUse"]![1]["timeout"] as? Int == 5)
         for event in reportingEvents { // replied to at once, so a short timeout
@@ -205,6 +208,92 @@ extension ClaudeHookServer {
         for event in ["PermissionRequest", "PreToolUse"] {
             #expect((found[event]![0]["url"] as! String).contains("127.0.0.1:\(rig.port)/"))
         }
+    }
+
+    @Test func startSurfacesProblemWhenAllTwentyPortsAreBusy() async throws {
+        let first = Rig.freePort()
+        let rig = try Rig(saved: first)
+        defer { rig.finish() }
+        for port in first..<(first + 20) { rig.occupy(port) }
+        var seen: [String?] = []
+        rig.hooks.onProblem = { seen.append($0) }
+        await rig.launch()
+        #expect(!rig.hooks.isRunning && rig.port == 0)
+        #expect(rig.hooks.problem != nil)
+        #expect(seen.last == rig.hooks.problem)
+    }
+
+    @Test func listenerFailureRestartsAndClearsProblem() async throws {
+        let first = Rig.freePort()
+        let rig = try Rig(saved: first)
+        defer { rig.finish() }
+        var seen: [String?] = []
+        rig.hooks.onProblem = { seen.append($0) }
+        await rig.launch()
+        #expect(rig.hooks.isRunning && rig.hooks.problem == nil)
+
+        // Simulate a dead listener while ports remain available: it should restart, keep serving, and clear the problem.
+        rig.hooks.handleListenerFailure()
+        for _ in 0..<200 where !rig.hooks.isRunning || rig.hooks.problem != nil {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(rig.hooks.isRunning && rig.hooks.port != 0)
+        #expect(rig.hooks.problem == nil)
+        #expect(seen.contains { $0?.contains("stopped unexpectedly") == true })
+        let found = ours(rig.read())
+        #expect((found["PermissionRequest"]![0]["url"] as! String).contains("127.0.0.1:\(rig.hooks.port)/"))
+    }
+
+    @Test func listenerFailureStopsAfterMaxRetriesAndIgnoresWhenDisabled() async throws {
+        let disabled = try Rig(enabled: false)
+        defer { disabled.finish() }
+        disabled.hooks.handleListenerFailure()
+        #expect(!disabled.hooks.isRunning && disabled.hooks.problem == nil)
+
+        let rig = try Rig()
+        defer { rig.finish() }
+        await rig.launch()
+        for _ in 0..<3 {
+            rig.hooks.handleListenerFailure()
+            for _ in 0..<200 where !rig.hooks.isRunning || rig.hooks.problem != nil {
+                try await Task.sleep(for: .milliseconds(10))
+            }
+            #expect(rig.hooks.isRunning)
+        }
+        // Fourth failure exceeds the retry cap: stays stopped and surfaces a persistent problem.
+        rig.hooks.handleListenerFailure()
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(!rig.hooks.isRunning)
+        #expect(rig.hooks.problem == "Hook server stopped unexpectedly. Toggle hooks off and on to retry.")
+    }
+
+    @Test func heldRequestOutlivesServerTimerUntilReleased() async throws {
+        let rig = try Rig(fallThrough: 0.15)
+        defer { rig.finish() }
+        await rig.launch()
+        async let sent = call(rig, "/desknotch/permission", body: permission())
+        let view = try #require(await rig.waitPending())
+        rig.hooks.hold(view.id, true, .typing)
+        try await Task.sleep(for: .milliseconds(350))
+        #expect(rig.hooks.requests.first?.id == view.id) // still held past 0.15 s fall-through
+        rig.hooks.hold(view.id, false, .typing)
+        let response = await sent
+        #expect(isEmpty(response.json))
+        #expect(rig.hooks.requests.isEmpty)
+    }
+
+    @Test func standardConfigDirRespectsClaudeConfigDirAndFallback() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let custom = root.appendingPathComponent("custom-claude")
+        let home = root.appendingPathComponent("fake-home")
+        #expect(ClaudeHooks.standardConfigDir(environment: ["CLAUDE_CONFIG_DIR": custom.path], home: home).path == custom.path)
+        #expect(ClaudeHooks.standardConfigDir(environment: ["CLAUDE_CONFIG_DIR": "  \(custom.path)  "], home: home).path == custom.path)
+        #expect(ClaudeHooks.standardConfigDir(environment: ["CLAUDE_CONFIG_DIR": ""], home: home).path == home.appendingPathComponent(".claude").path)
+        #expect(ClaudeHooks.standardConfigDir(environment: ["CLAUDE_CONFIG_DIR": "   "], home: home).path == home.appendingPathComponent(".claude").path)
+        #expect(ClaudeHooks.standardConfigDir(environment: [:], home: home).path == home.appendingPathComponent(".claude").path)
+        let tilde = ClaudeHooks.standardConfigDir(environment: ["CLAUDE_CONFIG_DIR": "~/.claude-alt"], home: home).path
+        #expect(tilde == home.appendingPathComponent(".claude-alt").path)
+        #expect(ClaudeHooks.standardConfigDir(environment: ["CLAUDE_CONFIG_DIR": "~"], home: home).path == home.path)
     }
 }
 }

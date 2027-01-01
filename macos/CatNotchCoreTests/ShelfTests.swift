@@ -270,4 +270,27 @@ struct ShelfUnitTests {
     #expect(Screenshots.isVideo(rec))
     #expect(!Screenshots.isVideo(newer))
 }
+
+@Test func aSelectionBoxKeepsItsStartAsTheTilesScroll() {
+    let view = CGRect(x: 0, y: 0, width: 100, height: 50)
+    let before = TileScroll(origin: CGPoint(x: 10, y: 30), visible: view)
+    var box = SelectionBox(from: CGPoint(x: 30, y: 40), scroll: before)
+    box.pointer = CGPoint(x: 130, y: 60) // past the right edge, which is at 110
+    #expect(box.onContent(before) == CGRect(x: 20, y: 10, width: 80, height: 20)) // not yet past what is in view
+    #expect(box.pull(before).dx > 0)
+    #expect(box.pull(before).dy == 0)
+    let after = TileScroll(origin: CGPoint(x: -190, y: 30), visible: view.offsetBy(dx: 200, dy: 0))
+    #expect(box.onContent(after) == CGRect(x: 20, y: 10, width: 280, height: 20)) // the tiles passed over stay selected
+    #expect(box.inCard(after) == CGRect(x: -170, y: 40, width: 300, height: 20))
+}
+
+@Test func aSelectionBoxFromTheHeaderMissesTilesScrolledUnderIt() {
+    let scroll = TileScroll(origin: CGPoint(x: 0, y: -70), visible: CGRect(x: 0, y: 100, width: 100, height: 50)) // in view from 30 down
+    var box = SelectionBox(from: CGPoint(x: 5, y: 5), scroll: scroll)
+    box.pointer = CGPoint(x: 60, y: 15) // still on the header
+    #expect(box.onContent(scroll).isNull)
+    #expect(box.pull(scroll) == .zero) // heading down into the tiles, not up past them
+    box.pointer = CGPoint(x: 60, y: 50)
+    #expect(box.onContent(scroll) == CGRect(x: 5, y: 100, width: 55, height: 20))
+}
 }
