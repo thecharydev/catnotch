@@ -1,25 +1,48 @@
 import Foundation
 
+/// A group of preferences in the Settings window, one entry in its sidebar.
+public enum SettingsSection: String, CaseIterable, Identifiable, Sendable {
+    case general, displays, appearance, companion, pages, calendar, usage, updates
+
+    public var id: Self { self }
+
+    public var title: String {
+        switch self {
+        case .general: "General"
+        case .displays: "Displays & Notch"
+        case .appearance: "Appearance"
+        case .companion: "Companion"
+        case .pages: "Pages & Features"
+        case .calendar: "Calendar & Reminders"
+        case .usage: "AI & Agents"
+        case .updates: "Updates & About"
+        }
+    }
+}
+
 /// One row in Settings that search can find, and where it is.
 public struct SettingsItem: Identifiable, Equatable, Sendable {
-    /// The row's scroll anchor; nil for a whole page.
+    /// The row's scroll anchor; nil for a whole section.
     public let anchor: String?
-    public let page: String
+    public let section: SettingsSection
     public let group: String
     public let title: String
     public let keywords: String
 
-    public var id: String { "\(page)/\(anchor ?? "")" }
+    public var id: String { "\(section.rawValue)/\(anchor ?? "")" }
     /// Where the row is, as System Settings puts it: "General → Startup".
-    public var path: String { group.isEmpty ? page : "\(page) → \(group)" }
+    public var path: String { group.isEmpty ? section.title : "\(section.title) → \(group)" }
 
-    public init(page: String, group: String = "", title: String, keywords: String = "", anchor: String? = nil) {
-        self.page = page
+    public init(section: SettingsSection, group: String = "", title: String, keywords: String = "", anchor: String? = nil) {
+        self.section = section
         self.group = group
         self.title = title
         self.keywords = keywords
         self.anchor = anchor
     }
+
+    /// The scroll anchor of a row, the same for the row and its entry here.
+    public static func anchor(_ group: String, _ row: String) -> String { "\(group)/\(row)" }
 }
 
 public enum SettingsSearch {

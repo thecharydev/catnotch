@@ -2,11 +2,14 @@ import Testing
 @testable import CatNotchCore
 
 private let items = [
-    SettingsItem(page: "General", group: "App", title: "Quit CatNotch", keywords: "login"),
-    SettingsItem(page: "General", group: "Startup", title: "Open at login"),
-    SettingsItem(page: "General", group: "Startup", title: "Login window"),
-    SettingsItem(page: "Appearance", group: "Theme", title: "Flavour", keywords: "frappé mocha"),
+    SettingsItem(section: .general, group: "App", title: "Quit CatNotch", keywords: "login"),
+    SettingsItem(section: .general, group: "Startup", title: "Open at login"),
+    SettingsItem(section: .general, group: "Startup", title: "Login window"),
+    SettingsItem(section: .appearance, group: "Theme", title: "Flavour", keywords: "frappé mocha"),
 ]
+
+@Suite(.tags(.unit, .settingsPersistence))
+struct SettingsSearchUnitTests {
 
 @Test func settingsSearchPutsTitlesBeforeKeywords() {
     #expect(SettingsSearch.results("login", in: items).map(\.title) == ["Login window", "Open at login", "Quit CatNotch"])
@@ -21,5 +24,6 @@ private let items = [
 
 @Test func aSettingSaysWhereItIs() {
     #expect(items[1].path == "General → Startup")
-    #expect(SettingsItem(page: "General", title: "General").path == "General")
+    #expect(SettingsItem(section: .general, title: "General").path == "General")
+}
 }

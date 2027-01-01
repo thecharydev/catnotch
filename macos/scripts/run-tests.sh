@@ -61,6 +61,7 @@ add_unit_suites() {
     "CatNotchCoreTests/NowPlayingUnitTests"
     "CatNotchCoreTests/OnboardingUnitTests"
     "CatNotchCoreTests/ReloadMotionUnitTests"
+    "CatNotchCoreTests/SettingsSearchUnitTests"
     "CatNotchCoreTests/ShelfUnitTests"
     "CatNotchCoreTests/TasksUnitTests"
     "CatNotchCoreTests/UpdateSchedulerUnitTests"
@@ -155,7 +156,7 @@ case "$MODE" in
         ONLY_ARGS+=("-only-testing:CatNotchCoreTests/CompanionUnitTests" "-only-testing:CatNotchCoreTests/NotchLookUnitTests" "-only-testing:CatNotchCoreTests/HomeTilesUnitTests")
         ;;
       settings|store|persistence)
-        ONLY_ARGS+=("-only-testing:CatNotchCoreTests/CatNotchStoreUnitTests")
+        ONLY_ARGS+=("-only-testing:CatNotchCoreTests/CatNotchStoreUnitTests" "-only-testing:CatNotchCoreTests/SettingsSearchUnitTests")
         ;;
       onboarding|welcome)
         ONLY_ARGS+=("-only-testing:CatNotchCoreTests/OnboardingUnitTests" "-only-testing:CatNotchCoreTests/LaunchExperienceUnitTests")
