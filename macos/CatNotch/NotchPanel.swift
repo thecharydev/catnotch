@@ -344,6 +344,7 @@ final class NotchPanel {
     private var hasInteractionHold: Bool {
         model.draggingHomeTile != nil ||
         model.draggingNotchPage != nil ||
+        BoxScroller.holds(panel) ||
         (FileDrag.shared.isDragging && (FileDrag.shared.sourceDisplayID == nil || FileDrag.shared.sourceDisplayID == displayID))
     }
 
@@ -520,7 +521,9 @@ final class NotchPanel {
     // MARK: keyboard (spec 0031)
 
     var isKey: Bool { panel.isKeyWindow }
-    var isDraggingHomeTile: Bool { model.draggingHomeTile != nil }
+    var isDraggingHomeTile: Bool {
+        NotchKeys.holdsDragEscapeKey(visible: panel.isVisible, alpha: Double(panel.alphaValue), draggingTile: model.draggingHomeTile != nil)
+    }
     var launchMode: LaunchMode { model.launchMode }
     func holds(_ point: CGPoint) -> Bool { screen?.frame.contains(point) ?? false }
     /// A field is being typed in: the keys are the field's, except Esc.
@@ -528,7 +531,7 @@ final class NotchPanel {
 
     /// The shortcut: open and take the keyboard, or close.
     func toggleFromKeyboard() {
-        guard panel.isVisible else { return }
+        guard NotchKeys.canToggle(visible: panel.isVisible, alpha: Double(panel.alphaValue)) else { return }
         if model.isOpen && !model.peek { dismiss(); return } // a request peek is not the page: the shortcut opens that
         suppressed = false
         pinned = true
@@ -807,6 +810,7 @@ final class NotchPanel {
             focusState.reset()
             releaseKeyboard(handoffKey: true, restoreExternalApp: false)
             onFocusNeedsReconcile?(nil)
+            onKeysChanged()
         } else {
             if panel.alphaValue == 0 {
                 model.isOpen = false

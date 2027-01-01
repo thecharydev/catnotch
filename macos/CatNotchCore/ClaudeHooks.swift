@@ -70,7 +70,7 @@ public final class ClaudeHooks {
     public enum Enabled: Equatable, Sendable { case ok, port, invalid, write }
 
     private let store: CatNotchStore
-    private let configDir: URL
+    public let configDir: URL
     private let isTerminalInFront: (ClaudeSource) -> Bool
     private let fallThrough: TimeInterval
     /// Antigravity's global `hooks.json`.
@@ -82,6 +82,10 @@ public final class ClaudeHooks {
     public let sessions: ClaudeSessions
     private var scanning: Task<Void, Never>?
     private var listener: NWListener?
+    private var restartTask: Task<Void, Never>?
+    private var restartGeneration = 0
+    private var listenerFailures = 0
+    private static let maxListenerRestarts = 3
     private var waiting: [Waiting] = []
     /// Connections still sending their request, so a silent one can be dropped.
     private var reading: Set<ObjectIdentifier> = []
@@ -150,6 +154,16 @@ public final class ClaudeHooks {
     /// The live port, 0 while not running.
     public private(set) var port = 0
     public var isRunning: Bool { port != 0 }
+    /// Non-nil when the server could not start, stopped unexpectedly, or failed to sync hook files.
+    public private(set) var problem: String?
+    /// Called whenever `problem` changes.
+    public var onProblem: ((String?) -> Void)?
+
+    private func setProblem(_ message: String?) {
+        guard problem != message else { return }
+        problem = message
+        onProblem?(message)
+    }
 
     public init(store: CatNotchStore, configDir: URL, isTerminalInFront: @escaping (ClaudeSource) -> Bool = { _ in false }, fallThrough: TimeInterval = 60,
                 antigravityFile: URL = AntigravityHooksFile.standard, codexFile: URL = CodexHooksFile.standard, codexScript: URL = CodexHooksFile.script) {
@@ -164,9 +178,14 @@ public final class ClaudeHooks {
     }
 
     /// Claude's config folder: `CLAUDE_CONFIG_DIR`, else `~/.claude`.
-    public static func standardConfigDir() -> URL {
-        if let dir = ProcessInfo.processInfo.environment["CLAUDE_CONFIG_DIR"], !dir.isEmpty { return URL(fileURLWithPath: dir) }
-        return FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".claude")
+    public static func standardConfigDir(environment: [String: String] = ProcessInfo.processInfo.environment,
+                                         home: URL = FileManager.default.homeDirectoryForCurrentUser) -> URL {
+        if let raw = environment["CLAUDE_CONFIG_DIR"]?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty {
+            if raw == "~" { return home }
+            if raw.hasPrefix("~/") { return home.appendingPathComponent(String(raw.dropFirst(2))) }
+            return URL(fileURLWithPath: (raw as NSString).expandingTildeInPath)
+        }
+        return home.appendingPathComponent(".claude")
     }
 
     private var settingsFile: URL { configDir.appendingPathComponent("settings.json") }
@@ -205,12 +224,38 @@ public final class ClaudeHooks {
         // A listener that dies later must not leave `port` set: the hooks would then fail silently.
         listener.stateUpdateHandler = { [weak self, weak listener] state in
             guard case .failed = state else { return }
-            MainActor.assumeIsolated { if let self, self.listener === listener { self.stop() } }
+            MainActor.assumeIsolated { if let self, self.listener === listener { self.handleListenerFailure() } }
         }
         return listener
     }
 
-    private func stop() {
+    /// Stops the dead listener, surfaces the problem, and attempts a bounded restart if any hook provider is enabled.
+    func handleListenerFailure() {
+        let shouldRestart = setting.enabled || setting.antigravity || setting.codex
+        stop(resetFailures: false, clearProblem: !shouldRestart)
+        guard shouldRestart else { return }
+        listenerFailures += 1
+        guard listenerFailures <= Self.maxListenerRestarts else {
+            claudeLogger.error("Claude hook listener failed \(self.listenerFailures, privacy: .public) times; stopping retries")
+            setProblem("Hook server stopped unexpectedly. Toggle hooks off and on to retry.")
+            return
+        }
+        claudeLogger.error("Claude hook listener failed; attempting restart (\(self.listenerFailures, privacy: .public)/\(Self.maxListenerRestarts, privacy: .public))")
+        setProblem("Hook server stopped unexpectedly. Restarting…")
+        restartGeneration += 1
+        let gen = restartGeneration
+        restartTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            await self.start()
+            if self.restartGeneration == gen { self.restartTask = nil }
+        }
+    }
+
+    private func stop(resetFailures: Bool = true, clearProblem: Bool = true) {
+        restartGeneration += 1
+        restartTask?.cancel()
+        restartTask = nil
+        if resetFailures { listenerFailures = 0 }
         // Quitting answers everything empty, so no Claude session is left waiting.
         for item in waiting { leave(item.view.id).map { reply($0.connection, $0.none) } }
         listener?.cancel()
@@ -222,6 +267,7 @@ public final class ClaudeHooks {
         antigravityActivity = [:]
         notices = []
         codexWorking = [:]
+        if clearProblem { setProblem(nil) }
     }
 
     /// Looks at Claude's session files now and every 5 s, for as long as the server runs.
@@ -829,6 +875,11 @@ public final class ClaudeHooks {
         guard setting.enabled || setting.antigravity || setting.codex, !isRunning else { return }
         guard await run() else {
             claudeLogger.error("No free port for the Claude hook server")
+            setProblem("No free port for the hook server.")
+            return
+        }
+        guard !Task.isCancelled, setting.enabled || setting.antigravity || setting.codex else {
+            stop()
             return
         }
         do {
@@ -836,8 +887,10 @@ public final class ClaudeHooks {
             if setting.antigravity { try AntigravityHooksFile.edit(antigravityFile, add: true, port: port, token: setting.token) }
             // ponytail: any change to our entries counts, a reorder by another app too; Codex then asks for trust it may not need.
             if setting.codex, try CodexHooksFile.edit(codexFile, script: codexScript, add: true, port: port, token: setting.token) { codexNeedsTrust = true }
+            setProblem(nil)
         } catch {
             claudeLogger.error("Could not sync hooks to the server port (code: \((error as NSError).code, privacy: .public))")
+            setProblem("Could not sync hooks to the server port.")
         }
     }
 
@@ -913,6 +966,8 @@ public final class ClaudeHooks {
             turnOff(flag)
             return .write
         }
+        listenerFailures = 0
+        setProblem(nil)
         return .ok
     }
 

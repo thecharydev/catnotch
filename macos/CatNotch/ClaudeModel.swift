@@ -110,6 +110,9 @@ final class ClaudeModel {
             if next.first?.id != requests.first?.id { open = false; shut = false }
             requests = next
         }
+        hooks.onProblem = { [weak self] message in
+            self?.problem = message
+        }
         hooks.sessions.onChange = { [weak self] list in self?.all = list }
         hooks.onAntigravityChange = { [weak self] in
             guard let self else { return }
@@ -362,10 +365,14 @@ final class ClaudeModel {
         }
     }
 
-    /// The file each app's switch changes, as the user knows it.
-    private static func file(_ app: AIApp) -> String {
+    /// The Claude settings file path this instance uses, abbreviated for display.
+    var settingsFileDisplay: String {
+        (hooks.configDir.appendingPathComponent("settings.json").path as NSString).abbreviatingWithTildeInPath
+    }
+
+    private func file(_ app: AIApp) -> String {
         let url = switch app {
-        case .claude: ClaudeHooks.standardConfigDir().appendingPathComponent("settings.json")
+        case .claude: hooks.configDir.appendingPathComponent("settings.json")
         case .antigravity: AntigravityHooksFile.standard
         case .codex: CodexHooksFile.standard
         }
@@ -373,7 +380,7 @@ final class ClaudeModel {
     }
 
     /// Never changes another app's file without a yes.
-    private static func confirm(_ on: Bool, _ app: AIApp) -> Bool {
+    private func confirm(_ on: Bool, _ app: AIApp) -> Bool {
         let alert = NSAlert()
         alert.messageText = on ? "Add CatNotch's hook to \(file(app))?" : "Remove CatNotch's hook from \(file(app))?"
         alert.informativeText = on
@@ -395,8 +402,8 @@ final class ClaudeModel {
     /// Settings' prompts switch for one app. Asks first; on: starts the server and writes the hook, off: removes it.
     func setPrompts(_ app: AIApp, _ on: Bool) {
         problem = nil
-        guard Self.confirm(on, app) else { return }
-        let name = Self.file(app)
+        guard confirm(on, app) else { return }
+        let name = file(app)
         guard on else {
             let ok = switch app { case .claude: hooks.disable(); case .antigravity: hooks.disableAntigravity(); case .codex: hooks.disableCodex() }
             if !ok { problem = "Could not remove CatNotch's hook from \(name)." }

@@ -28,6 +28,17 @@ public enum NotchEscapeAction: Equatable, Sendable {
 
 /// Spec 0031: the keyboard's meaning on each page. Pure; the panel only routes events here.
 public enum NotchKeys {
+    /// Whether the panel can respond to the global toggle shortcut (`Cmd+Option+.`).
+    /// Fullscreen hiding sets `alphaValue = 0` instead of `orderOut` (spec 0038), so `isVisible` stays true.
+    public static func canToggle(visible: Bool, alpha: Double) -> Bool {
+        visible && alpha > 0
+    }
+
+    /// Whether the panel may hold the `Cmd+Escape` drag-cancel hot key while dragging a Home tile.
+    public static func holdsDragEscapeKey(visible: Bool, alpha: Double, draggingTile: Bool) -> Bool {
+        canToggle(visible: visible, alpha: alpha) && draggingTile
+    }
+
     /// Escape cancels the active interaction (tile drag, focused text field, or peek banner/card) before closing the Notch.
     public static func escapeAction(draggingTile: Bool, typing: Bool, peeking: Bool) -> NotchEscapeAction {
         if draggingTile { return .cancelTileDrag }

@@ -65,8 +65,8 @@ extension StoreData {
 /// Our hook entries in Claude Code's `settings.json`, added and removed without touching anything else in the file.
 public enum ClaudeSettingsFile {
     public static let basePort = 47821
-    /// Longer than the server's own 60 s, so its empty reply always arrives first.
-    static let hookTimeout = 65
+    /// Much longer than the server's own 60 s timer (which pauses while hovering or typing), so the server governs expiry.
+    static let hookTimeout = 600
     /// Events that only report (for the Claude page), so they get an empty reply at once and a short timeout.
     static let reporting = ["SessionEnd", "UserPromptSubmit", "Stop", "SubagentStart", "SubagentStop", "PreCompact", "PostCompact", "PostToolUse", "PreToolUse"]
     static let reportTimeout = 5

@@ -83,4 +83,23 @@ struct NotchKeysUnitTests {
     #expect(NotchKeys.page(from: .desk, step: 0, among: pages) == .desk)
     #expect(NotchKeys.page(from: .claude, step: 0, among: pages) == .home)
 }
+
+@Test func toggleShortcutIgnoresFullscreenHiddenPanel() {
+    // Spec 0038 hides with alphaValue == 0 while keeping isVisible == true.
+    #expect(NotchKeys.canToggle(visible: true, alpha: 1) == true)
+    #expect(NotchKeys.canToggle(visible: true, alpha: 0.5) == true)
+    #expect(NotchKeys.canToggle(visible: true, alpha: 0) == false)
+    #expect(NotchKeys.canToggle(visible: true, alpha: -0.1) == false)
+    #expect(NotchKeys.canToggle(visible: false, alpha: 1) == false)
+    #expect(NotchKeys.canToggle(visible: false, alpha: 0) == false)
+}
+
+@Test func dragEscapeKeyRequiresVisibleShownPanelAndActiveDrag() {
+    #expect(NotchKeys.holdsDragEscapeKey(visible: true, alpha: 1, draggingTile: true) == true)
+    #expect(NotchKeys.holdsDragEscapeKey(visible: true, alpha: 0.5, draggingTile: true) == true)
+    #expect(NotchKeys.holdsDragEscapeKey(visible: true, alpha: 0, draggingTile: true) == false)
+    #expect(NotchKeys.holdsDragEscapeKey(visible: true, alpha: -0.1, draggingTile: true) == false)
+    #expect(NotchKeys.holdsDragEscapeKey(visible: false, alpha: 1, draggingTile: true) == false)
+    #expect(NotchKeys.holdsDragEscapeKey(visible: true, alpha: 1, draggingTile: false) == false)
+}
 }

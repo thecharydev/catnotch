@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 
 /// Where macOS saves screenshots, and which files in there are the latest.
@@ -104,5 +105,60 @@ public enum Screenshots {
     /// The tiles a selection box touches, from each tile's frame in the box's coordinates.
     public static func touched<ID: Hashable>(by box: CGRect, frames: [ID: CGRect]) -> Set<ID> {
         Set(frames.filter { $0.value.intersects(box) }.keys)
+    }
+}
+
+/// Where a card's scrolling tiles sit: the content's origin in the card, and the part of the content in view.
+public struct TileScroll: Equatable, Sendable {
+    public var origin: CGPoint
+    public var visible: CGRect
+
+    public init(origin: CGPoint = .zero, visible: CGRect = .zero) { self.origin = origin; self.visible = visible }
+}
+
+/// A selection box being dragged. Its start stays on the content, so it keeps its place as the tiles scroll under it.
+public struct SelectionBox: Equatable, Sendable {
+    /// The pointer, in the card.
+    public var pointer: CGPoint
+    private let pressed: CGPoint // in the card
+    private let start: CGPoint // on the content
+    private let seen: CGRect // what was in view at the press: a press on the header must not reach tiles scrolled under it
+
+    public init(from point: CGPoint, scroll: TileScroll) {
+        pointer = point
+        pressed = point
+        start = CGPoint(x: point.x - scroll.origin.x, y: point.y - scroll.origin.y)
+        seen = scroll.visible
+    }
+
+    private static func rect(_ a: CGPoint, _ b: CGPoint) -> CGRect {
+        CGRect(x: min(a.x, b.x), y: min(a.y, b.y), width: abs(a.x - b.x), height: abs(a.y - b.y))
+    }
+
+    private static func clamp(_ p: CGPoint, to r: CGRect) -> CGPoint {
+        CGPoint(x: min(max(p.x, r.minX), r.maxX), y: min(max(p.y, r.minY), r.maxY))
+    }
+
+    /// The box to draw, in the card.
+    public func inCard(_ scroll: TileScroll) -> CGRect {
+        Self.rect(CGPoint(x: start.x + scroll.origin.x, y: start.y + scroll.origin.y), pointer)
+    }
+
+    /// The box that selects, on the content: what it has passed over, never tiles that were not in view yet.
+    public func onContent(_ scroll: TileScroll) -> CGRect {
+        let end = CGPoint(x: pointer.x - scroll.origin.x, y: pointer.y - scroll.origin.y)
+        guard Self.rect(start, end).intersects(scroll.visible) else { return .null }
+        return Self.rect(Self.clamp(start, to: seen), Self.clamp(end, to: scroll.visible))
+    }
+
+    /// How far to scroll per frame: faster the further the pointer is dragged past the edge of what is in view.
+    public func pull(_ scroll: TileScroll) -> CGVector {
+        let view = scroll.visible.offsetBy(dx: scroll.origin.x, dy: scroll.origin.y)
+        func step(_ p: CGFloat, _ from: CGFloat, _ low: CGFloat, _ high: CGFloat) -> CGFloat {
+            if p > high, p > from { return min(2 + (p - high) * 0.25, 16) }
+            if p < low, p < from { return -min(2 + (low - p) * 0.25, 16) }
+            return 0
+        }
+        return CGVector(dx: step(pointer.x, pressed.x, view.minX, view.maxX), dy: step(pointer.y, pressed.y, view.minY, view.maxY))
     }
 }

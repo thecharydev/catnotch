@@ -108,45 +108,50 @@ private struct WheelScrollsSideways: NSViewRepresentable {
     }
 }
 
-/// Auto-scrolls the enclosing `NSScrollView` when a pointer or selection box nears its edges.
-private struct EdgeAutoScroller: NSViewRepresentable {
-    let activePoint: CGPoint?
-    let horizontal: Bool
+/// Scrolls the tiles while a selection box is pulled past their edge, as Finder does. Sits inside the scroll view's content.
+struct BoxScroller: NSViewRepresentable {
+    /// Points per frame; nil when no box is being dragged.
+    let pull: CGVector?
 
-    func makeNSView(context: Context) -> ScrollerView { ScrollerView() }
-    func updateNSView(_ view: ScrollerView, context: Context) {
-        view.step(pointInDocument: activePoint, horizontal: horizontal)
+    /// The view whose box is being dragged, so its Notch stays open while the pointer is pulled past it.
+    @MainActor private static weak var active: Anchor?
+    @MainActor static func holds(_ window: NSWindow) -> Bool {
+        active?.window === window && NSEvent.pressedMouseButtons & 1 == 1
     }
 
-    final class ScrollerView: NSView {
-        func step(pointInDocument: CGPoint?, horizontal: Bool) {
-            guard let pointInDocument, let scroll = enclosingScrollView, let document = scroll.documentView else { return }
+    func makeNSView(context: Context) -> Anchor { Anchor() }
+    func updateNSView(_ view: Anchor, context: Context) {
+        if pull != nil { Self.active = view } else if Self.active === view { Self.active = nil }
+        view.pull = pull ?? .zero
+    }
+
+    final class Anchor: NSView {
+        private var timer: Timer?
+        var pull = CGVector.zero {
+            didSet {
+                if pull == .zero { stop() } else if timer == nil {
+                    let timer = Timer(timeInterval: 1 / 60, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.step() } }
+                    RunLoop.main.add(timer, forMode: .common) // also while the mouse is being tracked
+                    self.timer = timer
+                }
+            }
+        }
+
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+        override func viewWillMove(toWindow newWindow: NSWindow?) { if newWindow == nil { stop() } }
+
+        private func stop() { timer?.invalidate(); timer = nil }
+
+        private func step() {
+            guard NSEvent.pressedMouseButtons & 1 == 1 else { return stop() } // a drag that never reported its end
+            guard let scroll = enclosingScrollView, let document = scroll.documentView else { return }
             let clip = scroll.contentView
-            let visible = clip.bounds
-            var origin = visible.origin
-            let edge: CGFloat = 26
-            let speed: CGFloat = 10
-
-            if horizontal {
-                let maxX = max(0, document.frame.width - visible.width)
-                if pointInDocument.x < visible.minX + edge {
-                    origin.x = max(0, origin.x - speed)
-                } else if pointInDocument.x > visible.maxX - edge {
-                    origin.x = min(maxX, origin.x + speed)
-                }
-            } else {
-                let maxY = max(0, document.frame.height - visible.height)
-                if pointInDocument.y < visible.minY + edge {
-                    origin.y = max(0, origin.y - speed)
-                } else if pointInDocument.y > visible.maxY - edge {
-                    origin.y = min(maxY, origin.y + speed)
-                }
-            }
-
-            if origin != visible.origin {
-                clip.setBoundsOrigin(origin)
-                scroll.reflectScrolledClipView(clip)
-            }
+            var origin = clip.bounds.origin
+            origin.x = min(max(origin.x + pull.dx, 0), max(document.frame.width - clip.bounds.width, 0))
+            origin.y = min(max(origin.y + (document.isFlipped ? pull.dy : -pull.dy), 0), max(document.frame.height - clip.bounds.height, 0))
+            guard origin != clip.bounds.origin else { return } // at the end
+            clip.setBoundsOrigin(origin)
+            scroll.reflectScrolledClipView(clip)
         }
     }
 }
@@ -550,58 +555,66 @@ private struct FilesCardHeader: View {
 }
 
 private extension View {
+    /// On the scrolling content: names the space the tiles' frames are in, reports where it sits in the card, and scrolls for the box.
+    func tileContent(space: String, scroll: Binding<TileScroll>, box: SelectionBox?) -> some View {
+        contentShape(Rectangle())
+            .background(BoxScroller(pull: box?.pull(scroll.wrappedValue)))
+            .coordinateSpace(name: space)
+            .onGeometryChange(for: TileScroll.self) {
+                TileScroll(origin: $0.frame(in: .named(space + "Card")).origin, visible: $0.bounds(of: .scrollView) ?? .zero)
+            } action: { scroll.wrappedValue = $0 }
+    }
+
+    /// The selection box over a whole card, header and margins included: a drag from empty space draws it, a drag from
+    /// a tile is the tile's own (it drags the file out), a click on empty space clears the selection. Pulled past the
+    /// edge, it scrolls and goes on selecting.
     func selectableTiles<ID: Hashable>(
         space: String,
         items: [ID],
         frames: [ID: CGRect],
+        scroll: TileScroll,
         selection: Binding<Set<ID>>,
-        box: Binding<CGRect?>,
-        dragPoint: Binding<CGPoint?>,
+        box: Binding<SelectionBox?>,
         accent: Color,
         onFocus: @escaping () -> Void,
         onEmptyTap: @escaping () -> Void
     ) -> some View {
-        contentShape(Rectangle())
-            .coordinateSpace(name: space)
-            .overlay(alignment: .topLeading) {
-                if let rect = box.wrappedValue {
-                    Rectangle()
-                        .fill(accent.opacity(0.15))
-                        .overlay(Rectangle().strokeBorder(accent.opacity(0.7)))
-                        .frame(width: rect.width, height: rect.height)
-                        .offset(x: rect.minX, y: rect.minY)
-                        .allowsHitTesting(false)
-                        .transition(.opacity)
+        func select(_ box: SelectionBox) {
+            selection.wrappedValue = Screenshots.touched(by: box.onContent(scroll), frames: frames.filter { items.contains($0.key) })
+        }
+        return contentShape(Rectangle())
+            .coordinateSpace(name: space + "Card")
+            .overlay {
+                GeometryReader { card in
+                    // Held inside the card's border, however far out the pointer goes. 7pt also clears its rounded corners
+                    // (a clip here cut the box's own right and bottom edges off).
+                    if let rect = box.wrappedValue?.inCard(scroll).intersection(CGRect(origin: .zero, size: card.size).insetBy(dx: 7, dy: 7)), !rect.isNull {
+                        let shape = RoundedRectangle(cornerRadius: 4, style: .continuous)
+                        shape.fill(accent.opacity(0.15)).overlay(shape.strokeBorder(accent.opacity(0.7)))
+                            .frame(width: rect.width, height: rect.height).offset(x: rect.minX, y: rect.minY)
+                            .transition(.opacity)
+                    }
                 }
+                .allowsHitTesting(false)
             }
-            .gesture(
-                DragGesture(minimumDistance: 4, coordinateSpace: .named(space))
-                    .onChanged { drag in
-                        if box.wrappedValue == nil { onFocus() }
-                        let next = CGRect(
-                            x: min(drag.startLocation.x, drag.location.x),
-                            y: min(drag.startLocation.y, drag.location.y),
-                            width: abs(drag.location.x - drag.startLocation.x),
-                            height: abs(drag.location.y - drag.startLocation.y)
-                        )
-                        box.wrappedValue = next
-                        dragPoint.wrappedValue = drag.location
-                        selection.wrappedValue = Screenshots.touched(by: next, frames: frames.filter { items.contains($0.key) })
-                    }
-                    .onEnded { _ in
-                        dragPoint.wrappedValue = nil
-                        withAnimation(.easeOut(duration: 0.12)) { box.wrappedValue = nil }
-                    }
-            )
-            .gesture(
-                SpatialTapGesture(coordinateSpace: .named(space))
-                    .onEnded { value in
-                        let hitTile = items.contains { frames[$0]?.contains(value.location) == true }
-                        if !hitTile {
-                            onEmptyTap()
-                        }
-                    }
-            )
+            .gesture(DragGesture(minimumDistance: 4, coordinateSpace: .named(space + "Card"))
+                .onChanged { drag in
+                    if box.wrappedValue == nil { onFocus() }
+                    var next = box.wrappedValue ?? SelectionBox(from: drag.startLocation, scroll: scroll)
+                    next.pointer = drag.location
+                    box.wrappedValue = next
+                    select(next)
+                }
+                .onEnded { _ in
+                    withAnimation(.easeOut(duration: 0.12)) { box.wrappedValue = nil }
+                }, including: items.isEmpty ? .subviews : .all)
+            .onChange(of: scroll) { if let box = box.wrappedValue { select(box) } } // the tiles moved under a still pointer
+            .gesture(SpatialTapGesture(coordinateSpace: .named(space + "Card"))
+                .onEnded { tap in
+                    let point = CGPoint(x: tap.location.x - scroll.origin.x, y: tap.location.y - scroll.origin.y)
+                    let hitTile = scroll.visible.contains(point) && items.contains { frames[$0]?.contains(point) == true }
+                    if !hitTile { onEmptyTap() }
+                })
     }
 }
 
@@ -688,8 +701,8 @@ private struct ShelfWell: View {
     let shelf: ShelfModel
     let lit: Bool
     @State private var frames: [String: CGRect] = [:]
-    @State private var box: CGRect?
-    @State private var boxDragPoint: CGPoint?
+    @State private var box: SelectionBox?
+    @State private var scroll = TileScroll()
     @State private var reorderTargetId: String?
 
     private var expanded: Bool { shelf.showAll }
@@ -884,21 +897,7 @@ private struct ShelfWell: View {
                     .padding(.horizontal, 6)
                     .padding(.vertical, 10)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(EdgeAutoScroller(activePoint: boxDragPoint, horizontal: false))
-                    .selectableTiles(
-                        space: "shelf",
-                        items: ids,
-                        frames: frames,
-                        selection: selectionBinding,
-                        box: $box,
-                        dragPoint: $boxDragPoint,
-                        accent: accent,
-                        onFocus: focusShelf,
-                        onEmptyTap: {
-                            focusShelf()
-                            shelf.selection.clear()
-                        }
-                    )
+                    .tileContent(space: "shelf", scroll: $scroll, box: box)
                 }
                 .scrollIndicators(.never)
                 .transition(.opacity)
@@ -912,21 +911,7 @@ private struct ShelfWell: View {
                         .padding(.vertical, 10)
                         .frame(minWidth: 360, alignment: .leading)
                         .background(WheelScrollsSideways())
-                        .background(EdgeAutoScroller(activePoint: boxDragPoint, horizontal: true))
-                        .selectableTiles(
-                            space: "shelf",
-                            items: ids,
-                            frames: frames,
-                            selection: selectionBinding,
-                            box: $box,
-                            dragPoint: $boxDragPoint,
-                            accent: accent,
-                            onFocus: focusShelf,
-                            onEmptyTap: {
-                                focusShelf()
-                                shelf.selection.clear()
-                            }
-                        )
+                        .tileContent(space: "shelf", scroll: $scroll, box: box)
                     }
                     .scrollIndicators(.never)
                     .onChange(of: entries.last?.id) { _, last in
@@ -949,12 +934,27 @@ private struct ShelfWell: View {
         .padding(10)
         .frame(width: expanded ? NotchLayout.filesContent.width : collapsedWidth, alignment: .topLeading)
         .frame(maxHeight: .infinity)
+        .selectableTiles(
+            space: "shelf",
+            items: ids,
+            frames: frames,
+            scroll: scroll,
+            selection: selectionBinding,
+            box: $box,
+            accent: accent,
+            onFocus: focusShelf,
+            onEmptyTap: {
+                focusShelf()
+                shelf.selection.clear()
+            }
+        )
         .background(shape.fill(accent.opacity(lit ? 0.14 : 0)))
         .overlay(shape.strokeBorder(lit ? accent.opacity(0.85) : (isSectionFocused ? accent.opacity(0.35) : .white.opacity(0.18)), style: StrokeStyle(lineWidth: 1.5, dash: [5, 4])))
         .animation(NotchMotion.springList(reduceMotion: reduceMotion), value: ids)
         .animation(NotchMotion.page(reduceMotion: reduceMotion), value: expanded)
         .animation(NotchMotion.micro(reduceMotion: reduceMotion), value: lit)
         .onDisappear {
+            box = nil
             if !QuickLookCoordinator.shared.isOpen {
                 shelf.selection.clear()
             }
@@ -970,8 +970,8 @@ private struct ScreenshotsCard: View {
     let shelf: ShelfModel
     let screenshots: ScreenshotModel
     @State private var frames: [URL: CGRect] = [:]
-    @State private var box: CGRect?
-    @State private var boxDragPoint: CGPoint?
+    @State private var box: SelectionBox?
+    @State private var scroll = TileScroll()
 
     private var expanded: Bool { screenshots.showAll }
     private var isSectionFocused: Bool { model.activeFilesSection == .screenshots }
@@ -1187,21 +1187,7 @@ private struct ScreenshotsCard: View {
                     .padding(.horizontal, 6)
                     .padding(.vertical, 10)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(EdgeAutoScroller(activePoint: boxDragPoint, horizontal: false))
-                    .selectableTiles(
-                        space: "shots",
-                        items: items,
-                        frames: frames,
-                        selection: selectionBinding,
-                        box: $box,
-                        dragPoint: $boxDragPoint,
-                        accent: accent,
-                        onFocus: focusScreenshots,
-                        onEmptyTap: {
-                            focusScreenshots()
-                            screenshots.selection.clear()
-                        }
-                    )
+                    .tileContent(space: "shots", scroll: $scroll, box: box)
                 }
                 .animation(NotchMotion.springList(reduceMotion: reduceMotion), value: items)
                 .scrollIndicators(.never)
@@ -1216,21 +1202,7 @@ private struct ScreenshotsCard: View {
                         .padding(.vertical, 10)
                         .frame(minWidth: 196, alignment: .leading)
                         .background(WheelScrollsSideways())
-                        .background(EdgeAutoScroller(activePoint: boxDragPoint, horizontal: true))
-                        .selectableTiles(
-                            space: "shots",
-                            items: items,
-                            frames: frames,
-                            selection: selectionBinding,
-                            box: $box,
-                            dragPoint: $boxDragPoint,
-                            accent: accent,
-                            onFocus: focusScreenshots,
-                            onEmptyTap: {
-                                focusScreenshots()
-                                screenshots.selection.clear()
-                            }
-                        )
+                        .tileContent(space: "shots", scroll: $scroll, box: box)
                     }
                     .onChange(of: screenshots.selection.focused) { _, focused in
                         if let focused, isSectionFocused {
@@ -1246,6 +1218,20 @@ private struct ScreenshotsCard: View {
         .padding(10)
         .frame(width: expanded ? NotchLayout.filesContent.width : 216, alignment: .topLeading)
         .frame(maxHeight: .infinity)
+        .selectableTiles(
+            space: "shots",
+            items: screenshots.blocked ? [] : items,
+            frames: frames,
+            scroll: scroll,
+            selection: selectionBinding,
+            box: $box,
+            accent: accent,
+            onFocus: focusScreenshots,
+            onEmptyTap: {
+                focusScreenshots()
+                screenshots.selection.clear()
+            }
+        )
         .background {
             let card = RoundedRectangle(cornerRadius: 18, style: .continuous)
             card.fill(.white.opacity(0.06))
@@ -1253,6 +1239,7 @@ private struct ScreenshotsCard: View {
         }
         .animation(NotchMotion.page(reduceMotion: reduceMotion), value: expanded)
         .onDisappear {
+            box = nil
             if !QuickLookCoordinator.shared.isOpen {
                 screenshots.selection.clear()
             }

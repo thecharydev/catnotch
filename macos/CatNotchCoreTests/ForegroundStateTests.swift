@@ -19,7 +19,7 @@ struct ForegroundStateUnitTests {
 
 @Test func fullscreenOnSecondDisplayIsReportedThere() {
     let s = state([WindowInfo(pid: 10, layer: 0, bounds: side.bounds)])
-    #expect(s.fullscreen && s.display == 2)
+    #expect(s.fullscreen && s.display == 2 && s.fullscreenDisplays == [2])
 }
 
 @Test func maximisedWindowBelowMenuBarIsNotFullscreen() {
@@ -32,9 +32,48 @@ struct ForegroundStateUnitTests {
     #expect(!s.fullscreen && s.display == 2)
 }
 
-@Test func otherAppsAndNonZeroLayersAreIgnored() {
-    #expect(!state([WindowInfo(pid: 99, layer: 0, bounds: main.bounds)]).fullscreen)
+@Test func nonZeroLayersAreIgnoredWhileOtherAppsFullscreenIsKept() {
+    // Issue #71: a non-frontmost app filling a display (e.g. Safari on display B while Slack is active on A) still hides that display.
+    let s = state([WindowInfo(pid: 99, layer: 0, bounds: side.bounds),
+                   WindowInfo(pid: 10, layer: 0, bounds: CGRect(x: 100, y: 100, width: 800, height: 600))])
+    #expect(s.fullscreen && s.fullscreenDisplays == [2] && s.display == 1)
+    #expect(s.hides(display: 2))
+    #expect(!s.hides(display: 1))
     #expect(!state([WindowInfo(pid: 10, layer: 25, bounds: main.bounds)]).fullscreen)
+}
+
+@Test func multipleDisplaysFullscreenSimultaneously() {
+    let s = state([WindowInfo(pid: 10, layer: 0, bounds: main.bounds),
+                   WindowInfo(pid: 99, layer: 0, bounds: side.bounds)])
+    #expect(s.fullscreen && s.fullscreenDisplays == [1, 2])
+    #expect(s.hides(display: 1))
+    #expect(s.hides(display: 2))
+}
+
+@Test func separateAppsTiledOnSameDisplayDoNotCountAsFullscreen() {
+    let left = WindowInfo(pid: 10, layer: 0, bounds: CGRect(x: 0, y: 0, width: 960, height: 1080))
+    let right = WindowInfo(pid: 20, layer: 0, bounds: CGRect(x: 960, y: 0, width: 960, height: 1080))
+    let s = state([left, right])
+    #expect(!s.fullscreen && s.fullscreenDisplays.isEmpty)
+}
+
+@Test func detectFullscreenDisplaysIgnoresSpecifiedPIDAndTracksRemainingDisplays() {
+    let windows = [
+        WindowInfo(pid: 500, layer: 0, bounds: main.bounds), // CatNotch / ignored PID
+        WindowInfo(pid: 99, layer: 0, bounds: side.bounds),  // Safari fullscreen on display 2
+    ]
+    let displays = ForegroundState.detectFullscreenDisplays(windows: windows, displays: [main, side], ignoringPID: 500)
+    #expect(displays == [2])
+}
+
+@Test func catNotchFrontmostRecomputeClearsExitedDisplayButKeepsOtherFullscreen() {
+    // Initially both displays fullscreen (display 1 exited when CatNotch became frontmost).
+    let windowsAfterExit = [WindowInfo(pid: 99, layer: 0, bounds: side.bounds)]
+    let updated = ForegroundState.detectFullscreenDisplays(windows: windowsAfterExit, displays: [main, side], ignoringPID: 500)
+    #expect(updated == [2])
+    let s = ForegroundState(fullscreenDisplays: updated, display: 1, bundle: "com.apple.Safari")
+    #expect(!s.hides(display: 1))
+    #expect(s.hides(display: 2))
 }
 
 @Test func noWindowsFallsBackToMainDisplay() {
