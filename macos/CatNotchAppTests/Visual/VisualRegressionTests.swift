@@ -401,4 +401,17 @@ struct VisualRegressionTests {
         )
         SnapshotEngine.assertSnapshot(view, named: "settings-window-general", size: CGSize(width: 680, height: 520))
     }
+
+    /// The rows alone: `ImageRenderer` cannot draw the split view and list around them.
+    @Test func settingsSearchResults() {
+        let rows = VStack(alignment: .leading, spacing: 10) {
+            SettingsResultRow(item: SettingsItem(section: .general, title: "General"))
+            SettingsResultRow(item: SettingsItem(section: .general, group: "Startup", title: "Open at login", anchor: "Startup/Open at login"))
+            SettingsResultRow(item: SettingsItem(section: .usage, group: "Codex", title: "Show Codex sessions, approvals and questions on the Notch", anchor: "Codex/prompts"))
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(Color(white: 0.15))
+        SnapshotEngine.assertSnapshot(rows, named: "settings-search-results", size: CGSize(width: 215, height: 150))
+    }
 }

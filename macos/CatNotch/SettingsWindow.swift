@@ -129,29 +129,7 @@ private enum SettingsGroup: String, CaseIterable, Identifiable {
     }
 }
 
-enum SettingsSection: String, CaseIterable, Identifiable {
-    case general, displays, appearance, companion, pages, calendar, usage, updates
-
-    var id: Self { self }
-
-    var title: String {
-        switch self {
-        case .general: "General"
-        case .displays: "Displays & Notch"
-        case .appearance: "Appearance"
-        case .companion: "Companion"
-        case .pages: "Pages & Features"
-        case .calendar: "Calendar & Reminders"
-        case .usage: "AI & Agents"
-        case .updates: "Updates & About"
-        }
-    }
-
-    init?(title: String) {
-        guard let match = Self.allCases.first(where: { $0.title == title }) else { return nil }
-        self = match
-    }
-
+extension SettingsSection {
     var icon: String {
         switch self {
         case .general: "gearshape"
@@ -179,9 +157,9 @@ enum SettingsSection: String, CaseIterable, Identifiable {
     }
 }
 
-/// What the sidebar has selected: a page, or while searching, a found setting.
+/// What the sidebar has selected: a section, or while searching, a found setting.
 private enum SidebarChoice: Hashable {
-    case page(SettingsSection)
+    case section(SettingsSection)
     case setting(String)
 }
 
@@ -213,7 +191,24 @@ private struct SettingAnchor: ViewModifier {
 
 private extension View {
     /// Lets search scroll here. `group` and `title` must be the same as in `SettingsView.searchItems`.
-    func settingAnchor(_ group: String, _ title: String) -> some View { modifier(SettingAnchor(id: "\(group)/\(title)")) }
+    func settingAnchor(_ group: String, _ title: String) -> some View { modifier(SettingAnchor(id: SettingsItem.anchor(group, title))) }
+}
+
+/// A search result in the sidebar: the setting and, under it, where it is.
+struct SettingsResultRow: View {
+    let item: SettingsItem
+
+    var body: some View {
+        Label {
+            VStack(alignment: .leading, spacing: 1) {
+                Text(item.title).lineLimit(2)
+                if item.anchor != nil { Text(item.path).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
+            }
+        } icon: {
+            SidebarIconBadge(symbol: item.section.icon, color: item.section.badgeColor)
+        }
+        .accessibilityElement(children: .combine)
+    }
 }
 
 // MARK: - Main Settings View
@@ -324,10 +319,10 @@ struct SettingsView: View {
 
     private var sidebarChoice: Binding<SidebarChoice?> {
         Binding(
-            get: { isSearching ? foundID.map(SidebarChoice.setting) : section.map(SidebarChoice.page) },
+            get: { isSearching ? foundID.map(SidebarChoice.setting) : section.map(SidebarChoice.section) },
             set: { choice in
                 switch choice {
-                case .page(let page): section = page
+                case .section(let choice): section = choice
                 case .setting(let id): if let item = results.first(where: { $0.id == id }) { open(item) }
                 case nil: break
                 }
@@ -337,16 +332,19 @@ struct SettingsView: View {
 
     private func open(_ item: SettingsItem) {
         foundID = item.id
-        section = SettingsSection(title: item.page)
-        if item.page == SettingsSection.updates.title, item.group == "Advanced & Diagnostics" { diagnosticsExpanded = true }
+        section = item.section
+        if item.group == Self.diagnosticsGroup { diagnosticsExpanded = true }
         jump = item.anchor.map { SettingJump(anchor: $0) }
     }
 
-    /// Everything search can find: each page, and each row on it that is there right now.
+    /// Its rows are folded away, so search has to open it to reach them.
+    private static let diagnosticsGroup = "Advanced & Diagnostics"
+
+    /// Everything search can find: each section, and each row in it that is there right now.
     private var searchItems: [SettingsItem] {
-        var items = SettingsSection.allCases.map { SettingsItem(page: $0.title, title: $0.title) }
-        func add(_ page: SettingsSection, _ group: String, _ title: String, _ keywords: String = "", anchor: String? = nil) {
-            items.append(SettingsItem(page: page.title, group: group, title: title, keywords: keywords, anchor: "\(group)/\(anchor ?? title)"))
+        var items = SettingsSection.allCases.map { SettingsItem(section: $0, title: $0.title) }
+        func add(_ section: SettingsSection, _ group: String, _ title: String, _ keywords: String = "", anchor: String? = nil) {
+            items.append(SettingsItem(section: section, group: group, title: title, keywords: keywords, anchor: SettingsItem.anchor(group, anchor ?? title)))
         }
         add(.general, "Startup", "Open at login", "launch start automatically sign in")
         add(.general, "Keyboard Shortcuts", "Toggle Notch", "hotkey open close")
@@ -409,12 +407,12 @@ struct SettingsView: View {
         add(.updates, "Software Update", "Check for updates", "version release notes what's new install")
         add(.updates, "Software Update", "Check automatically", "frequency daily weekly")
         add(.updates, "Links", "CatNotch on GitHub", "source code issues")
-        add(.updates, "Advanced & Diagnostics", "Hook server", "port troubleshooting")
-        add(.updates, "Advanced & Diagnostics", "Data & Logs", "finder folder troubleshooting")
+        add(.updates, Self.diagnosticsGroup, "Hook server", "port troubleshooting")
+        add(.updates, Self.diagnosticsGroup, "Data & Logs", "finder folder troubleshooting")
         return items
     }
 
-    /// The agents with their own group on the AI page, and what each one's prompts switch is called.
+    /// The agents with their own group in the AI section, and what each one's prompts switch is called.
     private static let agentApps: [(name: String, app: AIApp, prompts: String)] = [
         ("Claude Code", .claude, "Show Claude Code prompts on the Notch"),
         ("Antigravity", .antigravity, "Show Antigravity approvals on the Notch"),
@@ -428,16 +426,12 @@ struct SettingsView: View {
                 List(selection: sidebarChoice) {
                     if isSearching {
                         ForEach(results) { item in
-                            Label {
-                                VStack(alignment: .leading, spacing: 1) {
-                                    Text(item.title).lineLimit(2)
-                                    if item.anchor != nil { Text(item.path).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
-                                }
-                            } icon: {
-                                if let page = SettingsSection(title: item.page) { SidebarIconBadge(symbol: page.icon, color: page.badgeColor) }
-                            }
-                            .tag(SidebarChoice.setting(item.id))
-                            .accessibilityElement(children: .combine)
+                            SettingsResultRow(item: item)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .contentShape(Rectangle())
+                                // The list says nothing when its selected row is clicked again, and that should jump again too.
+                                .simultaneousGesture(TapGesture().onEnded { open(item) })
+                                .tag(SidebarChoice.setting(item.id))
                         }
                     } else {
                         ForEach(SettingsGroup.allCases) { group in
@@ -448,7 +442,7 @@ struct SettingsView: View {
                                     } icon: {
                                         SidebarIconBadge(symbol: item.icon, color: item.badgeColor)
                                     }
-                                    .tag(SidebarChoice.page(item))
+                                    .tag(SidebarChoice.section(item))
                                 }
                             }
                         }
@@ -485,7 +479,7 @@ struct SettingsView: View {
                     highlighted = nil
                     guard let jump else { return }
                     do {
-                        try await Task.sleep(for: .milliseconds(120)) // the page it is on has to be built first
+                        try await Task.sleep(for: .milliseconds(120)) // the section it is in has to be built first
                         withAnimation(NotchMotion.page(reduceMotion: reduceMotion)) { proxy.scrollTo(jump.anchor, anchor: .center) }
                         highlighted = jump.anchor
                         try await Task.sleep(for: .seconds(1.8))
@@ -1364,7 +1358,7 @@ struct SettingsView: View {
             .settingAnchor("Links", "CatNotch on GitHub")
         }
 
-        Section("Advanced & Diagnostics") {
+        Section(Self.diagnosticsGroup) {
             DisclosureGroup(isExpanded: $diagnosticsExpanded) {
                 LabeledContent("Hook server") {
                     HStack(spacing: 8) {
@@ -1379,7 +1373,7 @@ struct SettingsView: View {
                         }
                     }
                 }
-                .settingAnchor("Advanced & Diagnostics", "Hook server")
+                .settingAnchor(Self.diagnosticsGroup, "Hook server")
                 LabeledContent {
                     Button("Reveal in Finder") {
                         let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -1391,7 +1385,7 @@ struct SettingsView: View {
                     Text("Data & Logs")
                     Text("~/Library/Application Support/CatNotch")
                 }
-                .settingAnchor("Advanced & Diagnostics", "Data & Logs")
+                .settingAnchor(Self.diagnosticsGroup, "Data & Logs")
             } label: {
                 Text("Hook server & troubleshooting")
             }
