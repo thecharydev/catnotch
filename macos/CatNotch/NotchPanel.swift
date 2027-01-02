@@ -57,7 +57,7 @@ private final class TopPanel: NSPanel {
 @MainActor
 final class NotchPanel {
     let displayID: UInt32
-    private let model = NotchModel(open: openSize)
+    let model = NotchModel(open: openSize)
     private let panel: TopPanel
     private let claude: ClaudeModel
     private let agenda: AgendaModel
@@ -144,12 +144,14 @@ final class NotchPanel {
             self.update()
         }
         model.onWelcomeBeginHome = { [weak self] in
-            guard let self else { return }
+            guard let self, self.model.launchMode == .welcome else { return }
+            self.model.welcomeTransitioningToHome = true // Home is laid out under the cat, which gives the glide its target
             self.pinned = true
             self.update()
         }
         model.onWelcomeComplete = { [weak self] in
-            guard let self else { return }
+            // Once: Escape and the animation's own end can both arrive.
+            guard let self, self.model.launchMode == .welcome else { return }
             self.onWelcomeComplete?()
             self.update()
         }

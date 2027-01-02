@@ -14,6 +14,14 @@ All notable changes to CatNotch. The format follows [Keep a Changelog](https://k
 - The closed bar on external displays no longer shows a calendar event as "now" until it ends.
 - Quitting during a focus session asks first from the dock button and Cmd+Q too, not only from Settings.
 - Show All on the Files page is separate on each display.
+- Right-clicking or Control-clicking a file or screenshot opens its menu again.
+- First-run setup turns on every AI agent you tick, not only the first, and reports any that fail in Settings.
+- The welcome cat glides into its Home tile before setup opens.
+- With the Notch on several displays, an AI prompt no longer goes to a display where a full-screen app hides the Notch.
+- Help text on the AI sessions page and in setup, and long places in Settings search, are no longer cut off.
+- Settings no longer says there are no calendars when the Calendar page is only turned off.
+- A connected headphone's name no longer runs behind the camera on the closed bar.
+- Dragging a page out of the list in Settings puts the saved order back.
 
 ## [2.0.11] - 2026-12-13
 

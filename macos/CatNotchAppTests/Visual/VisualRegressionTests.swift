@@ -50,7 +50,9 @@ struct VisualRegressionTests {
             self.nowPlaying = NowPlayingModel(store: store)
             self.agenda = AgendaModel(store: store)
             self.shelf = ShelfModel(store: store)
-            self.screenshots = ScreenshotModel(store: store)
+            // Never the user's own folders: a scan also deletes old clipboard captures.
+            self.screenshots = ScreenshotModel(store: store, folder: root.appendingPathComponent("shots", isDirectory: true),
+                                               clipFolder: root.appendingPathComponent("clips", isDirectory: true))
             self.system = SystemModel()
             self.usage = UsageModel(store: store)
             self.claude = ClaudeModel(store: store)

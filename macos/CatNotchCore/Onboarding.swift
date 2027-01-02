@@ -144,7 +144,7 @@ public struct OnboardingDraft: Equatable, Sendable {
     public static func contentSize(for step: OnboardingStep, style: NotchStyle) -> CGSize {
         switch step {
         case .features: CGSize(width: 392, height: 148)
-        case .aiUsage: CGSize(width: 400, height: 210)
+        case .aiUsage: CGSize(width: 400, height: 218)
         case .appearance: CGSize(width: 456, height: style == .black ? 196 : 222)
         case .complete: CGSize(width: 260, height: 112)
         }

@@ -10,8 +10,7 @@ struct ClosedHeadphones: View {
             Image(systemName: "headphones").font(.system(size: 10, weight: .semibold))
             Text(name).font(.system(size: 10, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.7).frame(maxWidth: 38, alignment: .leading) // a long name shrinks to fit the wing
         }
-        .foregroundStyle(.white.opacity(0.9))
-        .padding(.horizontal, 6)
+        .foregroundStyle(.white.opacity(0.9)) // no padding of its own: the wing has no room for it beside the camera
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(name) connected")
     }

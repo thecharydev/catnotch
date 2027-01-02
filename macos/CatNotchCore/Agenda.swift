@@ -81,6 +81,13 @@ public enum JoinLink {
 
 /// The agenda's rules, as pure functions of events and a clock.
 public enum Agenda {
+    /// What Settings says instead of the list of calendars to show, or nil to list them.
+    public static func calendarListNote(pageOn: Bool, isEmpty: Bool) -> String? {
+        // With the page off the calendars are not read (nothing would show them), so an empty list says nothing about the Mac.
+        if !pageOn { return "Turn on the Calendar page in Pages & Features to choose calendars." }
+        return isEmpty ? "No calendars found on this Mac." : nil
+    }
+
     /// Midnight of the local day `offset` days from `date`.
     public static func dayStart(_ date: Date, offset: Int = 0, calendar: Calendar = .current) -> Date {
         calendar.date(byAdding: .day, value: offset, to: calendar.startOfDay(for: date))!

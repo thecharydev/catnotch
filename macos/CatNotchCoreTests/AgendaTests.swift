@@ -76,6 +76,13 @@ struct AgendaUnitTests {
     #expect(Agenda.visible(list, hidden: ["india", "noise"]).map(\.title) == ["b", "diwali "]) // the other copy stays
 }
 
+@Test func theCalendarListSaysWhyItIsEmpty() {
+    #expect(Agenda.calendarListNote(pageOn: true, isEmpty: false) == nil)
+    #expect(Agenda.calendarListNote(pageOn: true, isEmpty: true) == "No calendars found on this Mac.")
+    // Off, they are not read, so it cannot claim there are none.
+    #expect(Agenda.calendarListNote(pageOn: false, isEmpty: true) == "Turn on the Calendar page in Pages & Features to choose calendars.")
+}
+
 // MARK: the Home line
 
 @Test func upcomingDropsEndedEventsAndNextTodaySkipsAllDay() {

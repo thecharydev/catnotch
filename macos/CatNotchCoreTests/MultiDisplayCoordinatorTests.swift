@@ -165,6 +165,65 @@ struct MultiDisplayCoordinatorUnitTests {
     #expect(!allDisplay99)
 }
 
+/// The displays that auto-expand when every panel asks, as `NotchPanel.update()` does.
+private func peeking(
+    _ coordinator: inout MultiDisplayCoordinator, _ mode: AgentNotificationDisplay,
+    targets: [UInt32] = [1, 2], hidden: Set<UInt32> = [], cursor: UInt32 = 1, waiting: Bool = true
+) -> [UInt32] {
+    targets.filter {
+        coordinator.shouldAutoPeek(displayID: $0, mode: mode, targets: targets, primary: 1, cursorDisplay: cursor, hidden: hidden, waiting: waiting)
+    }
+}
+
+@Test func promptSkipsTheHiddenDisplayUnderThePointer() {
+    var active = MultiDisplayCoordinator()
+    #expect(peeking(&active, .activeDisplay, hidden: [1], cursor: 1) == [2])
+    var all = MultiDisplayCoordinator()
+    #expect(peeking(&all, .allDisplays, targets: [1, 2, 3], hidden: [1]) == [2, 3])
+}
+
+@Test func hiddenPrimaryFallsBackAndTheMovedPromptStaysPut() {
+    var coordinator = MultiDisplayCoordinator()
+    #expect(peeking(&coordinator, .primaryDisplay, hidden: [1]) == [2])
+    // Full screen ends while it waits: it is not taken from the display it is being read on.
+    #expect(peeking(&coordinator, .primaryDisplay) == [2])
+    // Answered: the next one is on the primary again.
+    coordinator.clearPeekingDisplay()
+    #expect(peeking(&coordinator, .primaryDisplay) == [1])
+}
+
+@Test func fullScreenMovesTheShownPromptOnceAndEndingItAddsNoSecondOne() {
+    var coordinator = MultiDisplayCoordinator()
+    #expect(peeking(&coordinator, .activeDisplay, cursor: 1) == [1])
+    #expect(peeking(&coordinator, .activeDisplay, hidden: [1], cursor: 1) == [2])
+    #expect(peeking(&coordinator, .activeDisplay, cursor: 1) == [2])
+}
+
+@Test func promptWaitsWhileEveryDisplayIsHidden() {
+    for mode in AgentNotificationDisplay.allCases {
+        var several = MultiDisplayCoordinator()
+        #expect(peeking(&several, mode, hidden: [1, 2]) == [])
+        #expect(peeking(&several, mode, hidden: [1]) == [2])
+        var single = MultiDisplayCoordinator()
+        #expect(peeking(&single, mode, targets: [1], hidden: [1]) == [])
+        #expect(peeking(&single, mode, targets: [1]) == [1])
+    }
+}
+
+@Test func unpluggingTheShowingDisplayMovesThePromptToAVisibleOne() {
+    var coordinator = MultiDisplayCoordinator()
+    #expect(peeking(&coordinator, .activeDisplay, targets: [1, 2, 3], cursor: 2) == [2])
+    coordinator.sync(targetDisplays: [1, 3], primaryDisplay: 1)
+    #expect(peeking(&coordinator, .activeDisplay, targets: [1, 3], hidden: [1], cursor: 1) == [3])
+}
+
+@Test func nothingWaitingDoesNotPinTheNextPromptToADisplay() {
+    var coordinator = MultiDisplayCoordinator()
+    // The panels keep asking on every pointer move; with nothing to show that must not pick a display.
+    #expect(peeking(&coordinator, .activeDisplay, cursor: 1, waiting: false) == [])
+    #expect(peeking(&coordinator, .activeDisplay, cursor: 2) == [2])
+}
+
 @Test func rapidCursorMovementAcrossThreeDisplaysPreservesExternalAppUntilExit() {
     var coordinator = MultiDisplayCoordinator()
 

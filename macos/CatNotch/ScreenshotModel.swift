@@ -34,13 +34,17 @@ final class ScreenshotModel {
     }
 
     /// Clipboard captures, written out here so they show (and drag out) like any other screenshot.
-    private let clipFolder = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        .appendingPathComponent("CatNotch/Clipboard Captures")
+    private let clipFolder: URL
+    /// Set only by tests, which must not read the user's screenshots.
+    private let folderOverride: URL?
     /// What was on the clipboard at launch is not a new capture.
     private var clipboardChange = NSPasteboard.general.changeCount
 
-    init(store: CatNotchStore) {
+    init(store: CatNotchStore, folder: URL? = nil, clipFolder: URL? = nil) {
         self.store = store
+        folderOverride = folder
+        self.clipFolder = clipFolder ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("CatNotch/Clipboard Captures")
         enabled = store.data.showFiles
         clipboardEnabled = store.data.clipboardScreenshotsEnabled
         historyLimit = store.data.screenshotHistoryLimit
@@ -126,7 +130,7 @@ final class ScreenshotModel {
         let app = "com.apple.screencapture" as CFString
         CFPreferencesAppSynchronize(app)
         let location = CFPreferencesCopyAppValue("location" as CFString, app) as? String
-        let next = Screenshots.folder(location: location, home: FileManager.default.homeDirectoryForCurrentUser)
+        let next = folderOverride ?? Screenshots.folder(location: location, home: FileManager.default.homeDirectoryForCurrentUser)
         if next != folder || (enabled && source == nil) {
             source?.cancel()
             source = nil

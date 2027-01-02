@@ -227,8 +227,16 @@ final class NotchController {
             mode: store.data.agentNotificationDisplay,
             targets: targets,
             primary: primary,
-            cursorDisplay: cursorDisplay
+            cursorDisplay: cursorDisplay,
+            hidden: Set(targets.filter(isHidden)),
+            waiting: isPromptWaiting
         )
+    }
+
+    private var isPromptWaiting: Bool { !claude.requests.isEmpty || claude.finished != nil }
+
+    private func isHidden(_ displayID: UInt32) -> Bool {
+        store.data.hideOnFullscreen && foreground?.hides(display: displayID) ?? false
     }
 
     
@@ -365,12 +373,7 @@ final class NotchController {
         }
         store.update { draft.apply(to: &$0) }
         if draft.features.contains(.aiAgents) {
-            for app in AIApp.allCases {
-                let wanted = draft.hookApps.contains(app)
-                if claude.isOn(app) != wanted {
-                    claude.setPrompts(app, wanted)
-                }
-            }
+            claude.setPrompts(matching: draft.hookApps)
         }
     }
 
@@ -433,7 +436,11 @@ final class NotchController {
     }
 
     private func applyForeground() {
-        let hide = store.data.hideOnFullscreen
-        for (id, panel) in panels { panel.setHidden(hide && foreground?.hides(display: id) ?? false) }
+        for (id, panel) in panels { panel.setHidden(isHidden(id)) }
+        // The displays that can show a waiting prompt may have changed: every panel asks again.
+        if isPromptWaiting {
+            panels.values.forEach { $0.update(reconcileFocus: false) }
+            reconcileAllFocus()
+        }
     }
 }

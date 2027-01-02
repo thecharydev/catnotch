@@ -12,7 +12,7 @@ struct OnboardingView: View {
     let onFinish: (OnboardingDraft) -> Void
 
     @State private var draft: OnboardingDraft
-    @State private var step: OnboardingStep = .features
+    @State private var step: OnboardingStep
     @State private var direction: NotchLayout.PageDirection = .forward
     @State private var completionDriver = CompanionDriver()
     @State private var completionStarted = false
@@ -24,7 +24,8 @@ struct OnboardingView: View {
         detectedProviders: Set<LimitsProvider>,
         onChoosePhoto: @escaping () -> URL?,
         onSkip: @escaping () -> Void,
-        onFinish: @escaping (OnboardingDraft) -> Void
+        onFinish: @escaping (OnboardingDraft) -> Void,
+        initialStep: OnboardingStep = .features
     ) {
         self.model = model
         self.initialDraft = initialDraft
@@ -33,6 +34,7 @@ struct OnboardingView: View {
         self.onSkip = onSkip
         self.onFinish = onFinish
         _draft = State(initialValue: initialDraft)
+        _step = State(initialValue: initialStep)
     }
 
     private var accentColor: Color {
@@ -216,7 +218,7 @@ struct OnboardingView: View {
             Text("Usage shows on Home; hooks let agents ask in the Notch. Change anytime in Settings.")
                 .font(.system(size: 10))
                 .foregroundStyle(.white.opacity(0.5))
-                .lineLimit(1)
+                .fixedSize(horizontal: false, vertical: true) // wraps rather than cuts off
 
             Spacer(minLength: 0)
 

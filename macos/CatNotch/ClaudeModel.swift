@@ -63,6 +63,10 @@ final class ClaudeModel {
         }
         return ClaudeArchive.visible((all + liveAntigravity + liveCodex).sorted { $0.at > $1.at }, archived: archived)
     }
+    /// Nothing can show until one app's prompts are on, so the page says how to turn them on.
+    var promptsOff: Bool { !isOn(.claude) && !isOn(.antigravity) && !isOn(.codex) }
+    /// The size the AI sessions page asks of the Notch.
+    var sessionsContent: CGSize { NotchLayout.claudeSessionsContent(count: sessions.count, promptsOff: promptsOff) }
     /// Where a request came from, as the sessions page badges it. Hidden sessions count too.
     func badge(of request: ClaudeRequest) -> String? {
         switch request.app {
@@ -86,10 +90,19 @@ final class ClaudeModel {
     var shut = false
     private let hooks: ClaudeHooks
     private let store: CatNotchStore
-    /// A switch-on is still starting, so a second click does not bind a second port.
-    private var switching = false
+    /// The switches being made. Later ones wait for it, so two never bind two ports.
+    @ObservationIgnored private(set) var switching: Task<Void, Never>?
     /// Held while it plays, or it can be cut short.
     private var player: NSSound?
+    /// The other apps' files this instance reads and writes.
+    private let antigravityFile, codexFile, antigravityDB, codexDB: URL
+    /// Nil asks with an alert. Tests answer here, and stub opening Codex, so nothing appears on screen.
+    @ObservationIgnored var confirmChange: ((Bool, AIApp) -> Bool)?
+    @ObservationIgnored var openCodexApp: () -> Bool = {
+        let workspace = NSWorkspace.shared
+        guard let app = workspace.urlForApplication(toOpen: URL(string: "codex://")!) else { return false }
+        return workspace.open(app)
+    }
 
     /// Notifies usage tracking when an AI turn ends (`Stop` hook).
     var onUsageTurnEnd: ((LimitsProvider, String?) -> Void)? {
@@ -97,14 +110,20 @@ final class ClaudeModel {
         set { hooks.onUsageTurnEnd = newValue ?? { _, _ in } }
     }
 
-    init(store: CatNotchStore) {
+    init(store: CatNotchStore, configDir: URL = ClaudeHooks.standardConfigDir(), antigravityFile: URL = AntigravityHooksFile.standard,
+         codexFile: URL = CodexHooksFile.standard, codexScript: URL = CodexHooksFile.script,
+         antigravityDB: URL = AntigravitySessions.standardDB, codexDB: URL = CodexSessions.home.appendingPathComponent("state_5.sqlite")) {
         self.store = store
+        self.antigravityFile = antigravityFile
+        self.codexFile = codexFile
+        self.antigravityDB = antigravityDB
+        self.codexDB = codexDB
         setting = store.data.claudeHooks
         archived = store.data.claudeArchived
-        hooks = ClaudeHooks(store: store, configDir: ClaudeHooks.standardConfigDir(), isTerminalInFront: { source in
+        hooks = ClaudeHooks(store: store, configDir: configDir, isTerminalInFront: { source in
             // Claude's own prompt is already in front of you when its terminal is.
             ForegroundState.isTerminalInFront(bundle: NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "", for: source)
-        })
+        }, antigravityFile: antigravityFile, codexFile: codexFile, codexScript: codexScript)
         hooks.onChange = { [weak self] next in
             guard let self else { return }
             if next.first?.id != requests.first?.id { open = false; shut = false }
@@ -183,7 +202,8 @@ final class ClaudeModel {
 
     private func refreshAntigravity() async {
         guard setting.antigravity else { antigravity = []; return }
-        let list = await Task.detached { AntigravitySessions.read() }.value
+        let db = antigravityDB
+        let list = await Task.detached { AntigravitySessions.read(db) }.value
         guard setting.antigravity else { antigravity = []; return }
         if list != antigravity {
             for done in AntigravitySessions.finished(old: antigravity, new: list) {
@@ -204,7 +224,8 @@ final class ClaudeModel {
     private func refreshCodex() async {
         guard setting.codex else { codex = []; return }
         let keep = Set(codexWorking.keys)
-        let list = await Task.detached { CodexSessions.read(keep: keep) }.value
+        let db = codexDB
+        let list = await Task.detached { CodexSessions.read(db, keep: keep) }.value
         guard setting.codex else { codex = []; return }
         if list != codex { codex = list }
     }
@@ -373,14 +394,15 @@ final class ClaudeModel {
     private func file(_ app: AIApp) -> String {
         let url = switch app {
         case .claude: hooks.configDir.appendingPathComponent("settings.json")
-        case .antigravity: AntigravityHooksFile.standard
-        case .codex: CodexHooksFile.standard
+        case .antigravity: antigravityFile
+        case .codex: codexFile
         }
         return (url.path as NSString).abbreviatingWithTildeInPath
     }
 
     /// Never changes another app's file without a yes.
     private func confirm(_ on: Bool, _ app: AIApp) -> Bool {
+        if let confirmChange { return confirmChange(on, app) }
         let alert = NSAlert()
         alert.messageText = on ? "Add CatNotch's hook to \(file(app))?" : "Remove CatNotch's hook from \(file(app))?"
         alert.informativeText = on
@@ -399,28 +421,46 @@ final class ClaudeModel {
         return alert.runModal() == .alertFirstButtonReturn
     }
 
-    /// Settings' prompts switch for one app. Asks first; on: starts the server and writes the hook, off: removes it.
-    func setPrompts(_ app: AIApp, _ on: Bool) {
+    /// Setup's ticks: switches every app that differs from `wanted`.
+    func setPrompts(matching wanted: Set<AIApp>) {
+        setPrompts(AIApp.allCases.filter { isOn($0) != wanted.contains($0) }.map { ($0, wanted.contains($0)) })
+    }
+
+    /// Settings' prompts switch for one app.
+    func setPrompts(_ app: AIApp, _ on: Bool) { setPrompts([(app, on)]) }
+
+    /// Asks about every change first (never changes another app's file without a yes), then makes them one at a time, so
+    /// none is dropped and no alert ends up behind Codex, which is opened last.
+    private func setPrompts(_ changes: [(app: AIApp, on: Bool)]) {
         problem = nil
-        guard confirm(on, app) else { return }
-        let name = file(app)
-        guard on else {
-            let ok = switch app { case .claude: hooks.disable(); case .antigravity: hooks.disableAntigravity(); case .codex: hooks.disableCodex() }
-            if !ok { problem = "Could not remove CatNotch's hook from \(name)." }
-            return
-        }
-        guard !switching else { return }
-        switching = true
-        Task {
-            defer { switching = false }
-            let result = switch app { case .claude: await hooks.enable(); case .antigravity: await hooks.enableAntigravity(); case .codex: await hooks.enableCodex() }
-            switch result {
-            case .ok:
-                if app == .codex { openCodexForHookReview() }
-            case .port: problem = "No free port to listen on."
-            case .invalid: problem = "\(name) is not valid JSON, so it was left alone. Fix it, then switch this on again."
-            case .write: problem = "Could not write \(name)."
+        let agreed = changes.filter { confirm($0.on, $0.app) }
+        guard !agreed.isEmpty else { return }
+        let earlier = switching
+        switching = Task {
+            await earlier?.value
+            // Kept aside until the end: the next app's success would clear an earlier app's error.
+            var failed: [String] = []
+            var reviewCodex = false
+            for (app, on) in agreed {
+                let name = file(app)
+                guard on else {
+                    let ok = switch app { case .claude: hooks.disable(); case .antigravity: hooks.disableAntigravity(); case .codex: hooks.disableCodex() }
+                    if !ok { failed.append("Could not remove CatNotch's hook from \(name).") }
+                    continue
+                }
+                let result = switch app { case .claude: await hooks.enable(); case .antigravity: await hooks.enableAntigravity(); case .codex: await hooks.enableCodex() }
+                switch result {
+                case .ok: if app == .codex { reviewCodex = true }
+                case .port: failed.append("No free port to listen on for \(app.label).")
+                case .invalid: failed.append("\(name) is not valid JSON, so it was left alone. Fix it, then switch this on again.")
+                case .write: failed.append("Could not write \(name).")
+                }
             }
+            if reviewCodex {
+                openCodexForHookReview()
+                if let problem { failed.append(problem) }
+            }
+            if !failed.isEmpty { problem = failed.joined(separator: "\n") }
         }
     }
 
@@ -428,9 +468,7 @@ final class ClaudeModel {
         problem = nil
         codexNeedsTrust = false
         hooks.codexTrustSeen()
-        let workspace = NSWorkspace.shared
-        let codexURL = URL(string: "codex://")!
-        guard let app = workspace.urlForApplication(toOpen: codexURL), workspace.open(app) else {
+        guard openCodexApp() else {
             problem = "Could not open Codex. Review CatNotch’s hooks in Codex Settings › Hooks or run /hooks in the Codex CLI."
             return
         }

@@ -149,7 +149,7 @@ struct ClaudeSessionsPage: View {
             }
             .foregroundStyle(accent).frame(height: NotchLayout.claudeHeading, alignment: .top)
             if sessions.isEmpty {
-                if !claude.isOn(.claude) && !claude.isOn(.antigravity) && !claude.isOn(.codex) {
+                if claude.promptsOff {
                     VStack(alignment: .leading, spacing: 6) {
                         Text("Turn on Claude, Antigravity, or Codex prompts in Settings › AI & Agents to see live sessions here.")
                             .font(.system(size: 11))

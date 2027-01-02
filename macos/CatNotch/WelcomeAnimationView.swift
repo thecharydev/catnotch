@@ -32,9 +32,9 @@ struct WelcomeAnimationView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .contentShape(Rectangle())
-        .onTapGesture { skip() }
+        .onTapGesture { finish() }
         .onKeyPress(.escape) {
-            skip()
+            finish()
             return .handled
         }
         .accessibilityElement()
@@ -53,12 +53,10 @@ struct WelcomeAnimationView: View {
                 drawCompanion(context: context, size: size, timelinePose: pose, glideT: glideT)
             }
             .onChange(of: elapsed >= transitionStart) { _, reached in
-                if reached && !finished {
-                    beganHomeTransition = true
-                    finished = true
-                    onBeginHomeTransition()
-                    onComplete()
-                }
+                if reached { beginHome() }
+            }
+            .onChange(of: elapsed >= transitionStart + transitionDuration) { _, landed in
+                if landed { finish() }
             }
         }
         .onAppear {
@@ -72,31 +70,28 @@ struct WelcomeAnimationView: View {
             pose.notchStretch = 1
             pose.eyeOpen = 1
             pose.peekProgress = 1
-            drawCompanion(context: context, size: size, timelinePose: pose, glideT: 0)
+            // No glide: once Home shows, the cat is simply in its tile.
+            drawCompanion(context: context, size: size, timelinePose: pose, glideT: beganHomeTransition ? 1 : 0)
         }
         .task {
             try? await Task.sleep(for: .milliseconds(450))
             guard !Task.isCancelled else { return }
-            if !beganHomeTransition {
-                beganHomeTransition = true
-                onBeginHomeTransition()
-            }
+            beginHome()
             try? await Task.sleep(for: .milliseconds(250))
             guard !Task.isCancelled else { return }
-            if !finished {
-                finished = true
-                onComplete()
-            }
+            finish()
         }
     }
 
-    private func skip() {
+    private func beginHome() {
+        guard !beganHomeTransition, !finished else { return }
+        beganHomeTransition = true
+        onBeginHomeTransition()
+    }
+
+    private func finish() {
         guard !finished else { return }
         finished = true
-        if !beganHomeTransition {
-            beganHomeTransition = true
-            onBeginHomeTransition()
-        }
         onComplete()
     }
 

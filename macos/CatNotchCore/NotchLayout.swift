@@ -103,14 +103,15 @@ public enum NotchLayout {
     }
 
     /// The Claude page (spec 0033): a heading and a row a session, up to five rows and then it scrolls; an empty list keeps one
-    /// row's room for its sentence.
+    /// row's room for its sentence, and more when every app's prompts are off (two lines and an Open Settings button).
     public static let claudeHeading: CGFloat = 26
     public static let claudeRow: CGFloat = 40 // two lines: the title, and the tool or your last message
     public static let claudeRowsMax = 5
-    public static func claudeSessionsContent(count: Int) -> CGSize {
+    public static let claudePromptsOff: CGFloat = 50
+    public static func claudeSessionsContent(count: Int, promptsOff: Bool = false) -> CGSize {
         let rows = CGFloat(max(1, min(count, claudeRowsMax)))
         let width: CGFloat = claudeWidth - 2 * side
-        let height: CGFloat = claudeHeading + claudeRow * rows
+        let height: CGFloat = claudeHeading + (count == 0 && promptsOff ? claudePromptsOff : claudeRow * rows)
         return CGSize(width: width, height: height)
     }
 
