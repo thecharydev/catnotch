@@ -48,6 +48,8 @@ public struct MultiDisplayCoordinator: Equatable, Sendable {
     public private(set) var hasCapturedExternalApp: Bool = false
 
     private var lastWantedDisplays: Set<UInt32> = []
+    /// The primary display could not show the prompt, so another one has it.
+    private var peekFellBack = false
 
     public init(
         activeDisplayID: UInt32? = nil,
@@ -89,6 +91,7 @@ public struct MultiDisplayCoordinator: Equatable, Sendable {
     /// Clears the cached peeking display so the next notification re-evaluates the best display.
     public mutating func clearPeekingDisplay() {
         peekingDisplayID = nil
+        peekFellBack = false
     }
 
     /// Resolves which display should auto-expand for an agent notification.
@@ -111,9 +114,14 @@ public struct MultiDisplayCoordinator: Equatable, Sendable {
             return nil
         }
 
+        if mode != .primaryDisplay { peekFellBack = false }
+
         switch mode {
         case .primaryDisplay:
+            // A prompt that moved off a hidden primary stays until answered, not yanked back mid read.
+            if peekFellBack, let existing = peekingDisplayID, targets.contains(existing) { return existing }
             let resolved = (primary.flatMap { targets.contains($0) ? $0 : nil }) ?? targets.first
+            peekFellBack = resolved != primary
             peekingDisplayID = resolved
             return resolved
         case .allDisplays:
@@ -143,21 +151,25 @@ public struct MultiDisplayCoordinator: Equatable, Sendable {
     }
 
     /// Returns whether `displayID` should auto-expand for an agent notification under `mode`.
+    /// `hidden` displays (a full screen app fills them) are never chosen, and nothing is chosen while nothing waits.
     public mutating func shouldAutoPeek(
         displayID: UInt32,
         mode: AgentNotificationDisplay,
         targets: [UInt32],
         primary: UInt32?,
-        cursorDisplay: UInt32?
+        cursorDisplay: UInt32?,
+        hidden: Set<UInt32> = [],
+        waiting: Bool = true
     ) -> Bool {
-        guard targets.contains(displayID) else { return false }
+        let visible = targets.filter { !hidden.contains($0) }
+        guard waiting, visible.contains(displayID) else { return false }
         switch mode {
         case .allDisplays:
             return true
         case .primaryDisplay, .activeDisplay:
             return resolvePeekingDisplay(
                 mode: mode,
-                targets: targets,
+                targets: visible,
                 primary: primary,
                 cursorDisplay: cursorDisplay
             ) == displayID

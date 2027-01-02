@@ -1336,7 +1336,7 @@ struct NotchView: View {
         case .calendar: return agenda.showCalendar ? NotchLayout.calendarContent(weeks: Agenda.weeks(model.calendarMonth)) : NotchLayout.filesContent
         case .reminders: return NotchLayout.remindersContent
         case .files: return (model.screenshotsShowAll || model.shelfShowAll) ? NotchLayout.screenshotsContent : NotchLayout.filesContent
-        case .claude: return NotchLayout.claudeSessionsContent(count: claude.sessions.count)
+        case .claude: return claude.sessionsContent
         }
     }
 

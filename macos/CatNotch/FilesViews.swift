@@ -230,7 +230,6 @@ private struct FileTile<Menu: View>: View {
         .accessibilityElement(children: .combine)
         .accessibilityLabel(url == nil ? "\(name), missing" : name)
         .accessibilityAddTraits(selected ? [.isSelected] : [])
-        .contextMenu { menu }
 
         tile
             .overlay {
@@ -246,6 +245,7 @@ private struct FileTile<Menu: View>: View {
                     } : nil
                 )
             }
+            .contextMenu { menu } // outside the AppKit overlay, which would otherwise cover it
             .overlay(alignment: .topTrailing) {
                 if let onRemove, hovering {
                     Button(action: onRemove) {
@@ -424,6 +424,8 @@ private struct FileDragMouseView: NSViewRepresentable {
         }
 
         override func mouseDown(with event: NSEvent) {
+            // A control-click is a right-click; AppKit leaves that to a view that handles its own clicks.
+            if event.modifierFlags.contains(.control) { return rightMouseDown(with: event) }
             window?.makeKey()
             downPoint = event.locationInWindow
             downModifiers = event.modifierFlags
@@ -449,6 +451,7 @@ private struct FileDragMouseView: NSViewRepresentable {
         }
 
         override func mouseUp(with event: NSEvent) {
+            guard downPoint != nil else { return } // the up of a control-click, which must not select again
             onPress(false)
             let wasDragged = dragged
             let cmd = downModifiers.contains(.command) || event.modifierFlags.contains(.command)

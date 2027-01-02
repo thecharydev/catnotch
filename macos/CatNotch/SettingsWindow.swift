@@ -201,8 +201,9 @@ struct SettingsResultRow: View {
     var body: some View {
         Label {
             VStack(alignment: .leading, spacing: 1) {
-                Text(item.title).lineLimit(2)
-                if item.anchor != nil { Text(item.path).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
+                // The sidebar is narrow: both wrap rather than cut.
+                Text(item.title).lineLimit(nil)
+                if item.anchor != nil { Text(item.path).font(.caption).foregroundStyle(.secondary).lineLimit(nil) }
             }
         } icon: {
             SidebarIconBadge(symbol: item.section.icon, color: item.section.badgeColor)
@@ -265,7 +266,7 @@ struct SettingsView: View {
     @State private var screens = NSScreen.screens
     @State private var pendingFlavor: Flavor?
     @State private var draggingPage: NotchPage?
-    @State private var pageListDropTargeted = false
+    @State private var pageRestore: Task<Void, Never>?
     @State private var diagnosticsExpanded = false
     @State private var previewSound: NSSound?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -341,7 +342,7 @@ struct SettingsView: View {
     private static let diagnosticsGroup = "Advanced & Diagnostics"
 
     /// Everything search can find: each section, and each row in it that is there right now.
-    private var searchItems: [SettingsItem] {
+    var searchItems: [SettingsItem] {
         var items = SettingsSection.allCases.map { SettingsItem(section: $0, title: $0.title) }
         func add(_ section: SettingsSection, _ group: String, _ title: String, _ keywords: String = "", anchor: String? = nil) {
             items.append(SettingsItem(section: section, group: group, title: title, keywords: keywords, anchor: SettingsItem.anchor(group, anchor ?? title)))
@@ -946,25 +947,13 @@ struct SettingsView: View {
                     target: page,
                     draggingPage: $draggingPage,
                     pageOrder: $pageOrder,
+                    restore: $pageRestore,
+                    saved: { store.data.pageOrder },
                     onCommit: { updated in
                         store.update { $0.pageOrder = updated }
                     }
                 ))
                 .settingAnchor("Notch Pages", page.label)
-            }
-            .onDrop(of: [.plainText], isTargeted: $pageListDropTargeted) { _ in
-                draggingPage = nil
-                return false
-            }
-            .onChange(of: pageListDropTargeted) { _, targeted in
-                guard !targeted, draggingPage != nil else { return }
-                Task { @MainActor in
-                    await Task.yield()
-                    if draggingPage != nil {
-                        pageOrder = store.data.pageOrder
-                        draggingPage = nil
-                    }
-                }
             }
         } header: {
             HStack {
@@ -1096,8 +1085,8 @@ struct SettingsView: View {
 
         if agenda.eventsAccess == .granted {
             Section("Visible Calendars") {
-                if agenda.calendars.isEmpty {
-                    Text("No calendars found on this Mac.")
+                if let note = Agenda.calendarListNote(pageOn: agenda.showCalendar, isEmpty: agenda.calendars.isEmpty) {
+                    Text(note)
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 } else {
@@ -1720,13 +1709,30 @@ private struct InlineStatusBanner: View {
     }
 }
 
-private struct NotchPageDropDelegate: DropDelegate {
+struct NotchPageDropDelegate: DropDelegate {
     let target: NotchPage
     @Binding var draggingPage: NotchPage?
     @Binding var pageOrder: [NotchPage]
+    @Binding var restore: Task<Void, Never>?
+    let saved: () -> [NotchPage]
     let onCommit: ([NotchPage]) -> Void
 
+    func dropExited(info: DropInfo) { exited() }
+
+    /// The drag left this row. SwiftUI never says a drag ended, so unless another row takes it, wait for the button to
+    /// come up (a release outside every row is no drop) and put the saved order back.
+    func exited() {
+        restore?.cancel()
+        restore = Task { @MainActor in
+            while NSEvent.pressedMouseButtons & 1 != 0, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(50)) }
+            guard !Task.isCancelled, draggingPage != nil else { return }
+            pageOrder = saved()
+            draggingPage = nil
+        }
+    }
+
     func dropEntered(info: DropInfo) {
+        restore?.cancel()
         guard let draggingPage, draggingPage != target else { return }
         let updated = NotchPageOrder.reorder(pageOrder, moving: draggingPage, to: target)
         if updated != pageOrder {

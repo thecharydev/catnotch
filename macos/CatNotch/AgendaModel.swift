@@ -31,6 +31,18 @@ private func agendaEvent(_ e: EKEvent) -> AgendaEvent {
                 joinURL: JoinLink.find(in: [e.url?.absoluteString, e.location, e.notes]))
 }
 
+private func readSystemCalendar(_ store: EKEventStore, months: Set<Date>, now: Date) -> (events: [AgendaEvent], calendars: [AgendaCalendar]) {
+    var seen = Set<String>()
+    let events = months.flatMap { month in
+        let w = Agenda.window(month: month, now: now)
+        return store.events(matching: store.predicateForEvents(withStart: w.start, end: w.end, calendars: nil)).filter(shown).map(agendaEvent)
+    }.filter { seen.insert($0.key).inserted }
+    let calendars = store.calendars(for: .event).map {
+        AgendaCalendar(id: $0.calendarIdentifier, title: $0.title, account: $0.source?.title ?? "", color: hex($0.cgColor))
+    }
+    return (events, calendars)
+}
+
 // The two EventKit callbacks below run on an arbitrary queue, so they are free functions (not main actor closures).
 private func requestAccess(_ store: EKEventStore, reminders: Bool, done: @escaping @Sendable () -> Void) {
     if reminders { store.requestFullAccessToReminders { _, _ in done() } } else { store.requestFullAccessToEvents { _, _ in done() } }
@@ -71,9 +83,17 @@ final class AgendaModel {
 
     private var isActive: Bool { showCalendar || showReminders }
 
-    init(store: CatNotchStore) {
-        eventsAccess = accessState(EKEventStore.authorizationStatus(for: .event))
-        remindersAccess = accessState(EKEventStore.authorizationStatus(for: .reminder))
+    /// Tests stand in for EventKit with these two.
+    @ObservationIgnored private let status: (EKEntityType) -> EKAuthorizationStatus
+    @ObservationIgnored private let readCalendar: (EKEventStore, Set<Date>, Date) -> (events: [AgendaEvent], calendars: [AgendaCalendar])
+
+    init(store: CatNotchStore,
+         status: @escaping (EKEntityType) -> EKAuthorizationStatus = { EKEventStore.authorizationStatus(for: $0) },
+         readCalendar: ((EKEventStore, Set<Date>, Date) -> (events: [AgendaEvent], calendars: [AgendaCalendar]))? = nil) {
+        self.status = status
+        self.readCalendar = readCalendar ?? { readSystemCalendar($0, months: $1, now: $2) }
+        eventsAccess = accessState(status(.event))
+        remindersAccess = accessState(status(.reminder))
         hidden = store.data.hiddenCalendarIDs
         showCalendar = store.data.showCalendar
         showReminders = store.data.showReminders
@@ -120,8 +140,8 @@ final class AgendaModel {
 
     /// Looks again, since the permission may have been changed in System Settings. Never prompts.
     func refreshAccess() {
-        eventsAccess = accessState(EKEventStore.authorizationStatus(for: .event))
-        remindersAccess = accessState(EKEventStore.authorizationStatus(for: .reminder))
+        eventsAccess = accessState(status(.event))
+        remindersAccess = accessState(status(.reminder))
         reload()
     }
 
@@ -160,14 +180,7 @@ final class AgendaModel {
         let now = Date()
         months.insert(Calendar.current.date(from: Calendar.current.dateComponents([.year, .month], from: now))!)
         if showCalendar && eventsAccess == .granted {
-            var seen = Set<String>()
-            events = months.flatMap { month in
-                let w = Agenda.window(month: month, now: now)
-                return eventStore.events(matching: eventStore.predicateForEvents(withStart: w.start, end: w.end, calendars: nil)).filter(shown).map(agendaEvent)
-            }.filter { seen.insert($0.key).inserted }
-            calendars = eventStore.calendars(for: .event).map {
-                AgendaCalendar(id: $0.calendarIdentifier, title: $0.title, account: $0.source?.title ?? "", color: hex($0.cgColor))
-            }
+            (events, calendars) = readCalendar(eventStore, months, now)
         } else {
             events = []
             calendars = []
